@@ -16,7 +16,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from cross_country_results_identity import load_aliases, load_history
-from cross_country_results_elo_replay import PREVIOUS_COLUMNS, replay_results
+from cross_country_results_elo_replay import (
+    PREVIOUS_COLUMNS,
+    replay_results,
+    _validate_candidates,
+)
 
 
 def read(path):
@@ -32,11 +36,30 @@ def write(path, fields, rows):
         writer.writerows(rows)
 
 
-def repair(*, men: Path, ladies: Path, aliases: Path, season: int, output: Path):
+def repair(
+    *,
+    men: Path,
+    ladies: Path,
+    aliases: Path,
+    season: int,
+    output: Path,
+    replacement_results: Path | None = None,
+):
     if output.exists():
         raise ValueError("repair output already exists")
     athletes, _, names = load_history(men, ladies)
     reviewed = load_aliases(aliases, athletes, names)
+    replacements = {}
+    if replacement_results is not None:
+        _, replacement_rows = read(replacement_results)
+        if _validate_candidates(replacement_rows) != season:
+            raise ValueError("replacement results must belong to the repaired season")
+        for row in replacement_rows:
+            replacements.setdefault((row["sex"], int(row["race"])), []).append(row)
+    replacement_sources = sorted(
+        {r.get("source_url", "") for rows in replacements.values() for r in rows}
+    )
+    replaced = set()
     output.mkdir(parents=True)
     with TemporaryDirectory() as temporary:
         root = Path(temporary)
@@ -56,6 +79,50 @@ def repair(*, men: Path, ladies: Path, aliases: Path, season: int, output: Path)
             prior = [r for r in rows if int(r["Season"]) < season]
             baseline = list(prior)
             known = {r["ID"] for r in prior}
+            original_current = current
+            for (replacement_sex, race), replacement_rows in replacements.items():
+                if replacement_sex != sex:
+                    continue
+                original_race = [r for r in original_current if int(r["Race"]) == race]
+                if not original_race:
+                    raise ValueError("replacement race is not in accepted history")
+                by_id = {r["ID"]: r for r in original_race}
+                corrected = []
+                columns = {
+                    "Date": "date",
+                    "City": "city",
+                    "Country": "country",
+                    "Distance": "distance",
+                    "Technique": "technique",
+                    "MS": "mass_start",
+                }
+                for replacement in replacement_rows:
+                    athlete_id = replacement["canonical_athlete_id"]
+                    if athlete_id not in by_id:
+                        raise ValueError(
+                            "replacement athlete lacks an accepted pre-race seed"
+                        )
+                    original = by_id[athlete_id]
+                    if any(
+                        original[key][:10] != replacement[value]
+                        for key, value in columns.items()
+                    ):
+                        raise ValueError(
+                            "replacement race metadata differs from accepted history"
+                        )
+                    expected_championship = (
+                        "1"
+                        if original["Event"]
+                        in {"World Championship", "Olympic Winter Games"}
+                        else "0"
+                    )
+                    if replacement["championship"] != expected_championship:
+                        raise ValueError(
+                            "replacement championship differs from accepted history"
+                        )
+                    corrected.append(dict(original, Place=replacement["place"]))
+                current = [r for r in current if int(r["Race"]) != race] + corrected
+                replaced.add((sex, race))
             for row in sorted(current, key=lambda r: (r["Date"], int(r["Race"]))):
                 alias = reviewed.get((sex, row["ID"]))
                 canonical_id = alias.canonical_id if alias else row["ID"]
@@ -102,7 +169,7 @@ def repair(*, men: Path, ladies: Path, aliases: Path, season: int, output: Path)
             baseline_path = root / f"{sex}.csv"
             write(baseline_path, fields, baseline)
             sources[sex] = (source, fields, prior, baseline_path)
-        if not repaired:
+        if not repaired and not replaced:
             raise ValueError("no provisional duplicate IDs have reviewed aliases")
         mapped = root / "mapped.csv"
         write(mapped, list(candidates[0]), candidates)
@@ -136,6 +203,12 @@ def repair(*, men: Path, ladies: Path, aliases: Path, season: int, output: Path)
         }
         report["prior_seasons_preserved"] = True
         report["repaired_identities"] = [list(item) for item in sorted(repaired)]
+        if replacement_results is not None:
+            report["replacement_results_sha256"] = hashlib.sha256(
+                replacement_results.read_bytes()
+            ).hexdigest()
+            report["replaced_races"] = [list(item) for item in sorted(replaced)]
+            report["replacement_sources"] = replacement_sources
         (output / "repair-report.json").write_text(json.dumps(report, indent=2) + "\n")
         return report
 
@@ -147,4 +220,5 @@ if __name__ == "__main__":
     parser.add_argument("--aliases", type=Path, required=True)
     parser.add_argument("--season", type=int, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--replacement-results", type=Path)
     print(json.dumps(repair(**vars(parser.parse_args())), indent=2))

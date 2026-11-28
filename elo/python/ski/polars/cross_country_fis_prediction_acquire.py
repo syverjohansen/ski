@@ -271,6 +271,14 @@ def discover_result_races(event_html: bytes, *, as_of: date) -> list[dict[str, o
 
 def _result_unavailable_reason(result_html: bytes) -> tuple[str, str] | None:
     """Return an auditable reason when FIS provides no classified result."""
+    page = parse_fis_page(result_html)
+    if any(
+        "start list" in heading or "startlist" in heading for heading in page.headings
+    ):
+        return (
+            "fis_page_is_startlist",
+            "FIS returned a startlist instead of classified results",
+        )
     results = _soup(result_html).find("div", id="events-info-results")
     if results is None:
         return None
@@ -279,7 +287,7 @@ def _result_unavailable_reason(result_html: bytes) -> tuple[str, str] | None:
         return "fis_explicitly_reports_no_results", text
     athlete_rows = [
         row
-        for row in parse_fis_page(result_html).rows
+        for row in page.rows
         if "competitorid=" in row.get("href", "") and row.get("name")
     ]
     if len(athlete_rows) >= 3 and not any(

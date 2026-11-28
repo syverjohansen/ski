@@ -1,0 +1,20 @@
+[
+  {
+    "sex": "M",
+    "winner": "Oskar Opstad Vike",
+    "classified": 75,
+    "nov27_unchanged": true,
+    "prior_seasons_identical": true,
+    "before_sha256": "f397d87b27900bb0189a169fbf7a3afb03041ad77faaee95ab18503af0a317f0",
+    "after_sha256": "4b2e789c031ba36ccd63fe09ec7d1b5d412a072ccc6d4aa8f34164f169a11a37"
+  },
+  {
+    "sex": "L",
+    "winner": "Linn Svahn",
+    "classified": 69,
+    "nov27_unchanged": true,
+    "prior_seasons_identical": true,
+    "before_sha256": "657a8c310922a81a2f8a7a625c67da9d6db3f8fe2cbb7429c33118908075e01f",
+    "after_sha256": "4d47f3d6b81a73f4846c6486b92033441656995ad0337a3eed46ab38f1c6f046"
+  }
+]
