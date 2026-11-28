@@ -10,6 +10,8 @@ from cross_country_results_backfill import (
     parse_classified_results,
     validate_output_dir,
     validate_results_url,
+    sprint_final_url,
+    validate_official_classification,
 )
 
 HERE = Path(__file__).resolve().parent
@@ -75,6 +77,90 @@ class CrossCountryResultsBackfillTests(unittest.TestCase):
             len(parse_classified_results(html, minimum_results=2)),
             2,
         )
+
+    def test_sprint_qualifier_resolves_only_same_day_and_sex_final(self):
+        qualifier = b"""<select>
+        <option value="52087" selected>28.11.2026 - Men's 1.2km Sprint Qualification Classic | SPWQ</option>
+        <option value="52088">28.11.2026 - Women's 1.2km Sprint Final Classic | WC</option>
+        <option value="52089">28.11.2026 - Men's 1.2km Sprint Final Classic | WC</option>
+        </select>"""
+        url = (
+            "https://www.fis-ski.com/DB/general/results.html?sectorcode=CC&raceid=52087"
+        )
+        self.assertTrue(sprint_final_url(qualifier, url).endswith("raceid=52089"))
+        # The selection works for future venues, dates, techniques and race IDs.
+        future = qualifier.replace(b"28.11.2026", b"05.12.2026").replace(
+            b"Classic", b"Free"
+        )
+        future = (
+            future.replace(b"52087", b"99101")
+            .replace(b"52088", b"99102")
+            .replace(b"52089", b"99103")
+        )
+        self.assertTrue(
+            sprint_final_url(future, url.replace("52087", "99101")).endswith(
+                "raceid=99103"
+            )
+        )
+        women = (
+            future.replace(b"Men's", b"TEMP")
+            .replace(b"Women's", b"Men's")
+            .replace(b"TEMP", b"Women's")
+        )
+        self.assertTrue(
+            sprint_final_url(women, url.replace("52087", "99101")).endswith(
+                "raceid=99103"
+            )
+        )
+        with self.assertRaisesRegex(BackfillError, "expected one matching"):
+            sprint_final_url(
+                qualifier.replace(b' value="52089"', b' value="invalid"'), url
+            )
+
+    def test_startlist_bib_numbers_cannot_become_finishing_places(self):
+        html = FIXTURE.read_bytes().replace(b"official results", b"Start List")
+        with self.assertRaisesRegex(BackfillError, "startlist"):
+            parse_classified_results(html)
+
+    def test_sprint_acceptance_requires_official_completed_final(self):
+        from types import SimpleNamespace
+
+        gap = SimpleNamespace(date="2026-11-28", sex="M", distance="Sprint")
+        label = b"28.11.2026 - Men's 1.2km Sprint Final Classic | WC"
+        html = (
+            FIXTURE.read_bytes()
+            + b'<option value="52089" selected>'
+            + label
+            + b"</option>"
+        )
+        with self.assertRaisesRegex(BackfillError, "not available"):
+            validate_official_classification(html, gap)
+        html += b"<div>Final - Heat 1</div>"
+        validate_official_classification(html, gap)
+        for invalid in (
+            html.replace(b"Sprint Final", b"Sprint Qualification"),
+            html.replace(b"official results", b"Start List"),
+            html.replace(b"28.11.2026", b"27.11.2026"),
+            html.replace(b"Men's", b"Women's"),
+            html.replace(b'bold">1<', b'bold">31<'),
+        ):
+            with self.assertRaises(BackfillError):
+                validate_official_classification(invalid, gap)
+
+    def test_recorded_ruka_finals_include_heat_and_qualification_finishers(self):
+        for sex, count, winner in (
+            ("men", 75, "VIKE Oskar Opstad"),
+            ("ladies", 69, "SVAHN Linn"),
+        ):
+            html = (
+                HERE / "tests/fixtures" / f"cc-ruka-2026-sprint-{sex}-final.html"
+            ).read_bytes()
+            rows = parse_classified_results(html)
+            self.assertEqual(len(rows), count)
+            self.assertEqual(rows[0]["name"], winner)
+            self.assertEqual(rows[0]["place"], 1)
+            self.assertEqual(max(r["place"] for r in rows), count)
+            self.assertTrue(any(r["place"] > 30 for r in rows))
 
     def test_accepts_only_fis_cross_country_results_urls(self) -> None:
         url = (
@@ -175,6 +261,50 @@ class CrossCountryResultsBackfillTests(unittest.TestCase):
                 source_mtimes,
                 {path: path.stat().st_mtime_ns for path in source_mtimes},
             )
+            # The accepted schedule keeps the qualification URL for startlists.
+            with schedule.open(newline="") as handle:
+                sprint = next(csv.DictReader(handle))
+            sprint.update(
+                Date="11/28/2026",
+                Distance="Sprint",
+                Race="2",
+                Startlist=sprint["Startlist"].replace("52085", "52087"),
+            )
+            write_csv(schedule, schedule_fields, [sprint])
+            qualifier = b"""<select>
+                <option value="52087" selected>28.11.2026 - Men's 1.2km Sprint Qualification Classic | SPWQ</option>
+                <option value="52089">28.11.2026 - Men's 1.2km Sprint Final Classic | WC</option>
+                </select>"""
+            qualifier = fixture + qualifier
+            final = (
+                HERE / "tests/fixtures/cc-ruka-2026-sprint-men-final.html"
+            ).read_bytes()
+            fetched = []
+
+            def fetch(url):
+                fetched.append(url)
+                return qualifier if url.endswith("52087") else final
+
+            report = acquire_backfill(
+                schedule=schedule,
+                men_chrono=men,
+                ladies_chrono=ladies,
+                as_of=date(2026, 11, 28),
+                output_dir=root / "sprint",
+                fetcher=fetch,
+            )
+            self.assertEqual(
+                [url.rsplit("=", 1)[-1] for url in fetched], ["52087", "52089"]
+            )
+            self.assertEqual(report["acquired_result_rows"], 75)
+            with (root / "sprint/results.csv").open() as handle:
+                winner = next(csv.DictReader(handle))
+            self.assertEqual(winner["name"], "VIKE Oskar Opstad")
+            self.assertTrue(winner["source_url"].endswith("52089"))
+            self.assertEqual(
+                (root / "sprint/sources/M-2027-002.html").read_bytes(), final
+            )
+            self.assertIn("52087", schedule.read_text())
 
     def test_preseason_schedule_does_not_fetch_future_races(self) -> None:
         data = HERE / "excel365"

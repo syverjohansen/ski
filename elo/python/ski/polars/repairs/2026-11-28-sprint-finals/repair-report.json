@@ -1,0 +1,61 @@
+{
+  "schema_version": "nordicnumbers.cross-country-elo-replay/v1",
+  "season": 2027,
+  "input_sha256": "ccda62715228f77e094bff782b861b3629b08517c2479b704fdc3862ef07e30a",
+  "source_sha256": {
+    "men_chrono": "254295c79339821870a4091f7ce3328daeec400fc0835ef1da948529ab35e1f3",
+    "ladies_chrono": "beb0e661cf64a6ecf091a9b043a4cb5cc5533a16a97f9ecc4fbad8b8d8babc29"
+  },
+  "race_count": 4,
+  "result_rows": {
+    "M": 161,
+    "L": 147
+  },
+  "k_factors": {
+    "M": {
+      "Classic_Elo": 5.0,
+      "Distance_C_Elo": 5.0,
+      "Distance_Elo": 5.0,
+      "Elo": 5.0,
+      "Sprint_C_Elo": 5.0,
+      "Sprint_Elo": 5.0
+    },
+    "L": {
+      "Classic_Elo": 5.0,
+      "Distance_C_Elo": 5.0,
+      "Distance_Elo": 5.0,
+      "Elo": 5.0,
+      "Sprint_C_Elo": 5.0,
+      "Sprint_Elo": 5.0
+    }
+  },
+  "first_a_tier_seed_sources": {},
+  "rollover": {
+    "base_elo": 1300.0,
+    "discount": 0.85
+  },
+  "status": "replayed",
+  "source_histories_modified": false,
+  "accepted_sources_sha256": {
+    "excel365/men_chrono.csv": "f397d87b27900bb0189a169fbf7a3afb03041ad77faaee95ab18503af0a317f0",
+    "excel365/ladies_chrono.csv": "657a8c310922a81a2f8a7a625c67da9d6db3f8fe2cbb7429c33118908075e01f",
+    "excel365/fis_identity_aliases.csv": "8a794cca9a6cefb6727b6d85c1b857628c1728c02c5ba2131124ce359ac81b29"
+  },
+  "prior_seasons_preserved": true,
+  "repaired_identities": [],
+  "replacement_results_sha256": "410eca72f6a414b4c3d554e62f03792ac8f917df2b95b9aa8d0d8b800e575bf6",
+  "replaced_races": [
+    [
+      "L",
+      2
+    ],
+    [
+      "M",
+      2
+    ]
+  ],
+  "replacement_sources": [
+    "https://www.fis-ski.com/DB/general/results.html?sectorcode=CC&raceid=52088",
+    "https://www.fis-ski.com/DB/general/results.html?sectorcode=CC&raceid=52089"
+  ]
+}

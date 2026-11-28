@@ -19,7 +19,7 @@ import time
 import unicodedata
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
-from datetime import date
+from datetime import date, datetime
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -78,12 +78,24 @@ class FISResultsParser(HTMLParser):
         self.title_parts: list[str] = []
         self.rows: list[dict[str, str]] = []
         self._in_title = False
+        self.headings: list[str] = []
+        self.options: dict[str, str] = {}
+        self.selected_race_id = ""
+        self.selected_race_label = ""
+        self.has_rank_header = False
+        self.has_sprint_final = False
+        self._heading: tuple[str, list[str]] | None = None
+        self._option: tuple[str, bool, list[str]] | None = None
         self._row: dict[str, str] | None = None
         self._capture: tuple[str, str, list[str]] | None = None
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attributes = dict(attrs)
         classes = set((attributes.get("class") or "").split())
+        if tag in {"h1", "h2", "h3"}:
+            self._heading = (tag, [])
+        if tag == "option":
+            self._option = (attributes.get("value", ""), "selected" in attributes, [])
         if tag == "title":
             self._in_title = True
         if tag == "a" and "table-row" in classes:
@@ -104,12 +116,30 @@ class FISResultsParser(HTMLParser):
             self._capture = (tag, field, [])
 
     def handle_data(self, data: str) -> None:
+        if self._heading:
+            self._heading[1].append(data)
+        if self._option:
+            self._option[2].append(data)
+        if self._row is None and data.strip() == "Rank":
+            self.has_rank_header = True
+        if data.strip() == "Final - Heat 1":
+            self.has_sprint_final = True
         if self._in_title:
             self.title_parts.append(data)
         if self._capture:
             self._capture[2].append(data)
 
     def handle_endtag(self, tag: str) -> None:
+        if self._heading and tag == self._heading[0]:
+            self.headings.append(" ".join("".join(self._heading[1]).split()).casefold())
+            self._heading = None
+        if tag == "option" and self._option:
+            race_id, selected, parts = self._option
+            label = " ".join("".join(parts).split())
+            self.options[race_id] = label
+            if selected:
+                self.selected_race_id, self.selected_race_label = race_id, label
+            self._option = None
         if tag == "title":
             self._in_title = False
         if self._capture and tag == self._capture[0]:
@@ -186,6 +216,53 @@ def validate_page_identity(html: bytes, gap: ScheduleRace) -> None:
         )
 
 
+def sprint_final_url(html: bytes, scheduled_url: str) -> str:
+    """Resolve a qualification startlist URL to its separately listed final."""
+    page = parse_fis_page(html)
+    label = page.selected_race_label.split("|", 1)[0].strip()
+    if "Sprint Final" in label:
+        return scheduled_url
+    if "Sprint Qualification" not in label:
+        raise BackfillError("cannot identify the scheduled sprint qualification/final")
+    expected = label.replace("Sprint Qualification", "Sprint Final")
+    candidates = [
+        race_id
+        for race_id, candidate in page.options.items()
+        if candidate.split("|", 1)[0].strip() == expected and race_id.isdigit()
+    ]
+    if len(candidates) != 1:
+        raise BackfillError(f"expected one matching sprint final, found {candidates}")
+    return (
+        "https://www.fis-ski.com/DB/general/results.html?sectorcode=CC&raceid="
+        + candidates[0]
+    )
+
+
+def validate_official_classification(html: bytes, gap: ScheduleRace) -> None:
+    """Reject start order and qualification rankings at the acceptance boundary."""
+    page = parse_fis_page(html)
+    if "official results" not in page.headings or not page.has_rank_header:
+        raise BackfillError(
+            "FIS page has no official classified results with a Rank column"
+        )
+    if page.selected_race_label:
+        expected_day = datetime.strptime(gap.date, "%Y-%m-%d").strftime("%d.%m.%Y")
+        expected_sex = "Men's" if gap.sex == "M" else "Women's"
+        if not page.selected_race_label.startswith(f"{expected_day} - {expected_sex}"):
+            raise BackfillError(
+                "FIS selected race does not match the scheduled date and sex"
+            )
+    if gap.distance == "Sprint":
+        if (
+            "Sprint Final" not in page.selected_race_label
+            or not page.has_sprint_final
+            or not any(row.get("place") == "1" for row in page.rows)
+        ):
+            raise BackfillError(
+                "sprint final results are not available; qualification/startlist cannot be accepted"
+            )
+
+
 def parse_classified_results(
     html: bytes, *, minimum_results: int = 3
 ) -> list[dict[str, object]]:
@@ -193,7 +270,12 @@ def parse_classified_results(
         raise ValueError("minimum_results must be positive")
     results: list[dict[str, object]] = []
     seen_ids: set[str] = set()
-    for row in parse_fis_page(html).rows:
+    parser = parse_fis_page(html)
+    if any(
+        "start list" in heading or "startlist" in heading for heading in parser.headings
+    ):
+        raise BackfillError("FIS page is a startlist, not classified results")
+    for row in parser.rows:
         href = row.get("href", "")
         id_match = re.search(r"competitorid=(\d+)", href)
         rank_text = row.get("place", "")
@@ -286,15 +368,27 @@ def acquire_backfill(
     evidence: list[RaceEvidence] = []
     for gap in audit.missing:
         validate_results_url(gap.results_url)
-        html = fetcher(gap.results_url)
+        source_url = gap.results_url
+        html = fetcher(source_url)
         validate_page_identity(html, gap)
+        if gap.distance == "Sprint":
+            source_url = sprint_final_url(html, source_url)
+            if source_url != gap.results_url:
+                validate_results_url(source_url)
+                html = fetcher(source_url)
+                validate_page_identity(html, gap)
+        validate_official_classification(html, gap)
         digest = hashlib.sha256(html).hexdigest()
+        _atomic_text(
+            output_dir / "sources" / f"{gap.sex}-{gap.season}-{gap.race:03d}.html",
+            html.decode("utf-8"),
+        )
         parsed = parse_classified_results(html)
         rows = [
             {
                 **_schedule_metadata(gap),
                 **result,
-                "source_url": gap.results_url,
+                "source_url": source_url,
                 "source_sha256": digest,
             }
             for result in parsed
@@ -308,7 +402,7 @@ def acquire_backfill(
                 sex=gap.sex,
                 season=gap.season,
                 race=gap.race,
-                source_url=gap.results_url,
+                source_url=source_url,
                 source_sha256=digest,
                 result_rows=len(rows),
                 output_file=relative_file,
