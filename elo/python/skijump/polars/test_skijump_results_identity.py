@@ -235,3 +235,31 @@ def test_output_cannot_be_inside_source_directory(tmp_path: Path) -> None:
             **sources,
             output_dir=sources["results"].parent / "identity",
         )
+
+
+def test_pia_stuetz_uses_reviewed_historical_identity(tmp_path: Path) -> None:
+    alias_path = Path(__file__).parent / "excel365/fis_identity_aliases.csv"
+    with alias_path.open(encoding="utf-8", newline="") as handle:
+        aliases = [
+            row for row in csv.DictReader(handle)
+            if row["fis_competitor_id"] == "273020"
+        ]
+    assert len(aliases) == 1
+    sources = source_bundle(
+        tmp_path,
+        results=[result_row(
+            sex="L", fis_competitor_id="273020", fis_code="220170",
+            name="STUETZ Pia", birth_year="2009",
+        )],
+        men=[],
+        ladies=[history("Pia Stütz", "570")],
+        aliases=aliases,
+    )
+    report = map_identities(**sources, output_dir=tmp_path / "identity")
+    assert report["replay_eligible"] is True
+    assert report["unresolved_fis_athletes"] == 0
+    assert report["match_methods"] == {"reviewed_alias": 1}
+    with (tmp_path / "identity/mapped_results.csv").open() as handle:
+        row = next(csv.DictReader(handle))
+    assert row["canonical_athlete_id"] == "570"
+    assert row["canonical_name"] == "Pia Stütz"
