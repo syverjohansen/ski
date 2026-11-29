@@ -1,0 +1,32 @@
+name: Ski-jumping identity tests
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/ski-jumping-identity-tests.yml'
+      - 'elo/python/skijump/polars/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  identity-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /elo/python/skijump/polars/skijump_results_identity.py
+            /elo/python/skijump/polars/skijump_identity_history.py
+            /elo/python/skijump/polars/test_skijump_results_identity.py
+            /elo/python/skijump/polars/excel365/fis_identity_aliases.csv
+            /elo/python/skijump/polars/excel365/fis_identity_registry.csv
+            /elo/python/skijump/polars/tests/fixtures/pia-stuetz-biography.html
+      - uses: astral-sh/setup-uv@v6
+      - name: Check source IDs, transliterations and historical evidence
+        run: >-
+          uv run --isolated --python 3.12 --with pytest --with beautifulsoup4
+          pytest -q elo/python/skijump/polars/test_skijump_results_identity.py
