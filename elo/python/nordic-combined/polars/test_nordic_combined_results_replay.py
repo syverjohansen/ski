@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import csv
+import sys
 import hashlib
 import math
 from pathlib import Path
 
 import pytest
+
+from nordic_combined_test_fixtures import closed_season_histories
 
 from nordic_combined_results_replay import (
     _candidate_row,
@@ -21,6 +24,14 @@ from nordic_combined_results_replay import (
 
 ROOT = Path(__file__).resolve().parent
 RELAY = ROOT / "relay/excel365"
+@pytest.fixture(autouse=True)
+def closed_2026_baseline(tmp_path: Path, monkeypatch) -> None:
+    # These tests insert 2026 events; later accepted seasons must not alter
+    # their row counts or rating expectations after production stages new data.
+    baseline = closed_season_histories(RELAY, tmp_path / "closed-2026", 2026)
+    monkeypatch.setattr(sys.modules[__name__], "RELAY", baseline)
+
+
 MAPPED_FIELDS = [
     "date", "city", "country", "sex", "season", "race", "event_kind",
     "distance", "race_type", "championship", "place", "team_name",

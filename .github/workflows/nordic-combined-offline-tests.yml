@@ -1,0 +1,35 @@
+name: Nordic combined offline results tests
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/nordic-combined-offline-tests.yml"
+      - "elo/python/nordic-combined/polars/**"
+      - "elo/python/skijump/polars/tests/fixtures/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: elo/python/nordic-combined/polars
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /elo/python/nordic-combined/polars/*.py
+            /elo/python/nordic-combined/polars/excel365/*.csv
+            /elo/python/nordic-combined/polars/relay/excel365/*.csv
+            /elo/python/skijump/polars/tests/fixtures/
+      - uses: astral-sh/setup-uv@v6
+      - name: Test result acquisition through atomic application offline
+        run: >-
+          uv run --isolated --python 3.12
+          --with polars-lts-cpu --with pytest --with requests --with beautifulsoup4
+          python -m pytest -q test_nordic_combined_results_*.py
