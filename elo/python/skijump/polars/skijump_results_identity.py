@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Resolve acquired FIS ski-jumping results to canonical athlete identities.
 
-Automatic matching is limited to a unique normalized-name match in the
-accepted full histories. Mixed-team members are searched across both sexes.
-Known name changes require an explicit reviewed alias; unresolved or ambiguous
+Reuse verified official IDs first. Otherwise require a unique transliterated
+name and compatible birth year, or multiple matching historical FIS results.
+Mixed-team members are searched across both sexes. Conflicting or ambiguous
 identities make the output ineligible for Elo replay.
 """
 
@@ -18,10 +18,11 @@ import re
 import tempfile
 import unicodedata
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable
 
+from skijump_identity_history import fetch_biography, historical_match
 
 MAPPED_FIELDS = (
     "canonical_athlete_id",
@@ -74,11 +75,34 @@ class Alias:
 
 
 def normalized_name(value: str) -> tuple[str, ...]:
+    value = value.casefold().translate(
+        str.maketrans(
+            {
+                "ä": "ae",
+                "ö": "oe",
+                "ü": "ue",
+                "æ": "ae",
+                "ø": "oe",
+                "œ": "oe",
+                "ł": "l",
+                "ð": "d",
+                "þ": "th",
+            }
+        )
+    )
     decomposed = unicodedata.normalize("NFKD", value)
     ascii_like = "".join(
         character for character in decomposed if not unicodedata.combining(character)
     ).lower()
     return tuple(sorted(re.findall(r"[a-z0-9]+", ascii_like)))
+
+
+def name_keys(value: str) -> set[tuple[str, ...]]:
+    # Keep accent-folded historical spellings while detecting collisions across
+    # all variants; never pick the first transliteration candidate.
+    legacy = unicodedata.normalize("NFKD", value.casefold())
+    legacy = "".join(c for c in legacy if not unicodedata.combining(c))
+    return {normalized_name(value), tuple(sorted(re.findall(r"[a-z0-9]+", legacy)))}
 
 
 def _read_rows(path: Path) -> tuple[list[str], list[dict[str, str]]]:
@@ -109,7 +133,8 @@ def load_histories(
                 raise IdentityError(f"{path}:{row_number}: missing ID or Skier")
             key = (sex, athlete_id)
             names_by_id[key].add(name)
-            name_index[(sex, normalized_name(name))].add(athlete_id)
+            for name_key in name_keys(name):
+                name_index[(sex, name_key)].add(athlete_id)
             if observed_date >= latest_dates.get(key, ""):
                 athletes[key] = CanonicalAthlete(sex, athlete_id, name, nation)
                 latest_dates[key] = observed_date
@@ -278,15 +303,35 @@ def map_identities(
     ladies_history: Path,
     aliases_path: Path,
     output_dir: Path,
+    registry_path: Path | None = None,
+    allow_network: bool = False,
+    biography_fetcher=None,
 ) -> dict[str, object]:
     output_dir = _validate_output_dir(
-        output_dir, (results, men_history, ladies_history, aliases_path)
+        output_dir,
+        (
+            results,
+            men_history,
+            ladies_history,
+            aliases_path,
+            *((registry_path,) if registry_path else ()),
+        ),
     )
     raw_fields, raw_rows = _read_rows(results)
     required = {
-        "date", "sex", "season", "race", "event_kind", "place",
-        "fis_competitor_id", "fis_code", "name", "nation", "member_order",
-        "team_name", "team_nation",
+        "date",
+        "sex",
+        "season",
+        "race",
+        "event_kind",
+        "place",
+        "fis_competitor_id",
+        "fis_code",
+        "name",
+        "nation",
+        "member_order",
+        "team_name",
+        "team_nation",
     }
     missing_fields = sorted(required - set(raw_fields))
     if missing_fields:
@@ -295,10 +340,32 @@ def map_identities(
         raise IdentityError(f"results candidate is empty: {results}")
     validate_result_memberships(results, raw_rows)
 
-    athletes, name_index, names_by_id = load_histories(
-        men_history, ladies_history
-    )
+    athletes, name_index, names_by_id = load_histories(men_history, ladies_history)
     aliases = load_aliases(aliases_path, athletes, names_by_id)
+    registry = {}
+    if registry_path is not None:
+        _, saved = _read_rows(registry_path)
+        load_aliases(registry_path, athletes, names_by_id)
+        registry = {row["fis_competitor_id"]: row for row in saved}
+    historical_rows = [
+        (sex, row)
+        for sex, path in (("M", men_history), ("L", ladies_history))
+        for row in _read_rows(path)[1]
+    ]
+    birthdays = defaultdict(set)
+    birthday_dates = {}
+    for sex, row in historical_rows:
+        if row.get("Birthday", "")[:4].isdigit():
+            key = (sex, row["ID"])
+            observed_date = row.get("Date", "")
+            if observed_date > birthday_dates.get(key, ""):
+                birthdays[key] = set()
+                birthday_dates[key] = observed_date
+            if observed_date == birthday_dates.get(key):
+                birthdays[key].add(row["Birthday"][:4])
+    cutoff = min(row["date"] for row in raw_rows)
+    history_evidence = {}
+    metadata_conflicts = []
     mapped_rows: list[dict[str, object]] = []
     identity_rows: dict[str, dict[str, object]] = {}
     unresolved_rows: dict[str, dict[str, object]] = {}
@@ -320,7 +387,22 @@ def map_identities(
         method = ""
         candidates: list[CanonicalAthlete] = []
         reason = ""
-        if alias:
+        saved = registry.get(competitor_id)
+        if saved:
+            key = (saved["canonical_sex"], saved["canonical_id"])
+            if (
+                saved["fis_code"] != fis_code
+                or (event_sex != "Mixed" and event_sex != key[0])
+                or not row.get("birth_year")
+                or row["birth_year"] != saved["birth_year"]
+                or (alias and (alias.canonical_sex, alias.canonical_id) != key)
+            ):
+                raise IdentityError(
+                    "persisted FIS identity conflicts with observed athlete"
+                )
+            canonical = athletes[key]
+            method = "persisted_source_id"
+        elif alias:
             if alias.fis_code != fis_code or alias.fis_name != fis_name:
                 raise IdentityError(
                     f"{results}:{row_number}: FIS identity changed for alias "
@@ -335,13 +417,46 @@ def map_identities(
         else:
             sexes = ("M", "L") if event_sex == "Mixed" else (event_sex,)
             for sex in sexes:
-                ids = name_index.get((sex, normalized_name(fis_name)), set())
+                ids = set().union(
+                    *(name_index.get((sex, key), set()) for key in name_keys(fis_name))
+                )
+                ids = {
+                    athlete_id
+                    for athlete_id in ids
+                    if not birthdays[(sex, athlete_id)]
+                    or not row.get("birth_year")
+                    or birthdays[(sex, athlete_id)] == {row["birth_year"]}
+                }
                 candidates.extend(athletes[(sex, athlete_id)] for athlete_id in ids)
             if len(candidates) == 1:
                 canonical = candidates[0]
                 method = "unique_normalized_name"
             else:
                 reason = "missing" if not candidates else "ambiguous"
+
+        if canonical is None and (allow_network or biography_fetcher is not None):
+            if competitor_id not in history_evidence:
+                try:
+                    if len(history_evidence) >= 10:
+                        raise ValueError("historical biography lookup budget exceeded")
+                    html = (biography_fetcher or fetch_biography)(competitor_id)
+                    key, proof = historical_match(
+                        html, row, historical_rows, cutoff, normalized_name
+                    )
+                    history_evidence[competitor_id] = (key, proof)
+                    _atomic_text(
+                        output_dir / "biographies" / f"{competitor_id}.html",
+                        html.decode("utf-8"),
+                    )
+                except (OSError, ValueError) as exc:
+                    history_evidence[competitor_id] = (
+                        None,
+                        {"reason": "biography_unavailable", "error": str(exc)},
+                    )
+            key, proof = history_evidence[competitor_id]
+            if key is not None:
+                canonical = athletes[key]
+                method = "historical_results"
 
         if canonical is None:
             unresolved_rows[competitor_id] = {
@@ -358,6 +473,44 @@ def map_identities(
             mapped_rows.append({**row, **{field: "" for field in MAPPED_FIELDS}})
             continue
 
+        canonical_key = (canonical.sex, canonical.athlete_id)
+        observed_birth = row.get("birth_year", "")
+        if (
+            observed_birth
+            and birthdays[canonical_key]
+            and birthdays[canonical_key] != {observed_birth}
+        ):
+            if method != "reviewed_alias":
+                raise IdentityError("FIS birth year conflicts with canonical athlete")
+            # A reviewed ID mapping remains authoritative over a bad legacy DOB.
+            # Keep the discrepancy visible and do not persist an automatic match.
+            metadata_conflicts.append(
+                {
+                    "fis_competitor_id": competitor_id,
+                    "canonical_id": canonical.athlete_id,
+                    "fis_birth_year": observed_birth,
+                    "historical_birth_years": sorted(birthdays[canonical_key]),
+                }
+            )
+        if observed_birth and birthdays[canonical_key] == {observed_birth}:
+            registry[competitor_id] = {
+                "fis_competitor_id": competitor_id,
+                "fis_code": fis_code,
+                "fis_name": fis_name,
+                "canonical_sex": canonical.sex,
+                "canonical_id": canonical.athlete_id,
+                "canonical_name": canonical.name,
+                "birth_year": observed_birth,
+                "match_method": (saved or {}).get("match_method") or method,
+                "evidence_sha256": (saved or {}).get("evidence_sha256")
+                or (
+                    history_evidence.get(competitor_id, (None, {}))[1].get(
+                        "source_sha256"
+                    )
+                    if method == "historical_results"
+                    else hashlib.sha256(results.read_bytes()).hexdigest()
+                ),
+            }
         mapped = {
             **row,
             "canonical_athlete_id": canonical.athlete_id,
@@ -389,9 +542,7 @@ def map_identities(
     mapped_path = output_dir / "mapped_results.csv"
     identity_map_path = output_dir / "identity_map.csv"
     unresolved_path = output_dir / "unresolved_identities.csv"
-    _atomic_text(
-        mapped_path, _csv_text(mapped_rows, raw_fields + list(MAPPED_FIELDS))
-    )
+    _atomic_text(mapped_path, _csv_text(mapped_rows, raw_fields + list(MAPPED_FIELDS)))
     _atomic_text(
         identity_map_path,
         _csv_text(
@@ -406,6 +557,23 @@ def map_identities(
             UNRESOLVED_FIELDS,
         ),
     )
+    registry_fields = [
+        *Alias.__dataclass_fields__,
+        "birth_year",
+        "match_method",
+        "evidence_sha256",
+    ]
+    _atomic_text(
+        output_dir / "source_id_registry.csv",
+        _csv_text([registry[k] for k in sorted(registry)], registry_fields),
+    )
+    _atomic_text(
+        output_dir / "historical-evidence.json",
+        json.dumps(
+            {key: proof for key, (_, proof) in history_evidence.items()}, indent=2
+        )
+        + "\n",
+    )
     unresolved_count = len(unresolved_rows)
     report: dict[str, object] = {
         "schema_version": "nordicnumbers.skijump-results-identity/v1",
@@ -418,6 +586,8 @@ def map_identities(
         "status": "mapped" if unresolved_count == 0 else "blocked",
         "replay_eligible": unresolved_count == 0,
         "accepted_histories_modified": False,
+        "metadata_conflicts": metadata_conflicts,
+        "persisted_source_ids": len(registry),
         "outputs": {
             "mapped_results": mapped_path.name,
             "identity_map": identity_map_path.name,
@@ -439,6 +609,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--aliases", required=True, type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--fail-on-unresolved", action="store_true")
+    parser.add_argument("--registry", type=Path)
+    parser.add_argument("--allow-network", action="store_true")
     return parser.parse_args()
 
 
@@ -450,6 +622,8 @@ def main() -> int:
         ladies_history=args.ladies_history,
         aliases_path=args.aliases,
         output_dir=args.output_dir,
+        registry_path=args.registry,
+        allow_network=args.allow_network,
     )
     print(json.dumps(report, indent=2, sort_keys=True))
     return 2 if args.fail_on_unresolved and not report["replay_eligible"] else 0

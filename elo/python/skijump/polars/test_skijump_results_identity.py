@@ -9,15 +9,36 @@ from skijump_results_identity import IdentityError, map_identities
 
 
 RESULT_FIELDS = [
-    "date", "sex", "season", "race", "event_kind", "city", "country",
-    "hill_size", "race_type", "championship", "place", "team_name",
-    "team_nation", "member_order", "fis_competitor_id", "fis_code", "name",
-    "birth_year", "nation", "source_url", "source_sha256",
+    "date",
+    "sex",
+    "season",
+    "race",
+    "event_kind",
+    "city",
+    "country",
+    "hill_size",
+    "race_type",
+    "championship",
+    "place",
+    "team_name",
+    "team_nation",
+    "member_order",
+    "fis_competitor_id",
+    "fis_code",
+    "name",
+    "birth_year",
+    "nation",
+    "source_url",
+    "source_sha256",
 ]
 HISTORY_FIELDS = ["Date", "Skier", "Nation", "ID"]
 ALIAS_FIELDS = [
-    "fis_competitor_id", "fis_code", "fis_name", "canonical_sex",
-    "canonical_id", "canonical_name",
+    "fis_competitor_id",
+    "fis_code",
+    "fis_name",
+    "canonical_sex",
+    "canonical_id",
+    "canonical_name",
 ]
 
 
@@ -71,9 +92,7 @@ def source_bundle(
         "results": write_csv(source / "results.csv", RESULT_FIELDS, results),
         "men_history": write_csv(source / "men.csv", HISTORY_FIELDS, men),
         "ladies_history": write_csv(source / "ladies.csv", HISTORY_FIELDS, ladies),
-        "aliases_path": write_csv(
-            source / "aliases.csv", ALIAS_FIELDS, aliases or []
-        ),
+        "aliases_path": write_csv(source / "aliases.csv", ALIAS_FIELDS, aliases or []),
     }
 
 
@@ -122,9 +141,7 @@ def test_maps_individual_and_infers_mixed_member_sexes(tmp_path: Path) -> None:
             history("MEMBER Three", "13", "Germany"),
         ],
     )
-    report = map_identities(
-        **sources, output_dir=tmp_path / "identity"
-    )
+    report = map_identities(**sources, output_dir=tmp_path / "identity")
     assert report["status"] == "mapped"
     assert report["replay_eligible"] is True
     assert report["resolved_fis_athletes"] == 5
@@ -241,16 +258,22 @@ def test_pia_stuetz_uses_reviewed_historical_identity(tmp_path: Path) -> None:
     alias_path = Path(__file__).parent / "excel365/fis_identity_aliases.csv"
     with alias_path.open(encoding="utf-8", newline="") as handle:
         aliases = [
-            row for row in csv.DictReader(handle)
+            row
+            for row in csv.DictReader(handle)
             if row["fis_competitor_id"] == "273020"
         ]
     assert len(aliases) == 1
     sources = source_bundle(
         tmp_path,
-        results=[result_row(
-            sex="L", fis_competitor_id="273020", fis_code="220170",
-            name="STUETZ Pia", birth_year="2009",
-        )],
+        results=[
+            result_row(
+                sex="L",
+                fis_competitor_id="273020",
+                fis_code="220170",
+                name="STUETZ Pia",
+                birth_year="2009",
+            )
+        ],
         men=[],
         ladies=[history("Pia Stütz", "570")],
         aliases=aliases,
@@ -263,3 +286,134 @@ def test_pia_stuetz_uses_reviewed_historical_identity(tmp_path: Path) -> None:
         row = next(csv.DictReader(handle))
     assert row["canonical_athlete_id"] == "570"
     assert row["canonical_name"] == "Pia Stütz"
+
+
+@pytest.mark.parametrize(
+    "left,right",
+    [
+        ("STUETZ Pia", "Pia Stütz"),
+        ("HOERL Jan", "Jan Hörl"),
+        ("MUEHLBACHER Julia", "Julia Mühlbacher"),
+        ("STRAßER Leo", "Leo Strasser"),
+        ("ØSTVOLD Benjamin", "Benjamin Oestvold"),
+    ],
+)
+def test_transliterations_have_the_same_key(left, right):
+    from skijump_results_identity import normalized_name
+
+    assert normalized_name(left) == normalized_name(right)
+
+
+def test_normalizer_collision_still_blocks(tmp_path):
+    sources = source_bundle(
+        tmp_path,
+        results=[result_row(name="Pia Stütz", sex="L")],
+        men=[],
+        ladies=[history("Pia Stütz", "570"), history("Pia Stutz", "571")],
+    )
+    report = map_identities(**sources, output_dir=tmp_path / "identity")
+    assert report["replay_eligible"] is False
+
+
+def test_past_results_establish_reusable_id_despite_different_name(tmp_path):
+    from skijump_identity_history import historical_match
+    from skijump_results_identity import normalized_name
+
+    html = (
+        Path(__file__).parent / "tests/fixtures/pia-stuetz-biography.html"
+    ).read_bytes()
+    prior = [
+        dict(
+            history("Pia Stütz", "570"),
+            Date=day,
+            City="Lillehammer",
+            RaceType=kind,
+            Birthday="2009-05-11",
+            Place=place,
+        )
+        for day, kind, place in [
+            ("2026-03-04", "Normal", "32"),
+            ("2026-03-06", "Team Normal", "2"),
+        ]
+    ]
+    observed = result_row(
+        sex="L",
+        name="RENAMED Athlete",
+        birth_year="2009",
+        date="2026-11-28",
+        fis_competitor_id="273020",
+        fis_code="220170",
+    )
+    sources = source_bundle(tmp_path, results=[observed], men=[], ladies=[])
+    write_csv(sources["ladies_history"], list(prior[0]), prior)
+    original = {key: path.read_bytes() for key, path in sources.items()}
+    report = map_identities(
+        **sources, output_dir=tmp_path / "identity", biography_fetcher=lambda _: html
+    )
+    assert report["match_methods"] == {"historical_results": 1}
+    assert report["replay_eligible"] is True
+    assert {key: path.read_bytes() for key, path in sources.items()} == original
+    saved = tmp_path / "identity/source_id_registry.csv"
+    with saved.open() as handle:
+        assert next(csv.DictReader(handle))["canonical_id"] == "570"
+    # Subsequent runs use the official ID, even after another name change.
+    write_csv(sources["results"], RESULT_FIELDS, [dict(observed, name="ANOTHER Name")])
+    report = map_identities(
+        **sources, output_dir=tmp_path / "again", registry_path=saved
+    )
+    assert report["match_methods"] == {"persisted_source_id": 1}
+    write_csv(sources["results"], RESULT_FIELDS, [dict(observed, fis_code="999")])
+    with pytest.raises(IdentityError, match="persisted FIS identity"):
+        map_identities(**sources, output_dir=tmp_path / "bad-code", registry_path=saved)
+    # A single result, only team results, future results, and conflicting races
+    # cannot establish a historical mapping.
+    variants = [
+        prior[:1],
+        prior[1:],
+        [dict(r, Date="2027-03-04") for r in prior],
+        [dict(prior[0], Place="31"), prior[1]],
+        prior + [dict(r, ID="571") for r in prior],
+    ]
+    for rows in variants:
+        key, _ = historical_match(
+            html, observed, [("L", r) for r in rows], "2026-11-28", normalized_name
+        )
+        assert key is None
+    # Duplicate biography rows do not count as independent supporting races.
+    key, proof = historical_match(
+        html,
+        dict(observed, birth_year="2008"),
+        [("L", r) for r in prior],
+        "2026-11-28",
+        normalized_name,
+    )
+    assert key is None
+    assert proof["reason"] == "biography_identity_mismatch"
+
+
+def test_same_name_with_wrong_birth_year_stays_unresolved(tmp_path):
+    sources = source_bundle(tmp_path, results=[result_row()], men=[], ladies=[])
+    prior = dict(history("JUMPER One", "1"), Birthday="1997-01-01")
+    write_csv(sources["men_history"], list(prior), [prior])
+    report = map_identities(**sources, output_dir=tmp_path / "identity")
+    assert report["replay_eligible"] is False
+
+
+def test_reviewed_id_with_bad_legacy_dob_is_flagged_and_not_cached(tmp_path):
+    alias = dict(
+        fis_competitor_id="101",
+        fis_code="7001",
+        fis_name="JUMPER One",
+        canonical_sex="M",
+        canonical_id="1",
+        canonical_name="JUMPER One",
+    )
+    sources = source_bundle(
+        tmp_path, results=[result_row()], men=[], ladies=[], aliases=[alias]
+    )
+    prior = dict(history("JUMPER One", "1"), Birthday="1972-01-01")
+    write_csv(sources["men_history"], list(prior), [prior])
+    report = map_identities(**sources, output_dir=tmp_path / "identity")
+    assert report["replay_eligible"] is True
+    assert report["persisted_source_ids"] == 0
+    assert report["metadata_conflicts"][0]["canonical_id"] == "1"
