@@ -408,10 +408,10 @@ def process_gender_races(races_df: pd.DataFrame, gender: str) -> None:
         
         if fallback_df is not None:
             # Get skiers already in the consolidated dataframe
-            existing_skiers = set(consolidated_df['Skier'])
+            existing_skiers = set(consolidated_df['ID'])
             
             # Find skiers from fallback who aren't in the consolidated dataframe
-            missing_skiers_df = fallback_df[~fallback_df['Skier'].isin(existing_skiers)]
+            missing_skiers_df = fallback_df[~fallback_df['ID'].isin(existing_skiers)]
             print(f"Found {len(missing_skiers_df)} skiers from current season not already in the startlist")
             
             # Drop the temp_prob column
@@ -465,7 +465,10 @@ def create_race_startlist(fis_url: str, elo_path: str, race_info: pd.Series, gen
         # Create data for DataFrame
         data = []
         processed_names = set()
-        
+        reviewed_aliases = pd.read_csv(Path(__file__).with_name("excel365") / "fis_identity_aliases.csv", dtype=str).fillna("")
+        sex = "L" if gender.lower() in {"ladies", "women", "l"} else "M"
+        reviewed_aliases = reviewed_aliases[reviewed_aliases["sex"] == sex]
+
         # Process FIS athletes
         for fis_name, fis_nation_code in fis_athletes:
             print(f"\nProcessing FIS athlete: {fis_name}")
@@ -499,7 +502,17 @@ def create_race_startlist(fis_url: str, elo_path: str, race_info: pd.Series, gen
             # STEP 3: Match with ELO scores
             # Try exact match first
             elo_match = None
-            if 'Skier' in elo_scores.columns and processed_name in elo_scores['Skier'].values:
+            reviewed = reviewed_aliases[reviewed_aliases["fis_name"] == fis_name]
+            if len(reviewed) > 1:
+                raise ValueError(f"Ambiguous reviewed prediction alias: {fis_name}")
+            if len(reviewed) == 1:
+                canonical_id = reviewed.iloc[0]["canonical_id"]
+                canonical_rows = elo_scores[elo_scores["ID"].astype(str).str.replace(r"\.0$", "", regex=True) == canonical_id]
+                if len(canonical_rows) != 1:
+                    raise ValueError(f"Reviewed prediction identity absent from Elo: {fis_name} -> {canonical_id}")
+                elo_match = canonical_rows.iloc[0]["Skier"]
+                print(f"Reviewed identity match: {fis_name} -> {canonical_id} ({elo_match})")
+            elif 'Skier' in elo_scores.columns and processed_name in elo_scores['Skier'].values:
                 elo_match = processed_name
                 print(f"Found exact ELO match for: {processed_name}")
             elif 'Skier' in elo_scores.columns:
@@ -530,7 +543,7 @@ def create_race_startlist(fis_url: str, elo_path: str, race_info: pd.Series, gen
             # Build base row data
             row_data = {
                 'FIS_Name': fis_name,
-                'Skier': original_name,
+                'Skier': (reviewed.iloc[0].get('prediction_display_name', '') or original_name) if len(reviewed) == 1 else original_name,
                 'ID': skier_id,
                 'Nation': nation,
                 'In_FIS_List': True,

@@ -58,6 +58,13 @@ def normalized_name(value: str) -> tuple[str, ...]:
     return tuple(sorted(collapsed))
 
 
+def name_variants(value: str) -> set[tuple[str, ...]]:
+    # FIS uses both MAKI and MAEKI for Mäki. Keep both exact forms;
+    # collisions remain ambiguous and require a reviewed stable-ID alias.
+    folded = "".join(c for c in unicodedata.normalize("NFKD", value) if not unicodedata.combining(c))
+    return {normalized_name(value), normalized_name(folded)}
+
+
 def canonicalize_standings(
     records: list[dict], history: Path, gender: str, aliases: Path | None = None
 ) -> list[dict]:
@@ -75,7 +82,8 @@ def canonicalize_standings(
     athletes_by_id = {str(row["ID"]): row for row in latest.to_dict("records")}
     index: dict[tuple[str, ...], list[dict]] = {}
     for row in latest.to_dict("records"):
-        index.setdefault(normalized_name(str(row["Skier"])), []).append(row)
+        for variant in name_variants(str(row["Skier"])):
+            index.setdefault(variant, []).append(row)
 
     reviewed_aliases = {}
     if aliases is not None:
@@ -85,6 +93,10 @@ def canonicalize_standings(
             raise StandingsContractError(
                 f"cannot read {gender} identity aliases: {exc}"
             ) from exc
+        if "canonical_sex" in alias_frame.columns:
+            if "sex" in alias_frame.columns and not alias_frame["sex"].str.strip().equals(alias_frame["canonical_sex"].str.strip()):
+                raise StandingsContractError("identity alias sex columns disagree")
+            alias_frame["sex"] = alias_frame["canonical_sex"]
         required_alias_columns = {
             "sex",
             "fis_competitor_id",
@@ -123,7 +135,12 @@ def canonicalize_standings(
                 )
             matches = [athlete]
         else:
-            matches = index.get(normalized_name(str(record.get("Skier", ""))), [])
+            by_id = {
+                str(row["ID"]): row
+                for variant in name_variants(str(record.get("Skier", "")))
+                for row in index.get(variant, [])
+            }
+            matches = list(by_id.values())
         if len(matches) != 1:
             state = "missing" if not matches else "ambiguous"
             raise StandingsContractError(

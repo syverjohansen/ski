@@ -44,10 +44,30 @@ def repair(
     season: int,
     output: Path,
     replacement_results: Path | None = None,
+    men_reference_history: Path | None = None,
+    ladies_reference_history: Path | None = None,
 ):
     if output.exists():
         raise ValueError("repair output already exists")
-    athletes, _, names = load_history(men, ladies)
+    # References supply reviewed identity metadata, never ratings or race results.
+    # Bound them to the accepted history date: archives may contain future rows.
+    accepted = {sex: read(path)[1] for sex, path in [("M", men), ("L", ladies)]}
+    cutoff = max(row["Date"][:10] for rows in accepted.values() for row in rows)
+    metadata = {}
+    with TemporaryDirectory() as reference_temp:
+        references = {}
+        for sex, path in [("M", men_reference_history), ("L", ladies_reference_history)]:
+            if path is None:
+                references[sex] = None
+                continue
+            fields, rows = read(path)
+            bounded = [row for row in rows if row["Date"][:10] <= cutoff]
+            for row in sorted(bounded, key=lambda row: row["Date"]):
+                metadata[(sex, row["ID"])] = row
+            target = Path(reference_temp) / f"{sex}.csv"
+            write(target, fields, bounded)
+            references[sex] = target
+        athletes, _, names = load_history(men, ladies, references["M"], references["L"])
     reviewed = load_aliases(aliases, athletes, names)
     replacements = {}
     if replacement_results is not None:
@@ -78,7 +98,8 @@ def repair(
                 raise ValueError("repair requires an open individual season")
             prior = [r for r in rows if int(r["Season"]) < season]
             baseline = list(prior)
-            known = {r["ID"] for r in prior}
+            prior_ids = {r["ID"] for r in prior}
+            known = set(prior_ids)
             original_current = current
             for (replacement_sex, race), replacement_rows in replacements.items():
                 if replacement_sex != sex:
@@ -128,6 +149,9 @@ def repair(
                 canonical_id = alias.canonical_id if alias else row["ID"]
                 name = athletes[(sex, canonical_id)].name
                 nation = athletes[(sex, canonical_id)].nation
+                # A metadata-only identity retains its current official nation.
+                if canonical_id not in prior_ids:
+                    nation = row["Nation"]
                 if alias:
                     repaired.add((sex, row["ID"], canonical_id))
                 if canonical_id not in known:
@@ -141,6 +165,9 @@ def repair(
                         Event="Offseason",
                         Exp=str(int(float(row["Exp"])) - 1),
                     )
+                    reference = metadata.get((sex, canonical_id), {})
+                    if reference.get("Birthday"):
+                        seed["Birthday"] = reference["Birthday"]
                     for stream, previous in PREVIOUS_COLUMNS.items():
                         seed[stream] = row[previous]
                     baseline.append(seed)
@@ -201,6 +228,11 @@ def repair(
             str(path): hashlib.sha256(path.read_bytes()).hexdigest()
             for path in (men, ladies, aliases)
         }
+        report["metadata_reference_cutoff"] = cutoff
+        report["metadata_reference_sha256"] = {
+            str(path): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in (men_reference_history, ladies_reference_history) if path is not None
+        }
         report["prior_seasons_preserved"] = True
         report["repaired_identities"] = [list(item) for item in sorted(repaired)]
         if replacement_results is not None:
@@ -221,4 +253,6 @@ if __name__ == "__main__":
     parser.add_argument("--season", type=int, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--replacement-results", type=Path)
+    parser.add_argument("--men-reference-history", type=Path)
+    parser.add_argument("--ladies-reference-history", type=Path)
     print(json.dumps(repair(**vars(parser.parse_args())), indent=2))
