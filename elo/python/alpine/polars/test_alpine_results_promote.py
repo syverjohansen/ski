@@ -18,23 +18,185 @@ class AlpineResultsPromoteTest(unittest.TestCase):
     def setUp(self) -> None:
         self.fields = [
             *STREAMS,
-            "Date", "City", "Country", "Sex", "Distance", "Event", "MS",
-            "Technique", "Place", "Skier", "Nation", "ID", "Season", "Race",
-            "Birthday", "Age", "Exp",
+            "Date",
+            "City",
+            "Country",
+            "Sex",
+            "Distance",
+            "Event",
+            "MS",
+            "Technique",
+            "Place",
+            "Skier",
+            "Nation",
+            "ID",
+            "Season",
+            "Race",
+            "Birthday",
+            "Age",
+            "Exp",
             *PREVIOUS_COLUMNS.values(),
         ]
 
     def row(self, **overrides: object) -> dict[str, object]:
         row: dict[str, object] = {
-            "Date": "2026-05-01", "City": "Summer", "Country": "Break", "Sex": "L",
-            "Distance": "0", "Event": "Offseason", "MS": 0, "Technique": "",
-            "Place": 0, "Skier": "One Athlete", "Nation": "Norway", "ID": 1,
-            "Season": 2026, "Race": 0, "Birthday": "2000-01-01T00:00:00",
-            "Age": 26, "Exp": 10,
+            "Date": "2026-05-01",
+            "City": "Summer",
+            "Country": "Break",
+            "Sex": "L",
+            "Distance": "0",
+            "Event": "Offseason",
+            "MS": 0,
+            "Technique": "",
+            "Place": 0,
+            "Skier": "One Athlete",
+            "Nation": "Norway",
+            "ID": 1,
+            "Season": 2026,
+            "Race": 0,
+            "Birthday": "2000-01-01T00:00:00",
+            "Age": 26,
+            "Exp": 10,
         }
         row.update({column: 1400 for column in [*STREAMS, *PREVIOUS_COLUMNS.values()]})
         row.update(overrides)
         return row
+
+    def test_canonical_event_cannot_be_duplicated_by_date_label_or_name(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            existing = self.row(
+                Date="2026-11-14",
+                City="Levi",
+                Distance="Slalom",
+                Season=2027,
+                Race=2,
+                Event="World Cup",
+                Place=1,
+            )
+            write_csv(root / "source.csv", self.fields, [self.row(), existing])
+            for changes in (
+                {"Date": "2026-11-15"},
+                {"Event": "Olympic Games"},
+                {"Skier": "ATHLETE One"},
+                {"Date": "2026-11-15", "Event": "Olympic Winter Games"},
+            ):
+                write_csv(root / "rows.csv", self.fields, [dict(existing, **changes)])
+                with (
+                    self.subTest(changes=changes),
+                    self.assertRaisesRegex(PromotionError, "duplicate promoted result"),
+                ):
+                    build_promoted_history(
+                        source=root / "source.csv",
+                        increments=root / "rows.csv",
+                        output=root / "candidate.csv",
+                        sex="L",
+                        expected_season=2027,
+                    )
+                self.assertFalse((root / "candidate.csv").exists())
+            # The same invariant applies to two incoming rows, even when their
+            # dates and Event wording disagree.
+            write_csv(root / "source.csv", self.fields, [self.row()])
+            write_csv(
+                root / "rows.csv",
+                self.fields,
+                [existing, dict(existing, Date="2026-11-15")],
+            )
+            with self.assertRaisesRegex(PromotionError, "duplicate promoted result"):
+                build_promoted_history(
+                    source=root / "source.csv",
+                    increments=root / "rows.csv",
+                    output=root / "candidate.csv",
+                    sex="L",
+                    expected_season=2027,
+                )
+
+    def test_unrelated_accepted_olympic_aliases_survive_and_tied_new_athletes_are_allowed(
+        self,
+    ):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            old = self.row(
+                Date="2026-02-08",
+                City="Cortina d'Ampezzo",
+                Distance="Downhill",
+                Race=26,
+                Event="Olympic Games",
+                Place=1,
+            )
+            write_csv(
+                root / "source.csv",
+                self.fields,
+                [old, dict(old, Event="Olympic Winter Games"), self.row()],
+            )
+            original = (root / "source.csv").read_bytes()
+            new = self.row(
+                Date="2026-11-14",
+                City="Levi",
+                Distance="Slalom",
+                Season=2027,
+                Race=2,
+                Event="World Cup",
+                Place=1,
+            )
+            write_csv(
+                root / "rows.csv",
+                self.fields,
+                [new, dict(new, ID=2, Skier="Another Athlete")],
+            )
+            report = build_promoted_history(
+                source=root / "source.csv",
+                increments=root / "rows.csv",
+                output=root / "candidate.csv",
+                sex="L",
+                expected_season=2027,
+            )
+            self.assertEqual(report["appended_rows"], 2)
+            self.assertEqual((root / "source.csv").read_bytes(), original)
+            # Neither historical duplicate is dropped or rewritten.
+            self.assertEqual(
+                (root / "candidate.csv").read_bytes().splitlines()[1:3],
+                original.splitlines()[1:3],
+            )
+
+    def test_candidate_race_has_one_metadata_shape_but_distinct_races_can_share_a_day(
+        self,
+    ):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_csv(root / "source.csv", self.fields, [self.row()])
+            new = self.row(
+                Date="2026-11-14",
+                City="Levi",
+                Distance="Slalom",
+                Season=2027,
+                Race=2,
+                Event="World Cup",
+                Place=1,
+            )
+            write_csv(
+                root / "rows.csv",
+                self.fields,
+                [new, dict(new, ID=2, Date="2026-11-15")],
+            )
+            with self.assertRaisesRegex(PromotionError, "inconsistent promoted event"):
+                build_promoted_history(
+                    source=root / "source.csv",
+                    increments=root / "rows.csv",
+                    output=root / "candidate.csv",
+                    sex="L",
+                    expected_season=2027,
+                )
+            # A date/venue/discipline key would incorrectly reject doubleheaders.
+            write_csv(root / "rows.csv", self.fields, [new, dict(new, Race=3)])
+            report = build_promoted_history(
+                source=root / "source.csv",
+                increments=root / "rows.csv",
+                output=root / "candidate.csv",
+                sex="L",
+                expected_season=2027,
+            )
+            self.assertEqual(report["appended_rows"], 2)
 
     def test_rolls_over_and_appends_without_rewriting_unchanged_line(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -42,15 +204,26 @@ class AlpineResultsPromoteTest(unittest.TestCase):
             source = root / "source.csv"
             increments = root / "increments.csv"
             output = root / "candidate.csv"
-            regular = self.row(Date="2026-03-01", Event="World Cup", Distance="Slalom", Race=40)
+            regular = self.row(
+                Date="2026-03-01", Event="World Cup", Distance="Slalom", Race=40
+            )
             offseason = self.row()
             incoming = self.row(
-                Date="2026-10-24", City="Soelden", Country="Austria",
-                Distance="Giant Slalom", Event="World Cup", Place=1,
-                Season=2027, Race=1, Elo=1387.5, Pelo=1385.0,
+                Date="2026-10-24",
+                City="Soelden",
+                Country="Austria",
+                Distance="Giant Slalom",
+                Event="World Cup",
+                Place=1,
+                Season=2027,
+                Race=1,
+                Elo=1387.5,
+                Pelo=1385.0,
             )
             write_csv(source, self.fields, [regular, offseason])
-            original_regular_line = source.read_text(encoding="utf-8").splitlines(True)[1]
+            original_regular_line = source.read_text(encoding="utf-8").splitlines(True)[
+                1
+            ]
             write_csv(increments, self.fields, [incoming])
             report = build_promoted_history(
                 source=source,
@@ -76,8 +249,12 @@ class AlpineResultsPromoteTest(unittest.TestCase):
             increments = root / "increments.csv"
             offseason = self.row()
             existing = self.row(
-                Date="2026-10-24", Event="World Cup", Distance="Giant Slalom",
-                Season=2027, Race=1, Place=1,
+                Date="2026-10-24",
+                Event="World Cup",
+                Distance="Giant Slalom",
+                Season=2027,
+                Race=1,
+                Place=1,
             )
             write_csv(source, self.fields, [offseason, existing])
             write_csv(increments, self.fields, [existing])

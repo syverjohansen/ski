@@ -4,9 +4,10 @@ import unittest
 from pathlib import Path
 
 from alpine_results_elo_replay import (
-    STREAMS,
     PREVIOUS_COLUMNS,
+    STREAMS,
     EloReplayError,
+    _validate_candidates,
     actual_scores,
     expected_scores,
     replay_results,
@@ -22,6 +23,16 @@ def write_csv(path: Path, fields: list[str], rows: list[dict[str, object]]) -> N
 
 
 class AlpineResultsEloReplayTest(unittest.TestCase):
+    def test_two_source_identities_cannot_rate_the_same_canonical_athlete_twice(self):
+        first = dict(date="2026-11-14", sex="L", season="2027", race="2", city="Levi",
+                     country="Finland", distance="Slalom", place="1", canonical_athlete_id="4194",
+                     canonical_name="Emma Aicher", canonical_nation="Germany", fis_competitor_id="237841")
+        second = dict(first, fis_competitor_id="999999", canonical_name="AICHER Emma")
+        with self.assertRaisesRegex(EloReplayError, "duplicate athlete within race"):
+            _validate_candidates([first, second])
+        # Equal finishing ranks for different canonical athletes remain valid.
+        self.assertEqual(_validate_candidates([first, dict(second, canonical_athlete_id="4195")]), 2027)
+
     def test_legacy_multi_competitor_math(self) -> None:
         self.assertEqual(actual_scores([1, 2, 3]), [2.0, 1.0, 0.0])
         self.assertEqual(expected_scores([1300.0] * 3), [1.0, 1.0, 1.0])
