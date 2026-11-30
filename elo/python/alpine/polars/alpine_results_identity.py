@@ -176,9 +176,14 @@ def map_identities(
     ladies_chrono: Path,
     aliases_path: Path,
     output_dir: Path,
+    men_reference: Path | None = None,
+    ladies_reference: Path | None = None,
 ) -> dict[str, object]:
+    references = [p for p in (men_reference, ladies_reference) if p is not None]
+    if len(references) not in {0, 2}:
+        raise IdentityError("both historical references must be supplied together")
     output_dir = _validate_output_dir(
-        output_dir, (results, men_chrono, ladies_chrono, aliases_path)
+        output_dir, (results, men_chrono, ladies_chrono, aliases_path, *references)
     )
     raw_rows = _read_rows(results)
     if not raw_rows:
@@ -190,6 +195,15 @@ def map_identities(
         raise IdentityError(f"results candidate is missing fields: {missing_fields}")
 
     athletes, name_index, names_by_id = load_history(men_chrono, ladies_chrono)
+    historical_names = {}
+    if references:
+        historical, historical_names, historical_names_by_id = load_history(men_reference, ladies_reference)
+        # Accepted World Cup identities remain canonical; wider history only
+        # supplies existing legacy IDs and additional unambiguous name forms.
+        for key, athlete in historical.items():
+            athletes.setdefault(key, athlete)
+        for key, names in historical_names_by_id.items():
+            names_by_id[key].update(names)
     aliases = load_aliases(aliases_path, athletes, names_by_id)
     mapped_rows: list[dict[str, str]] = []
     identity_rows: dict[tuple[str, str], dict[str, str]] = {}
@@ -216,6 +230,9 @@ def map_identities(
                 method = "reviewed_alias"
             else:
                 candidate_ids = name_index.get((sex, normalized_name(fis_name)), set())
+                from_reference = not candidate_ids and bool(references)
+                if from_reference:
+                    candidate_ids = historical_names.get((sex, normalized_name(fis_name)), set())
                 if len(candidate_ids) != 1:
                     state = "missing" if not candidate_ids else "ambiguous"
                     raise IdentityError(
@@ -224,7 +241,7 @@ def map_identities(
                         f"{sorted(candidate_ids)}"
                     )
                 canonical_id = next(iter(candidate_ids))
-                method = "unique_normalized_name"
+                method = "unique_historical_name" if from_reference else "unique_normalized_name"
 
             canonical = athletes[(sex, canonical_id)]
             mapped = {
@@ -277,6 +294,7 @@ def map_identities(
         "unresolved_rows": len(review_required),
         "review_required": review_required,
         "status": "blocked" if review_required else "mapped",
+        "historical_reference_sha256": {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in references},
         "outputs": {
             "mapped_results": mapped_path.name,
             "identity_map": identity_map_path.name,
@@ -298,6 +316,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--ladies-chrono", required=True, type=Path)
     parser.add_argument("--aliases", required=True, type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument("--men-reference", type=Path)
+    parser.add_argument("--ladies-reference", type=Path)
     return parser.parse_args()
 
 
@@ -309,6 +329,7 @@ def main() -> int:
         ladies_chrono=args.ladies_chrono,
         aliases_path=args.aliases,
         output_dir=args.output_dir,
+        men_reference=args.men_reference, ladies_reference=args.ladies_reference,
     )
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0

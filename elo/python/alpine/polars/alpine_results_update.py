@@ -41,6 +41,8 @@ def build_results_update(
     as_of: date,
     output_root: Path,
     fetcher: Callable[[str], bytes] | None = None,
+    men_reference: Path | None = None,
+    ladies_reference: Path | None = None,
 ) -> dict[str, object]:
     output_root = output_root.expanduser().resolve()
     output_root.mkdir(parents=True, exist_ok=True)
@@ -78,12 +80,14 @@ def build_results_update(
         ladies_chrono=ladies_chrono,
         aliases_path=aliases,
         output_dir=output_root / "identity",
+        men_reference=men_reference, ladies_reference=ladies_reference,
     )
     replay = replay_results(
         mapped_results=output_root / "identity/mapped_results.csv",
         men_chrono=men_chrono,
         ladies_chrono=ladies_chrono,
         output_dir=output_root / "replay",
+        men_reference=men_reference, ladies_reference=ladies_reference,
     )
     season = int(replay["season"])
     promotion = promote_results(
@@ -137,6 +141,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--aliases", required=True, type=Path)
     parser.add_argument("--as-of", required=True, type=date.fromisoformat)
     parser.add_argument("--output-root", required=True, type=Path)
+    parser.add_argument("--men-reference", type=Path)
+    parser.add_argument("--ladies-reference", type=Path)
     parser.add_argument(
         "--allow-network",
         action="store_true",
@@ -160,6 +166,7 @@ def main() -> int:
             aliases=args.aliases,
             as_of=args.as_of,
             output_root=args.output_root,
+            men_reference=args.men_reference, ladies_reference=args.ladies_reference,
         )
     except Exception as exc:
         _atomic_json(

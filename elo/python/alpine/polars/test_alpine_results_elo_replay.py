@@ -5,6 +5,8 @@ from pathlib import Path
 
 from alpine_results_elo_replay import (
     STREAMS,
+    PREVIOUS_COLUMNS,
+    EloReplayError,
     actual_scores,
     expected_scores,
     replay_results,
@@ -27,6 +29,34 @@ class AlpineResultsEloReplayTest(unittest.TestCase):
             update_ratings([1300.0] * 3, [1, 2, 3], 5.0),
             [1305.0, 1300.0, 1295.0],
         )
+
+    def test_known_historical_newcomer_starts_at_1300_and_unknown_id_stays_blocked(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            sources = root / "sources"; sources.mkdir()
+            fields = list(STREAMS) + list(PREVIOUS_COLUMNS.values()) + ["Date", "Event", "Season", "Race", "ID", "Skier", "Nation", "Birthday", "Exp", "MS", "Place", "Technique", "City", "Distance", "Sex", "Country", "Age"]
+            for name in ["men", "ladies"]:
+                write_csv(sources/f"{name}.csv", fields, [])
+            mapped_fields = ["date", "sex", "season", "race", "city", "country", "distance", "place", "canonical_athlete_id", "canonical_name", "canonical_nation"]
+            write_csv(sources/"mapped.csv", mapped_fields, [{"date": "2026-11-29", "sex": "M", "season": 2027, "race": 4,
+                "city": "Copper", "country": "USA", "distance": "Giant Slalom", "place": 1,
+                "canonical_athlete_id": 6335, "canonical_name": "Justin Bigatel", "canonical_nation": "USA"}])
+            reference_fields = ["Date", "ID", "Skier", "Nation", "Birthday", "Sex"]
+            reference_row = {"Date": "2026-03-24", "ID": 6335, "Skier": "Justin Bigatel", "Nation": "USA", "Birthday": "2003-04-29", "Sex": "M"}
+            write_csv(sources/"reference.csv", reference_fields, [reference_row])
+            kwargs = dict(mapped_results=sources/"mapped.csv", men_chrono=sources/"men.csv", ladies_chrono=sources/"ladies.csv")
+            with self.assertRaisesRegex(EloReplayError, "no accepted rating"):
+                replay_results(**kwargs, output_dir=root/"blocked")
+            replay_results(**kwargs, men_reference=sources/"reference.csv", output_dir=root/"seeded")
+            with (root/"seeded/men_elo_rows.csv").open() as handle:
+                row = next(csv.DictReader(handle))
+            self.assertEqual(row["Pelo"], "1300.0")
+            self.assertEqual(row["Exp"], "1")
+            self.assertEqual(row["Birthday"], "2003-04-29")
+            for key, value in [("Skier", "Wrong athlete"), ("Date", "2027-01-01"), ("Sex", "L")]:
+                write_csv(sources/"reference.csv", reference_fields, [{**reference_row, key: value}])
+                with self.assertRaises(EloReplayError):
+                    replay_results(**kwargs, men_reference=sources/"reference.csv", output_dir=root/f"bad-{key}")
 
     def test_replay_applies_rollover_and_discipline_updates(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
