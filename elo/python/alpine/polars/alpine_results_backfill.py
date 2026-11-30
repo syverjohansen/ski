@@ -27,7 +27,7 @@ from urllib.request import Request, urlopen
 
 from bs4 import BeautifulSoup
 
-from alpine_results_gap import MissingRace, find_missing_races
+from alpine_results_gap import MissingRace, find_missing_races, load_schedule
 
 RESULT_FIELDS = (
     "date",
@@ -328,14 +328,24 @@ def acquire_backfill(
     if not missing:
         raise BackfillError("no completed results gaps were found")
 
-    all_rows: list[dict[str, object]] = []
-    evidence: list[RaceEvidence] = []
+    # A missing local race may reuse a final already accepted under another
+    # local number. Check its source against the whole completed schedule,
+    # while leaving unrelated historical aliases outside this acquisition.
+    pending_competitions = {
+        (gap.sex, validate_results_url(gap.results_url)) for gap in missing
+    }
     seen_competitions: set[tuple[str, str]] = set()
-    for gap in missing:
-        competition = (gap.sex, validate_results_url(gap.results_url))
+    for _, scheduled in load_schedule(schedule, as_of):
+        competition = (scheduled.sex, validate_results_url(scheduled.results_url))
+        if competition not in pending_competitions:
+            continue
         if competition in seen_competitions:
             raise BackfillError(f"duplicate scheduled FIS competition: {competition}")
         seen_competitions.add(competition)
+
+    all_rows: list[dict[str, object]] = []
+    evidence: list[RaceEvidence] = []
+    for gap in missing:
         html = fetcher(gap.results_url)
         validate_page_identity(html, gap)
         digest = hashlib.sha256(html).hexdigest()

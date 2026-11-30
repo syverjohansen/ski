@@ -98,6 +98,7 @@ def build_promoted_history(
         }
 
     existing_keys: set[tuple[int, int, str]] = set()
+    accepted_shapes: dict[tuple[int, int], set[tuple[str, str, str, str]]] = {}
     promoted_lines = [source_lines[0]]
     rollover_rows = 0
     rollover_values = 0
@@ -110,6 +111,11 @@ def build_promoted_history(
         row = dict(zip(header, values))
         if row["Event"] != "Offseason":
             existing_keys.add((int(row["Season"]), int(row["Race"]), row["ID"].strip()))
+            accepted_shapes.setdefault(
+                (int(row["Season"]), int(row["Race"])), set()
+            ).add(
+                tuple(row.get(field, "") for field in ("Date", "City", "Country", "Distance"))
+            )
         changed = False
         if row["Event"] == "Offseason" and int(row["Season"]) == expected_season - 1:
             rollover_rows += 1
@@ -160,6 +166,8 @@ def build_promoted_history(
         shape = tuple(
             row.get(field, "") for field in ("Date", "City", "Country", "Distance")
         )
+        if race_key in accepted_shapes and accepted_shapes[race_key] != {shape}:
+            raise PromotionError(f"inconsistent promoted event metadata: {race_key}")
         if race_shapes.setdefault(race_key, shape) != shape:
             raise PromotionError(f"inconsistent promoted event metadata: {race_key}")
         new_keys.add(key)

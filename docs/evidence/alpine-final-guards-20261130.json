@@ -141,5 +141,17 @@
       "input_bytes_unchanged": true
     },
     "data_mutations": "No tracked CSV/data or rating/model formula changes; no full-season replay/R calculation or publication."
+  },
+  "independent_review_corrections": {
+    "reviewed_head": "7c4f0fa977284a535ba821b21e9ba42cc2035200",
+    "findings": [
+      "Completed schedule entries must reserve official source IDs even when already accepted.",
+      "New athletes must match accepted metadata for a touched canonical event."
+    ],
+    "corrections": [
+      "Before fetching, compare pending source IDs against the entire completed schedule.",
+      "Compare incoming event shapes against accepted event shapes as well as other incoming rows; preserve unrelated accepted history."
+    ],
+    "validation": "79 Alpine offline unittest tests passed; includes daily pipeline rejection before fetch/replay, new-athlete date/city/country/discipline drift, matching appends, historical alias preservation and distinct races on the same day. git diff --check passed."
   }
 }
