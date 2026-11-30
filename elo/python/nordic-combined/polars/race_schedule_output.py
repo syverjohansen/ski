@@ -79,6 +79,6 @@ def save_nordic_combined_races(races: list[dict[str, str]], output: Path) -> Non
                 [
                     row["date"], row["startlist_url"], row["sex"], row["city"],
                     row["country"], row["distance"], row["race_type"], row["period"],
-                    row["elevation"], row["championship"], counters[row["sex"]], row.get("results_url", row["startlist_url"]),
+                    row["elevation"], row["championship"], counters[row["sex"]], row.get("results_url", ""),
                 ]
             )

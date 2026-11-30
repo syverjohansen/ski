@@ -23,6 +23,7 @@ def acquired_rows() -> list[dict[str, str]]:
         {
             "date": row["Date"],
             "startlist_url": row["Startlist"],
+            "results_url": row.get("Results", ""),
             "sex": row["Sex"],
             "city": row["City"],
             "country": row["Country"],
