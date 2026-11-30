@@ -276,6 +276,25 @@ class AlpineResultsBackfillTest(unittest.TestCase):
                     fetcher=lambda _: fixture,
                 )
             self.assertFalse((root / "duplicate-source/results.csv").exists())
+            # The original source is still reserved when its first local race
+            # has already been accepted; only Race 3 is now a results gap.
+            write_csv(
+                ladies,
+                ["Date", "Season", "Race"],
+                [{"Date": "2026-11-14", "Season": 2027, "Race": 2}],
+            )
+            fetched = []
+            with self.assertRaisesRegex(BackfillError, "duplicate scheduled FIS"):
+                acquire_backfill(
+                    schedule=schedule,
+                    men_chrono=men,
+                    ladies_chrono=ladies,
+                    as_of=date(2026, 11, 14),
+                    output_dir=root / "accepted-duplicate-source",
+                    fetcher=lambda url: fetched.append(url) or fixture,
+                )
+            self.assertEqual(fetched, [])
+            self.assertFalse((root / "accepted-duplicate-source").exists())
 
 
 if __name__ == "__main__":

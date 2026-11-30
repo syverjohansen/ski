@@ -111,6 +111,38 @@ class AlpineResultsPromoteTest(unittest.TestCase):
                     expected_season=2027,
                 )
 
+    def test_new_athlete_must_match_accepted_event_metadata(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            existing = self.row(
+                Date="2026-11-14", City="Levi", Country="Finland",
+                Distance="Slalom", Season=2027, Race=2,
+                Event="World Cup", Place=1,
+            )
+            write_csv(root / "source.csv", self.fields, [self.row(), existing])
+            original = (root / "source.csv").read_bytes()
+            for changes in (
+                {"Date": "2026-11-15"}, {"City": "Wrong venue"},
+                {"Country": "Wrong country"}, {"Distance": "Downhill"},
+            ):
+                write_csv(root / "rows.csv", self.fields, [dict(existing, ID=999, **changes)])
+                with self.subTest(changes=changes), self.assertRaisesRegex(
+                    PromotionError, "inconsistent promoted event metadata"
+                ):
+                    build_promoted_history(
+                        source=root / "source.csv", increments=root / "rows.csv",
+                        output=root / "candidate.csv", sex="L", expected_season=2027,
+                    )
+                self.assertFalse((root / "candidate.csv").exists())
+            # A different athlete with matching metadata is a legitimate append.
+            write_csv(root / "rows.csv", self.fields, [dict(existing, ID=999)])
+            result = build_promoted_history(
+                source=root / "source.csv", increments=root / "rows.csv",
+                output=root / "candidate.csv", sex="L", expected_season=2027,
+            )
+            self.assertEqual(result["appended_rows"], 1)
+            self.assertEqual((root / "source.csv").read_bytes(), original)
+
     def test_unrelated_accepted_olympic_aliases_survive_and_tied_new_athletes_are_allowed(
         self,
     ):

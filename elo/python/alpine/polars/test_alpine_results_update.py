@@ -5,6 +5,7 @@ from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
+from alpine_results_backfill import BackfillError
 from alpine_results_gap import MissingRace
 from alpine_results_update import ResultsUpdateError, build_results_update
 
@@ -17,6 +18,35 @@ def write_csv(path: Path, fields: list[str], rows: list[dict[str, object]]) -> N
 
 
 class AlpineResultsUpdateTest(unittest.TestCase):
+    def test_accepted_final_cannot_be_replayed_under_another_schedule_race(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "sources"
+            root.mkdir()
+            output = Path(directory) / "output"
+            scheduled = {
+                "Date": "11/14/2026",
+                "Startlist": "https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid=131579",
+                "Sex": "L", "City": "Levi", "Country": "Finland",
+                "Distance": "Slalom", "Race": 2,
+            }
+            write_csv(root / "races.csv", list(scheduled), [scheduled, dict(scheduled, Race=3)])
+            write_csv(root / "men.csv", ["Date", "Season", "Race"], [])
+            write_csv(root / "ladies.csv", ["Date", "Season", "Race"], [
+                {"Date": "2026-11-14", "Season": 2027, "Race": 2}
+            ])
+            sources = [root / name for name in ("races.csv", "men.csv", "ladies.csv")]
+            original = {p: p.read_bytes() for p in sources}
+            with patch("alpine_results_backfill.fetch_html") as fetch:
+                with self.assertRaisesRegex(BackfillError, "duplicate scheduled FIS"):
+                    build_results_update(
+                        schedule=root / "races.csv", men_chrono=root / "men.csv",
+                        ladies_chrono=root / "ladies.csv", aliases=root / "aliases.csv",
+                        as_of=date(2026, 11, 14), output_root=output, fetcher=fetch,
+                    )
+                fetch.assert_not_called()
+            self.assertFalse((output / "promotion/ladies_chrono.csv").exists())
+            self.assertEqual({p: p.read_bytes() for p in sources}, original)
+
     def test_no_gaps_writes_no_change_report_without_acquisition(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
