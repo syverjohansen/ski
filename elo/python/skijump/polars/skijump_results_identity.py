@@ -532,11 +532,14 @@ def map_identities(
             "identity_match_method": method,
         }
         previous = identity_rows.get(competitor_id)
-        if previous and previous != identity:
+        identity_keys = set(identity) - {"identity_match_method"}
+        if previous and any(previous[key] != identity[key] for key in identity_keys):
             raise IdentityError(
                 f"conflicting identity rows for FIS competitor {competitor_id}"
             )
-        identity_rows[competitor_id] = identity
+        # Later races can reuse an ID first established earlier in this batch.
+        # The lookup method changes; the canonical identity must remain stable.
+        identity_rows[competitor_id] = previous or identity
 
     validate_result_memberships(results, mapped_rows, mapped=True)
     mapped_path = output_dir / "mapped_results.csv"

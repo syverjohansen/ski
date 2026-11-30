@@ -19,14 +19,18 @@ jobs:
         with:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
-            /elo/python/skijump/polars/skijump_results_identity.py
+            /elo/python/skijump/polars/skijump_results*.py
             /elo/python/skijump/polars/skijump_identity_history.py
-            /elo/python/skijump/polars/test_skijump_results_identity.py
+            /elo/python/skijump/polars/test_skijump_results*.py
             /elo/python/skijump/polars/excel365/fis_identity_aliases.csv
             /elo/python/skijump/polars/excel365/fis_identity_registry.csv
-            /elo/python/skijump/polars/tests/fixtures/pia-stuetz-biography.html
+            /elo/python/skijump/polars/skijump_results_policy_exclusions.csv
+            /elo/python/skijump/polars/tests/fixtures/
       - uses: astral-sh/setup-uv@v6
-      - name: Check source IDs, transliterations and historical evidence
+      - name: Check source identity, final classifications and reconciliation
         run: >-
           uv run --isolated --python 3.12 --with pytest --with beautifulsoup4
-          pytest -q elo/python/skijump/polars/test_skijump_results_identity.py
+          pytest -q
+          elo/python/skijump/polars/test_skijump_results_identity.py
+          elo/python/skijump/polars/test_skijump_results_acquire.py
+          elo/python/skijump/polars/test_skijump_results_reconcile.py
