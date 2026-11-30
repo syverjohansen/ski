@@ -7,6 +7,31 @@ from cross_country_results_elo_replay import STREAMS, PREVIOUS_COLUMNS, EloRepla
 
 
 class IdentityRepairTests(unittest.TestCase):
+    def test_archive_metadata_reuses_seed_and_excludes_future_rows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            men, ladies, aliases, reference = [root / name for name in ["men.csv", "ladies.csv", "aliases.csv", "reference.csv"]]
+            row = dict(Date="2026-11-29", City="Ruka", Country="Finland", Sex="M",
+                       Distance="20", Event="World Cup", MS="1", Technique="F", Place="1",
+                       Skier="VOLKOV Sergey", Nation="AIN", ID="3483279", Season="2027", Race="1",
+                       Birthday="", Age="", Exp="1",
+                       **{column: "1343.9" for column in [*STREAMS, *PREVIOUS_COLUMNS.values()]})
+            write(men, list(row), [row])
+            write(ladies, list(row), [])
+            metadata = dict(ID="10554", Skier="Sergey Volkov", Nation="Russia", Date="2026-03-01", Birthday="2001-05-02")
+            write(reference, list(metadata), [metadata, dict(metadata, Date="2027-02-24", Birthday="1990-01-01", Skier="Future Name")])
+            alias = dict(sex="M", fis_competitor_id="215049", fis_code="3483279", fis_name="VOLKOV Sergey", canonical_id="10554", canonical_name="Sergey Volkov")
+            write(aliases, list(alias), [alias])
+            repair(men=men, ladies=ladies, aliases=aliases, season=2027,
+                   men_reference_history=reference, output=root / "output")
+            _, rows = read(root / "output/men_chrono.csv")
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["ID"], "10554")
+            self.assertEqual(rows[0]["Nation"], "AIN")
+            self.assertEqual(rows[0]["Birthday"], "2001-05-02")
+            self.assertAlmostEqual(float(rows[0]["Pelo"]), 1343.9)
+            self.assertEqual(rows[0]["Exp"], "1")
+
     def test_replays_duplicate_from_history_and_preserves_real_debut_seed(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

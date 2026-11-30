@@ -173,6 +173,31 @@ class StandingsContractTests(unittest.TestCase):
             self.assertEqual(rows[0]["ID"], "4212")
             self.assertEqual(rows[0]["Skier"], "Brett Richardson")
 
+    def test_accent_variants_are_exact_and_collisions_still_fail(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "history.csv"
+            rows = [{"ID": "1", "Skier": "Joni Mäki", "Nation": "Finland", "Date": "2026-11-29"}]
+            pd.DataFrame(rows).to_csv(path, index=False)
+            record = {"ID": "fis", "Skier": "MAKI Joni"}
+            self.assertEqual(canonicalize_standings([record], path, "men")[0]["ID"], "1")
+            rows.append(dict(rows[0], ID="2", Skier="Joni Maki"))
+            pd.DataFrame(rows).to_csv(path, index=False)
+            with self.assertRaisesRegex(StandingsContractError, "ambiguous"):
+                canonicalize_standings([record], path, "men")
+
+    def test_ski_jumping_canonical_sex_alias_schema(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            history, aliases = root / "history.csv", root / "aliases.csv"
+            pd.DataFrame([{"ID":"1", "Skier":"Historical Name", "Nation":"Norway", "Date":"2026-11-29"}]).to_csv(history,index=False)
+            alias = {"canonical_sex":"M", "fis_competitor_id":"2", "fis_name":"CURRENT Name", "canonical_id":"1", "canonical_name":"Historical Name"}
+            pd.DataFrame([alias]).to_csv(aliases,index=False)
+            result = canonicalize_standings([{"ID":"2", "Skier":"CURRENT Name"}], history, "men", aliases)
+            self.assertEqual(result[0]["ID"], "1")
+            pd.DataFrame([dict(alias, sex="L")]).to_csv(aliases,index=False)
+            with self.assertRaisesRegex(StandingsContractError, "disagree"):
+                canonicalize_standings([], history, "men", aliases)
+
     def test_empty_or_duplicate_results_fail_validation(self) -> None:
         with self.assertRaisesRegex(StandingsContractError, "no men standings"):
             validate_standings([], "men")
