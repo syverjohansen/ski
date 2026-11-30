@@ -33,3 +33,18 @@ Reconciliation also exposed a batch identity bug: the first occurrence could use
 a normalized-name match, while later occurrences reused the source ID learned in
 that batch. Identity consistency now compares the canonical identity separately
 from that changing lookup method, retaining the initial identity-map provenance.
+
+The schedule contract now appends `Results` alongside `Startlist` for ski jumping
+and Nordic combined. Weekend derivation preserves both fields. Existing column
+orders remain valid on read and are normalized with a blank Results field.
+Scrapers retain paired final URLs when available, rather than discarding them.
+Result gap/acquisition consumers prefer `Results`; legacy/unknown URLs are
+resolved against the dated competition selector and still undergo strict final
+classification validation. A future URL not yet verified remains blank rather
+than being invented from a neighbouring race ID.
+
+Nordic combined has the same protection against provisional rounds, qualification
+and start lists. Its three Ruka final classifications (48, 43 and 47 athletes)
+matched accepted places exactly after applying existing reviewed identities, so
+no NC result/Elo replay was needed. All completed schedule events now have
+verified final URLs. Future unresolved links are checked when acquisition runs.

@@ -85,3 +85,11 @@ class NordicCombinedScheduleContractTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_explicit_final_urls_survive_weekend_derivation():
+    rows = read_csv(ACCEPTED_RACES, RACES_COLUMNS)
+    rows[0]['Results'] = rows[0]['Startlist']
+    weekend = derive_weekends(rows)
+    match = next(r for r in weekend if r['Startlist']==rows[0]['Startlist'])
+    assert match['Results'] == rows[0]['Results']

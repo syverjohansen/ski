@@ -138,3 +138,13 @@ class SkiJumpScheduleContractTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_explicit_final_urls_survive_weekend_derivation():
+    rows = read_csv(ACCEPTED_RACES, RACES_COLUMNS)
+    final = 'https://www.fis-ski.com/DB/general/results.html?sectorcode=JP&raceid=7795'
+    rows[0]['Results'] = final
+    weekend = derive_weekends(rows)
+    match = next(r for r in weekend if r['Startlist']==rows[0]['Startlist'])
+    assert match['Results'] == final
+    assert match['Startlist'] == rows[0]['Startlist']
