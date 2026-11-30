@@ -83,6 +83,14 @@ class CrossCountryResultsUpdateTests(unittest.TestCase):
             self.assertTrue((root / "output/gap-report.json").is_file())
             self.assertTrue((root / "output/report.json").is_file())
 
+    def test_incomplete_archive_configuration_stops_before_acquisition(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            with patch("cross_country_results_update.audit_results", return_value=audit(missing_race())), patch("cross_country_results_update.acquire_backfill") as acquire:
+                with self.assertRaisesRegex(ResultsUpdateError, "archive catalog is incomplete"):
+                    build_results_update(schedule=root/"races.csv",men_chrono=root/"men.csv",ladies_chrono=root/"ladies.csv",aliases=root/"aliases.csv",as_of=date(2026,11,29),output_root=root/"output",archive_root=root)
+                acquire.assert_not_called()
+
     @patch("cross_country_results_update.audit_results")
     @patch("cross_country_results_update.promote_results")
     @patch("cross_country_results_update.replay_results")

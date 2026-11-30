@@ -22,12 +22,15 @@ from difflib import SequenceMatcher
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
+from cross_country_archive_identity import ArchiveIndex, REGISTRY, read_registry
 
 MAPPED_FIELDS = (
     "canonical_athlete_id",
     "canonical_name",
     "canonical_nation",
     "identity_match_method",
+    "canonical_birthday",
+    "identity_archive_source",
 )
 IDENTITY_MAP_FIELDS = (
     "sex",
@@ -39,6 +42,7 @@ IDENTITY_MAP_FIELDS = (
     "canonical_nation",
     "identity_match_method",
 )
+REGISTRY_FIELDS = (*IDENTITY_MAP_FIELDS, "binding_date", "binding_method", "binding_evidence")
 NATION_CONTRACT_PATH = Path(__file__).with_name(
     "cross_country_world_cup_quotas_2027.json"
 )
@@ -269,6 +273,7 @@ def map_identities(
     men_reference_history: Path | None = None,
     ladies_reference_history: Path | None = None,
     prediction_ledger: Path | None = None,
+    archive_root: Path | None = None,
 ) -> dict[str, object]:
     references = tuple(
         path
@@ -293,6 +298,12 @@ def map_identities(
         men_reference_history,
         ladies_reference_history,
     )
+    archive = ArchiveIndex(archive_root, min(row["date"] for row in raw_rows)) if archive_root else None
+    if archive is not None and not archive.sources:
+        raise IdentityError(f"No identity archives found in {archive_root}")
+    persisted = read_registry(men_chrono.parent / REGISTRY)
+    persisted_by_code = {(r["sex"], r["fis_code"]): r for r in persisted}
+    bindings = dict(persisted_by_code)
     aliases = load_aliases(aliases_path, athletes, names_by_id)
     prediction_identities = load_prediction_identities(prediction_ledger)
     nation_names = load_nation_names()
@@ -311,10 +322,21 @@ def map_identities(
             if sex not in {"M", "L"} or not competitor_id or not fis_code or not fis_name:
                 raise IdentityError(f"{results}:{row_number}: incomplete FIS identity")
 
+            if any(r["sex"] == sex and r["fis_competitor_id"] == competitor_id and r["fis_code"] != fis_code for r in persisted):
+                raise IdentityError(f"Persisted FIS page changed code: {sex}/{competitor_id}")
+            archive_metadata = {}
+            binding = persisted_by_code.get((sex, fis_code))
             alias = aliases.get((sex, fis_code))
+            if binding and alias and binding["canonical_athlete_id"] != alias.canonical_id:
+                raise IdentityError(f"Persisted FIS binding conflicts with reviewed alias: {sex}/{fis_code}")
             if alias:
                 canonical_id = alias.canonical_id
                 method = "reviewed_alias"
+            elif binding:
+                canonical_id = binding["canonical_athlete_id"]
+                if (sex, canonical_id) not in athletes:
+                    raise IdentityError(f"Persisted identity lacks accepted history: {sex}/{canonical_id}")
+                method = "persisted_fis_binding"
             elif (sex, fis_code) in athletes:
                 # Newcomers are assigned their stable numeric FIS code when they first
                 # enter accepted A-tier history. This makes later name changes harmless.
@@ -322,6 +344,10 @@ def map_identities(
                 method = "canonical_fis_code"
             else:
                 candidate_ids = name_index.get((sex, normalized_name(fis_name)), set())
+                if not candidate_ids and archive:
+                    candidate_ids = archive.candidates(sex, fis_name)
+                    if len(candidate_ids) == 1:
+                        archive_metadata = archive.metadata[(sex, next(iter(candidate_ids)))]
                 if len(candidate_ids) > 1:
                     raise IdentityError(
                         f"{results}:{row_number}: ambiguous identity for "
@@ -341,8 +367,11 @@ def map_identities(
                             f"{sex}/{canonical_id}; observed={fis_code}, "
                             f"reviewed={sorted(reviewed_codes)}"
                         )
-                    method = "unique_normalized_name"
+                    method = "archive_unique_name" if archive_metadata else "unique_normalized_name"
                 else:
+                    nearby = archive.nearby(sex, fis_name) if archive else []
+                    if nearby:
+                        raise IdentityError(f"Possible archive duplicate requires review for {sex}/{fis_name}: {nearby}")
                     if not fis_code.isdigit():
                         raise IdentityError(
                             f"{results}:{row_number}: newcomer has nonnumeric FIS code"
@@ -373,14 +402,19 @@ def map_identities(
                     )
 
             canonical = athletes.get((sex, canonical_id)) or CanonicalAthlete(
-                canonical_id, fis_name, canonical_nation(row["nation"], nation_names)
+                canonical_id, archive_metadata.get("Skier", fis_name),
+                canonical_nation(row["nation"], nation_names)
             )
+            if archive_metadata and row.get("birthday") and row["birthday"][:10] != archive_metadata.get("Birthday", "")[:10]:
+                raise IdentityError(f"Archive birthdate conflict for {sex}/{fis_code}")
             mapped = {
                 **row,
                 "canonical_athlete_id": canonical.athlete_id,
                 "canonical_name": canonical.name,
                 "canonical_nation": canonical.nation,
                 "identity_match_method": method,
+                "canonical_birthday": archive_metadata.get("Birthday", ""),
+                "identity_archive_source": archive_metadata.get("identity_archive_source", ""),
             }
             mapped_rows.append(mapped)
             method_counts[method] += 1
@@ -399,13 +433,33 @@ def map_identities(
             if previous and previous != identity:
                 raise IdentityError(f"conflicting identity rows for {identity_key}")
             identity_rows[identity_key] = identity
+            previous_binding = bindings.get((sex, fis_code))
+            if previous_binding and previous_binding["canonical_athlete_id"] != canonical.athlete_id:
+                raise IdentityError(f"FIS binding changed: {sex}/{fis_code}")
+            previous_binding = previous_binding or {}
+            evidence = {
+                "canonical_id": canonical.athlete_id,
+                "source": archive_metadata.get("identity_archive_source", "accepted_or_newcomer_identity"),
+                "archive_record_date": archive_metadata.get("Date", ""),
+                "birthday": archive_metadata.get("Birthday", ""),
+                "archive_sha256": {
+                    Path(path).name: digest for path, digest in (archive.sources.items() if archive else [])
+                    if Path(path).name == archive_metadata.get("identity_archive_source")
+                },
+            }
+            bindings[(sex, fis_code)] = {
+                **identity,
+                "binding_date": previous_binding.get("binding_date") or row.get("date", ""),
+                "binding_method": previous_binding.get("binding_method") or previous_binding.get("identity_match_method") or method,
+                "binding_evidence": previous_binding.get("binding_evidence") or json.dumps(evidence, sort_keys=True),
+            }
         except IdentityError as error:
             unresolved += 1
             review_required[(row.get("sex", ""), row.get("fis_code", ""))] = {
                 "sex": row.get("sex", ""), "fis_code": row.get("fis_code", ""),
                 "fis_competitor_id": row.get("fis_competitor_id", ""),
                 "fis_name": row.get("name", ""), "reason": str(error),
-                "status": "unresolved", "suggestions": [],
+                "status": "unresolved", "suggestions": archive.nearby(row.get("sex", ""), row.get("name", "")) if archive else [],
             }
             continue
         if method in {"newcomer_fis_identity", "prediction_ledger_fis_identity"}:
@@ -425,6 +479,7 @@ def map_identities(
     mapped_path = output_dir / "mapped_results.csv"
     identity_map_path = output_dir / "identity_map.csv"
     if not unresolved:
+        _atomic_text(output_dir / REGISTRY, _csv_text([bindings[key] for key in sorted(bindings)], REGISTRY_FIELDS))
         _atomic_text(mapped_path, _csv_text(mapped_rows, raw_fields + list(MAPPED_FIELDS)))
     _atomic_text(
         identity_map_path,
@@ -438,6 +493,8 @@ def map_identities(
         "result_rows": len(mapped_rows),
         "unique_fis_athletes": len(identity_rows),
         "match_methods": dict(sorted(method_counts.items())),
+        "archive_sources_sha256": archive.sources if archive else {},
+        "persisted_bindings": len(bindings),
         "unresolved_rows": unresolved,
         "review_required": list(review_required.values()),
         "status": "blocked" if unresolved else "mapped",
@@ -463,6 +520,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--men-reference-history", type=Path)
     parser.add_argument("--ladies-reference-history", type=Path)
     parser.add_argument("--prediction-ledger", type=Path)
+    parser.add_argument("--archive-root", type=Path)
     parser.add_argument("--aliases", required=True, type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
     return parser.parse_args()
@@ -479,6 +537,7 @@ def main() -> int:
         men_reference_history=args.men_reference_history,
         ladies_reference_history=args.ladies_reference_history,
         prediction_ledger=args.prediction_ledger,
+        archive_root=args.archive_root,
     )
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0

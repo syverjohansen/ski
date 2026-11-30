@@ -199,6 +199,8 @@ def process_weekend_races() -> None:
     try:
         weekends_df = pd.read_csv(weekends_file)
         print(f"Successfully read {weekends_file.name} with {len(weekends_df)} rows")
+    except IdentityError:
+        raise
     except Exception as e:
         print(f"Error reading {weekends_file}: {e}")
         traceback.print_exc()
@@ -319,6 +321,8 @@ def process_weekend_races() -> None:
             races_to_process = sorted_races
             print(f"Processing {len(races_to_process)} individual races")
             
+        except IdentityError:
+            raise
         except Exception as e:
             print(f"Error sorting individual races: {e}")
             traceback.print_exc()
@@ -337,6 +341,8 @@ def process_weekend_races() -> None:
         if not men_races.empty:
             try:
                 process_gender_races(men_races, gender_mapping['M'], host_nation, today_races)
+            except IdentityError:
+                raise
             except Exception as e:
                 print(f"Error processing men's races: {e}")
                 traceback.print_exc()
@@ -345,6 +351,8 @@ def process_weekend_races() -> None:
         if not ladies_races.empty:
             try:
                 process_gender_races(ladies_races, gender_mapping['L'], host_nation, today_races)
+            except IdentityError:
+                raise
             except Exception as e:
                 print(f"Error processing ladies' races: {e}")
                 traceback.print_exc()
@@ -395,6 +403,8 @@ def process_gender_races(races_df: pd.DataFrame, gender: str, host_nation: str, 
             print("This could be the source of extra columns!")
         else:
             print("✓ Base ELO file contains no probability columns")
+    except IdentityError:
+        raise
     except Exception as e:
         print(f"Could not read base ELO file: {e}")
     
@@ -566,7 +576,8 @@ def create_weekend_startlist(fis_url: str, elo_path: str, gender: str,
         processed_names = set()
         
         # Process FIS athletes first
-        for fis_name, fis_nation_code in fis_athletes:
+        for fis_athlete in fis_athletes:
+            fis_name, fis_nation_code = fis_athlete
             print(f"\nProcessing FIS athlete: {fis_name}")
             
             # STEP 1: Name Processing
@@ -595,30 +606,13 @@ def create_weekend_startlist(fis_url: str, elo_path: str, gender: str,
                 # If no price found, try with processed name
                 price = get_fantasy_price(processed_name, fantasy_prices)
             
-            # STEP 3: Match with ELO scores
-            # Try exact match first
-            elo_match = None
-            if processed_name in elo_scores['Skier'].values:
-                elo_match = processed_name
-                print(f"Found exact ELO match for: {processed_name}")
-            else:
-                # Try fuzzy matching if no exact match
-                elo_match = fuzzy_match_name(processed_name, elo_scores['Skier'].tolist())
-                if elo_match:
-                    print(f"Found fuzzy ELO match: {processed_name} -> {elo_match}")
-            
-            if elo_match:
-                elo_data = elo_scores[elo_scores['Skier'] == elo_match].iloc[0].to_dict()
-                original_name = elo_match
-                skier_id = elo_data['ID']
-                nation = elo_data['Nation']
-            else:
-                print(f"No ELO match found for: {processed_name}")
-                elo_data = {}
-                original_name = processed_name
-                skier_id = None
-                nation = fis_nation_code
-            
+            # Shared stable-ID and archive resolution; no fuzzy identity guesses.
+            elo_data = prediction_identity(fis_athlete, elo_scores, gender,
+                                           Path(elo_path).parent, datetime.now().strftime('%Y-%m-%d'), processed_name=processed_name)
+            original_name = elo_data['Skier']
+            skier_id = elo_data['ID']
+            nation = elo_data.get('Nation', fis_nation_code)
+
             # Calculate nation quota
             base_quota = get_nation_quota(nation, gender)
             is_host = (nation == host_nation)
@@ -859,6 +853,8 @@ def create_weekend_startlist(fis_url: str, elo_path: str, gender: str,
                     print(f"Adding skier {original_name} from non-config nation {nation}")
                     data.append(skier_data)
                     processed_names.add(original_name)
+        except IdentityError:
+            raise
         except Exception as e:
             print(f"Error processing additional skiers: {e}")
             traceback.print_exc()
@@ -871,6 +867,8 @@ def create_weekend_startlist(fis_url: str, elo_path: str, gender: str,
         print(f"Processed startlist with {len(df)} athletes")
         return df
         
+    except IdentityError:
+        raise
     except Exception as e:
         print(f"Error creating weekend startlist: {e}")
         import traceback

@@ -19,6 +19,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
+from cross_country_archive_identity import ArchiveIndex
 
 BASE_ELO = 1300.0
 ROLLOVER_DISCOUNT = 0.85
@@ -187,6 +188,7 @@ def add_prediction_starting_states(
     sex: str,
     season: int,
     prediction_ledger: Path | None,
+    archive_root: Path | None = None,
 ) -> dict[str, str]:
     """Seed first A-tier starts from lower-tier Elo, or the newcomer prior."""
     ledger_rows: list[dict[str, str]] = []
@@ -231,13 +233,25 @@ def add_prediction_starting_states(
         if row["sex"] == sex:
             first_candidates.setdefault(row["canonical_athlete_id"], row)
 
+    archive = None
     sources: dict[str, str] = {}
     for athlete_id, row in first_candidates.items():
         if athlete_id in states:
             continue
         fis_code = row.get("fis_code", "").strip()
         competitor_id = row.get("fis_competitor_id", "").strip()
-        if not fis_code.isdigit() or athlete_id != fis_code or not competitor_id:
+        archive_metadata = {}
+        archive_match = row.get("identity_match_method") == "archive_unique_name"
+        if archive_match:
+            if archive_root is None:
+                raise EloReplayError("Archive identity requires its source archives")
+            # Validate metadata independently at replay/promotion, with no raw ratings.
+            if archive is None:
+                archive = ArchiveIndex(archive_root, min(item["date"] for item in candidates))
+            if archive.candidates(sex, row["name"]) != {athlete_id}:
+                raise EloReplayError(f"Unverified archive identity: {sex}/{athlete_id}")
+            archive_metadata = archive.metadata[(sex, athlete_id)]
+        if not fis_code.isdigit() or (athlete_id != fis_code and not archive_match) or not competitor_id:
             raise EloReplayError(
                 f"canonical athlete {sex}/{athlete_id} has no accepted rating history"
             )
@@ -260,7 +274,7 @@ def add_prediction_starting_states(
         states[athlete_id] = AthleteState(
             name=row["canonical_name"],
             nation=row["canonical_nation"],
-            birthday="",
+            birthday=archive_metadata.get("Birthday", ""),
             experience=0,
             ratings=ratings,
         )
@@ -438,6 +452,7 @@ def replay_sex(
         sex=sex,
         season=season,
         prediction_ledger=prediction_ledger,
+        archive_root=chrono.parent,
     )
     sex_candidates = [row for row in candidates if row["sex"] == sex]
     k_factors = calculate_k_factors(history, sex_candidates, season)

@@ -95,6 +95,7 @@ def _validate_first_previous_ratings(
             sex=sex,
             season=expected_season,
             prediction_ledger=prediction_ledger,
+            archive_root=source.parent,
         )
     first_by_athlete: dict[str, dict[str, str]] = {}
     for row in sorted(rows, key=lambda item: (item["Date"], int(item["Race"]))):
