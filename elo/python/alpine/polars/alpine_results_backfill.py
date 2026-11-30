@@ -17,10 +17,10 @@ import re
 import tempfile
 import time
 import unicodedata
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
-from typing import Callable, Iterable
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
 from urllib.request import Request, urlopen
@@ -28,7 +28,6 @@ from urllib.request import Request, urlopen
 from bs4 import BeautifulSoup
 
 from alpine_results_gap import MissingRace, find_missing_races
-
 
 RESULT_FIELDS = (
     "date",
@@ -66,11 +65,14 @@ class RaceEvidence:
 
 def validate_results_url(url: str) -> str:
     parsed = urlparse(url)
-    race_ids = parse_qs(parsed.query).get("raceid", [])
+    query = parse_qs(parsed.query)
+    race_ids = query.get("raceid", [])
     if (
         parsed.scheme != "https"
         or parsed.hostname != "www.fis-ski.com"
         or parsed.path != "/DB/general/results.html"
+        or set(query) != {"sectorcode", "raceid"}
+        or [value.upper() for value in query.get("sectorcode", [])] != ["AL"]
         or len(race_ids) != 1
         or not race_ids[0].isdigit()
     ):
@@ -85,7 +87,9 @@ def fetch_html(url: str, attempts: int = 3) -> bytes:
         try:
             with urlopen(request, timeout=30) as response:
                 if response.status != 200:
-                    raise BackfillError(f"FIS returned HTTP {response.status} for {url}")
+                    raise BackfillError(
+                        f"FIS returned HTTP {response.status} for {url}"
+                    )
                 return response.read()
         except HTTPError as exc:
             if exc.code < 500 or attempt == attempts:
@@ -102,31 +106,159 @@ def _normalized(value: str) -> str:
     return "".join(character for character in decomposed if character.isalnum()).lower()
 
 
+def _event_kind(sex: str, distance: str) -> str:
+    if sex not in {"M", "L"}:
+        raise BackfillError(f"unsupported Alpine sex: {sex}")
+    return f"{'Men' if sex == 'M' else 'Women'}'s {distance}"
+
+
+def _reject_nonfinal_label(label: str) -> None:
+    # Inspect event/result labels, never the whole page: a real two-run final
+    # legitimately includes its 1st/2nd-run schedule and technical-data headings.
+    if re.search(
+        r"start\s*list|qualification|training|trial|provisional|unofficial|"
+        r"(?:first|1st)\s*run|run\s*1\b",
+        label,
+        re.IGNORECASE,
+    ):
+        raise BackfillError(f"non-final Alpine classification: {label!r}")
+
+
 def validate_page_identity(html: bytes, gap: MissingRace) -> None:
     soup = BeautifulSoup(html, "html.parser")
     title = soup.title.get_text(" ", strip=True) if soup.title else ""
+    _reject_nonfinal_label(title)
     season_label = f"{gap.season - 1}/{gap.season}"
-    if _normalized(gap.city) not in _normalized(title) or season_label not in title:
+    if (
+        not gap.city
+        or _normalized(gap.city) not in _normalized(title)
+        or season_label not in title
+    ):
         raise BackfillError(
             f"FIS page identity mismatch for {gap.sex} race {gap.race}: {title!r}"
         )
+    expected_kind = _normalized(_event_kind(gap.sex, gap.distance))
+    selected = soup.select("select#raceid option[selected]")
+    if len(selected) != 1 or selected[0].get("value") != validate_results_url(
+        gap.results_url
+    ):
+        raise BackfillError("FIS selected competition does not match requested race ID")
+    label = selected[0].get_text(" ", strip=True)
+    match = re.fullmatch(r"(\d{2}\.\d{2}\.\d{4}) - (.+?) \| (WC|WSC|OWG)", label)
+    if not match:
+        raise BackfillError(f"unverified Alpine competition identity: {label!r}")
+    day, kind, _category = match.groups()
+    _reject_nonfinal_label(kind)
+    try:
+        observed_date = datetime.strptime(day, "%d.%m.%Y").date().isoformat()
+    except ValueError as error:
+        raise BackfillError(f"invalid Alpine competition date: {day!r}") from error
+    header_kind = soup.select_one(".event-header__kind")
+    header_dates = {
+        node.get("data-date") for node in soup.select(".event-header__date [data-date]")
+    }
+    if (
+        observed_date != gap.date
+        or _normalized(kind) != expected_kind
+        or header_kind is None
+        or _normalized(header_kind.get_text(" ", strip=True)) != expected_kind
+        or header_dates != {gap.date}
+    ):
+        raise BackfillError(
+            f"FIS date/sex/discipline mismatch for {gap.sex}/{gap.date}/{gap.distance}"
+        )
+
+
+def _classified_container(soup: BeautifulSoup):
+    containers = soup.select("#events-info-results")
+    if len(containers) != 1:
+        raise BackfillError("expected one Alpine final classification table")
+    container = containers[0]
+    section = container.find_parent("section")
+    heading = container.find_previous("h3")
+    header = container.find_previous(class_="table__head")
+    kind = soup.select_one(".event-header__kind")
+    title = soup.title.get_text(" ", strip=True) if soup.title else ""
+    _reject_nonfinal_label(title)
+    if kind:
+        _reject_nonfinal_label(kind.get_text(" ", strip=True))
+    if (
+        section is None
+        or heading is None
+        or header is None
+        or heading.find_parent("section") is not section
+        or header.find_parent("section") is not section
+        or heading.get_text(" ", strip=True).casefold() != "official results"
+    ):
+        raise BackfillError("Alpine table lacks a scoped official results heading")
+    cells = header.select_one(".g-row.justify-sb")
+    labels = (
+        [
+            _normalized(cell.get_text(" ", strip=True))
+            for cell in cells.find_all("div", recursive=False)
+        ]
+        if cells
+        else []
+    )
+    if labels[:6] != ["rank", "bib", "fiscode", "athlete", "year", "nation"]:
+        raise BackfillError(
+            "Alpine final requires Rank/Bib/FIS code/Athlete/Year/Nation columns"
+        )
+    discipline = _normalized(kind.get_text(" ", strip=True)) if kind else ""
+    if discipline in {
+        _normalized(_event_kind(sex, distance))
+        for sex in ("M", "L")
+        for distance in ("Slalom", "Giant Slalom")
+    }:
+        if labels[6:9] != ["run1", "run2", "tottime"]:
+            raise BackfillError(
+                "Alpine two-run final requires both runs and total time"
+            )
+        time_columns = (6, 7, 8)
+    elif discipline in {
+        _normalized(_event_kind(sex, distance))
+        for sex in ("M", "L")
+        for distance in ("Downhill", "Super G")
+    }:
+        if len(labels) < 7 or labels[6] != "time":
+            raise BackfillError("Alpine speed final requires a Time column")
+        time_columns = (6,)
+    else:
+        raise BackfillError("unverified Alpine discipline final schema")
+    return container, time_columns
 
 
 def parse_classified_results(html: bytes) -> list[dict[str, object]]:
     soup = BeautifulSoup(html, "html.parser")
-    container = soup.select_one("#events-info-results")
-    rows = container.select("a.table-row") if container else soup.select("a.table-row")
+    container, time_columns = _classified_container(soup)
+    rows = container.select("a.table-row")
     results: list[dict[str, object]] = []
     seen_ids: set[str] = set()
     for row in rows:
-        rank_element = row.select_one(".justify-right.pr-1.bold")
-        name_element = row.select_one(".athlete-name")
+        cell_row = row.select_one(".g-row.justify-sb")
+        cells = cell_row.find_all("div", recursive=False) if cell_row else []
+        if len(cells) < 6:
+            continue
+        rank_element = cells[0]
+        # Current SL markup wraps athlete-name; the retained DH source uses
+        # the schema's fourth cell directly. Neither falls back to Bib.
+        name_element = row.select_one(".athlete-name") or cells[3]
         href = row.get("href", "")
         id_match = re.search(r"competitorid=(\d+)", href)
         rank_text = rank_element.get_text(strip=True) if rank_element else ""
         if not rank_text.isdigit() or not name_element or not id_match:
             continue
+        if any(
+            column >= len(cells)
+            or not re.fullmatch(
+                r"\d+(?::\d{2})*\.\d+", cells[column].get_text(strip=True)
+            )
+            for column in time_columns
+        ):
+            raise BackfillError("ranked Alpine athlete lacks completed final times")
         competitor_id = id_match.group(1)
+        if int(rank_text) < 1:
+            raise BackfillError("classified Alpine place must be positive")
         if competitor_id in seen_ids:
             raise BackfillError(f"duplicate FIS competitor ID: {competitor_id}")
         seen_ids.add(competitor_id)
@@ -189,9 +321,7 @@ def acquire_backfill(
     output_dir: Path,
     fetcher: Callable[[str], bytes] = fetch_html,
 ) -> dict[str, object]:
-    output_dir = validate_output_dir(
-        output_dir, (schedule, men_chrono, ladies_chrono)
-    )
+    output_dir = validate_output_dir(output_dir, (schedule, men_chrono, ladies_chrono))
     missing, completed_count = find_missing_races(
         schedule, men_chrono, ladies_chrono, as_of
     )
@@ -200,8 +330,12 @@ def acquire_backfill(
 
     all_rows: list[dict[str, object]] = []
     evidence: list[RaceEvidence] = []
+    seen_competitions: set[tuple[str, str]] = set()
     for gap in missing:
-        validate_results_url(gap.results_url)
+        competition = (gap.sex, validate_results_url(gap.results_url))
+        if competition in seen_competitions:
+            raise BackfillError(f"duplicate scheduled FIS competition: {competition}")
+        seen_competitions.add(competition)
         html = fetcher(gap.results_url)
         validate_page_identity(html, gap)
         digest = hashlib.sha256(html).hexdigest()

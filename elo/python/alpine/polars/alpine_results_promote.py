@@ -97,7 +97,7 @@ def build_promoted_history(
             "output_file": output.name,
         }
 
-    existing_keys: set[tuple[int, int, str, str]] = set()
+    existing_keys: set[tuple[int, int, str]] = set()
     promoted_lines = [source_lines[0]]
     rollover_rows = 0
     rollover_values = 0
@@ -109,9 +109,7 @@ def build_promoted_history(
             )
         row = dict(zip(header, values))
         if row["Event"] != "Offseason":
-            existing_keys.add(
-                (int(row["Season"]), int(row["Race"]), row["Date"], row["ID"])
-            )
+            existing_keys.add((int(row["Season"]), int(row["Race"]), row["ID"].strip()))
         changed = False
         if row["Event"] == "Offseason" and int(row["Season"]) == expected_season - 1:
             rollover_rows += 1
@@ -142,16 +140,28 @@ def build_promoted_history(
             f"{source} has no offseason rows for season {expected_season - 1}"
         )
 
-    new_keys: set[tuple[int, int, str, str]] = set()
+    # Do not reject/rewrite duplicate observations already in accepted history.
+    # Validate only the new cohort, including attempts to reappend an existing
+    # canonical athlete/event with a changed date, label or name.
+    new_keys: set[tuple[int, int, str]] = set()
+    race_shapes: dict[tuple[int, int], tuple[str, str, str, str]] = {}
     for row_number, row in enumerate(increment_rows, start=2):
         if row["Sex"] != sex or int(row["Season"]) != expected_season:
             raise PromotionError(
                 f"{increments}:{row_number}: expected {sex}/{expected_season}, "
                 f"found {row['Sex']}/{row['Season']}"
             )
-        key = (int(row["Season"]), int(row["Race"]), row["Date"], row["ID"])
+        key = (int(row["Season"]), int(row["Race"]), row["ID"].strip())
         if key in existing_keys or key in new_keys:
             raise PromotionError(f"duplicate promoted result: {key}")
+        if not key[2] or key[1] < 1 or row["Event"] == "Offseason":
+            raise PromotionError(f"invalid promoted athlete/event: {key}")
+        race_key = key[:2]
+        shape = tuple(
+            row.get(field, "") for field in ("Date", "City", "Country", "Distance")
+        )
+        if race_shapes.setdefault(race_key, shape) != shape:
+            raise PromotionError(f"inconsistent promoted event metadata: {race_key}")
         new_keys.add(key)
         promoted_lines.append(_csv_line([row[field] for field in header]))
 

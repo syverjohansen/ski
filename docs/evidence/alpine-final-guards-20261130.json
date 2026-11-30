@@ -1,0 +1,145 @@
+{
+  "task_id": "DQ-20261130-02",
+  "base": "a42b30e8d8d07fcd71d97bf00fb11825999ade98",
+  "sources": [
+    {
+      "url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid=131579",
+      "captured_utc_date": "2026-11-30",
+      "raw_sha256": "035755cfab4b430f518b8db91e25554c3f9a19e1ba5e90ed8a2ea4a7ca748191",
+      "raw_bytes": 546825,
+      "raw_local_artifact": "/Users/syverjohansen/.t3/projects/ski/implementation-evidence/DQ-20261130-02/alpine-131579.html",
+      "selected_competition": "14.11.2026 - Women's Slalom | WC",
+      "event_kind": "Women's Slalom",
+      "observed_header": "Rank Bib FIS code Athlete Year Nation Run 1 Run 2 Tot. Time Diff. Time FIS Points Cup Points",
+      "full_classified_rows": 27,
+      "fixture": "elo/python/alpine/polars/tests/fixtures/131579-final.html",
+      "fixture_sha256": "ef808c317933b984acc873f547e91d1b30ad8a968a1d9bb14a05d9d419754e34",
+      "fixture_rows": 3,
+      "reduction": "Retains actual title, event metadata/date, selected competition, official-results heading, result-table header and first3 classified rows. Removes schedule widget/unrelated content/blank intertag whitespace. No semantic fields invented."
+    },
+    {
+      "url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid=127340",
+      "captured_utc_date": "2026-11-30",
+      "raw_sha256": "ff827f4028b95953ddf0d65c02869bd2c204a958a3135037609dbcb21cfeb1fb",
+      "raw_bytes": 432936,
+      "raw_local_artifact": "/Users/syverjohansen/.t3/projects/ski/implementation-evidence/DQ-20261130-02/alpine-127340.html",
+      "selected_competition": "04.12.2025 - Men's Downhill | WC",
+      "event_kind": "Men's Downhill",
+      "observed_header": "Rank Bib FIS code Athlete Year Nation Time Diff. Time FIS Points 2027 points Cup Points",
+      "full_classified_rows": 63,
+      "fixture": "elo/python/alpine/polars/tests/fixtures/127340-final.html",
+      "fixture_sha256": "cfa71b1c5d4026ac48f781a9061371bd08b674f9e450b5ead829bd8eb468d880",
+      "fixture_rows": 3,
+      "reduction": "Retains actual title, event metadata/date, selected competition, official-results heading, result-table header and first3 classified rows. Removes schedule widget/unrelated content/blank intertag whitespace. No semantic fields invented."
+    },
+    {
+      "url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid=127341",
+      "captured_utc_date": "2026-11-30",
+      "raw_sha256": "fc5b6659ffc2a672cca168764d07fafb831f8be91ef7929d658a3fb707cdcbf1",
+      "raw_bytes": 436210,
+      "raw_local_artifact": "/Users/syverjohansen/.t3/projects/ski/implementation-evidence/DQ-20261130-02/alpine-127341.html",
+      "selected_competition": "05.12.2025 - Men's Super G | WC",
+      "event_kind": "Men's Super G",
+      "observed_header": "Rank Bib FIS code Athlete Year Nation Time Diff. Time FIS Points 2027 points Cup Points",
+      "full_classified_rows": 25,
+      "fixture": "elo/python/alpine/polars/tests/fixtures/127341-final.html",
+      "fixture_sha256": "b72fed51e5ca096084a1454d5e1d619efaec7083968d79a08e00dfdc65203055",
+      "fixture_rows": 3,
+      "reduction": "Retains actual title, event metadata/date, selected competition, official-results heading, result-table header and first3 classified rows. Removes schedule widget/unrelated content/blank intertag whitespace. No semantic fields invented."
+    },
+    {
+      "url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid=131698",
+      "captured_utc_date": "2026-11-30",
+      "raw_sha256": "7825220edb358a3f88310c315124c77d3d9e3c2f1877c08550c3eb3db288f68a",
+      "raw_bytes": 472663,
+      "raw_local_artifact": "/Users/syverjohansen/.t3/projects/ski/implementation-evidence/DQ-20261130-02/alpine-131698.html",
+      "selected_competition": "29.11.2026 - Men's Giant Slalom | WC",
+      "event_kind": "Men's Giant Slalom",
+      "observed_header": "Rank Bib FIS code Athlete Year Nation Run 1 Run 2 Tot. Time Diff. Time FIS Points Cup Points",
+      "full_classified_rows": 28,
+      "fixture": "elo/python/alpine/polars/tests/fixtures/131698-final.html",
+      "fixture_sha256": "a7d45bd319a36fa9fe3b91f409755cf2d166125e6426ebca35616129ec837d32",
+      "fixture_rows": 3,
+      "reduction": "Retains actual title, event metadata/date, selected competition, official-results heading, result-table header and first3 classified rows. Removes schedule widget/unrelated content/blank intertag whitespace. No semantic fields invented."
+    }
+  ],
+  "identity_key": {
+    "scope": "One sex-specific accepted history",
+    "canonical_observation": [
+      "sex",
+      "season",
+      "schedule Race",
+      "canonical athlete ID"
+    ],
+    "excluded": [
+      "Date (metadata, not an escape hatch)",
+      "Event label",
+      "athlete display-name spelling"
+    ],
+    "official_event_anchor": "Acquisition requires selected FIS race ID/date/sex/discipline to match each scheduled event and refuses a repeated FIS race ID in a batch. Schedule Race remains the local event key; distinct doubleheader Race IDs may share date/venue/discipline."
+  },
+  "guard_placement": [
+    {
+      "boundary": "Acquisition",
+      "behavior": "Only an unfiltered AL race URL; selected competition identity and header date/sex/discipline match schedule. Scoped official results heading plus captured time-column schema. Tech finals need completed Run1/Run2/total times; speed finals need completed Time. Reject nonfinal labels or missing proof; ranks may tie across distinct athletes; nonnumeric DNS/DNF/DSQ/DNQ excluded."
+    },
+    {
+      "boundary": "Mapped-results replay (_validate_candidates), existing guard retained",
+      "behavior": "Two source identities resolving to one canonical athlete in a local race are rejected before ratings update. Regression now covers different FIS page IDs with same canonical ID."
+    },
+    {
+      "boundary": "Promotion (build_promoted_history)",
+      "behavior": "Remove Date from canonical uniqueness key. Reject new duplicate keys against existing/new rows and inconsistent metadata among new rows in one event. Accepted historical rows are not globally deduplicated/rejected, preserving unrelated daily operation."
+    }
+  ],
+  "duplicate_consumer_trace": {
+    "ski_revision": "a42b30e8d8d07fcd71d97bf00fb11825999ade98",
+    "blog_revision": "99818a7be057452a2055dca71b7018ef8c689975",
+    "blog_model_path": "content/post/alpine/drafts/race-picks-simulation.R",
+    "blog_model_sha256": "c0af8845182cd173e41e1d53e35118bc6be73c0ac30c508ed408a62ac20252a3",
+    "paths": [
+      {
+        "consumer": "alpine_results_elo_replay.load_starting_states",
+        "effect": "Selects one latest row per athlete by Date/Season/Race; no repeated update of existing history is performed. Identical Olympic alias Elo values do not establish doubled Elo application."
+      },
+      {
+        "consumer": "alpine_results_elo_replay.calculate_k_factors",
+        "effect": "Counts every eligible historical row per season/stream; alias duplicates increase historical entry counts. Effect on currently clamped K factors not measured."
+      },
+      {
+        "consumer": "Alpine R simulation read.csv -> Place!=0 -> preprocess_chrono -> train_points_gam",
+        "effect": "read.csv233-249, filter266-272, preprocessing804-834 preserve duplicate observations; discipline filtering544-561 feeds regsubsets/GAM without event-level distinct. This traces repeated observations to training input; fitted model/probability change is unmeasured."
+      }
+    ],
+    "decision": "Guard only newly eligible candidates. Historical source repair, replay and model comparisons require separate authorized work."
+  },
+  "known_evidence_limits": [
+    "The old reduced131579 fixture lacks identity/final-proof metadata and is now a negative fixture. Four newly captured official timed finals establish SL/GS/DH/SG markup; their raw files are retained outside the repository at recorded paths and hashes.",
+    "Combined, parallel and team final schemas have not been established by these captures and fail closed rather than being inferred from timed individual finals.",
+    "The parser requires at least three classified finishers, preserving existing policy. Synthetic negative fixtures mutate actual captured finals; they are not presented as recorded nonfinal official pages.",
+    "Guarding new candidates does not repair the369 existing Olympic duplicate keys or certify their full historical rating/model consequences."
+  ],
+  "verification": {
+    "offline_suite": "77 tests passed: python -m unittest discover -s elo/python/alpine/polars -p test_*.py -v",
+    "focused_suite": "21 tests and46 subtests passed under pytest",
+    "lint": "ruff check --isolated --select E9,F on the five changed Python files",
+    "accepted_noop": {
+      "base": "a42b30e8d8d07fcd71d97bf00fb11825999ade98",
+      "report": {
+        "schema_version": "nordicnumbers.alpine-results-update/v1",
+        "as_of": "2026-11-30",
+        "status": "no_changes",
+        "completed_schedule_races": 9,
+        "missing_race_count": 0
+      },
+      "input_sha256": {
+        "elo/python/alpine/polars/excel365/races.csv": "e437c3c178f9075678d903ebb08ac168a229e38d766c1fceb066329cf99d0d35",
+        "elo/python/alpine/polars/excel365/men_chrono.csv": "3574cb4f12ff19fd16a5493ba43a433d7b76d851079a26b686f4165a3f625558",
+        "elo/python/alpine/polars/excel365/ladies_chrono.csv": "bd77f212566c16d38fd4f15149a744c24cb1a212585315fc243a7a1e170c0657",
+        "elo/python/alpine/polars/excel365/fis_identity_aliases.csv": "d56580e7374914a5083b8f1d9e7ea4dbfbeeb66b9e2880edc306b1425f4f0b85"
+      },
+      "input_bytes_unchanged": true
+    },
+    "data_mutations": "No tracked CSV/data or rating/model formula changes; no full-season replay/R calculation or publication."
+  }
+}
