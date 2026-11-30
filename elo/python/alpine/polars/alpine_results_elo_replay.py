@@ -259,9 +259,15 @@ def replay_sex(
     candidates: list[dict[str, str]],
     chrono: Path,
     season: int,
+    reference: Path | None = None,
 ) -> tuple[list[str], list[dict[str, object]], dict[str, float]]:
     fields, states, history = load_starting_states(chrono, season)
     sex_candidates = [row for row in candidates if row["sex"] == sex]
+    historical = defaultdict(list)
+    if reference is not None:
+        _, reference_rows = _read_rows(reference)
+        for row in reference_rows:
+            historical[row["ID"]].append(row)
     k_factors = calculate_k_factors(history, sex_candidates, season)
     existing_races = {
         (int(row["Season"]), int(row["Race"]), row["Date"])
@@ -281,9 +287,21 @@ def replay_sex(
         athlete_ids = [row["canonical_athlete_id"] for row in race_rows]
         for row, athlete_id in zip(race_rows, athlete_ids):
             if athlete_id not in states:
-                raise EloReplayError(
-                    f"canonical athlete {sex}/{athlete_id} has no accepted rating history"
-                )
+                eligible = [r for r in historical.get(athlete_id, [])
+                            if r["Date"] < row["date"] and r.get("Sex", sex) == sex]
+                if not eligible:
+                    raise EloReplayError(f"canonical athlete {sex}/{athlete_id} has no accepted rating history or historical reference")
+                birthdays = {r.get("Birthday", "").split("T", 1)[0] for r in eligible}
+                if len(birthdays) != 1 or not next(iter(birthdays)):
+                    raise EloReplayError(f"historical newcomer has conflicting birthdays: {sex}/{athlete_id}")
+                seed = max(eligible, key=lambda r: r["Date"])
+                if seed["Skier"] != row["canonical_name"] or seed["Nation"] != row["canonical_nation"]:
+                    raise EloReplayError(f"historical newcomer metadata disagrees for {sex}/{athlete_id}")
+                birthday = seed.get("Birthday", "")
+                if not birthday or _age_on(birthday, row["date"]) < 0:
+                    raise EloReplayError(f"historical newcomer has invalid birthday: {sex}/{athlete_id}")
+                states[athlete_id] = AthleteState(name=seed["Skier"], nation=seed["Nation"], birthday=birthday,
+                                                  experience=0, ratings={stream: BASE_ELO for stream in STREAMS})
             state = states[athlete_id]
             if state.name != row["canonical_name"]:
                 raise EloReplayError(
@@ -342,9 +360,11 @@ def replay_results(
     men_chrono: Path,
     ladies_chrono: Path,
     output_dir: Path,
+    men_reference: Path | None = None,
+    ladies_reference: Path | None = None,
 ) -> dict[str, object]:
     output_dir = _validate_output_dir(
-        output_dir, (mapped_results, men_chrono, ladies_chrono)
+        output_dir, (mapped_results, men_chrono, ladies_chrono, *[p for p in (men_reference, ladies_reference) if p is not None])
     )
     _, candidates = _read_rows(mapped_results)
     season = _validate_candidates(candidates)
@@ -355,7 +375,8 @@ def replay_results(
         ("L", ladies_chrono, "ladies_elo_rows.csv"),
     ):
         fields, rows, factors = replay_sex(
-            sex=sex, candidates=candidates, chrono=chrono, season=season
+            sex=sex, candidates=candidates, chrono=chrono, season=season,
+            reference=men_reference if sex == "M" else ladies_reference,
         )
         _atomic_text(output_dir / filename, _csv_text(rows, fields))
         result_counts[sex] = len(rows)
@@ -373,6 +394,8 @@ def replay_results(
         "k_factors": k_report,
         "rollover": {"base_elo": BASE_ELO, "discount": ROLLOVER_DISCOUNT},
         "status": "replayed",
+        "historical_reference_sha256": {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in (men_reference, ladies_reference) if p is not None},
+        "newcomer_initial_rating": BASE_ELO,
         "source_histories_modified": False,
     }
     _atomic_text(
@@ -388,6 +411,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--men-chrono", required=True, type=Path)
     parser.add_argument("--ladies-chrono", required=True, type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument("--men-reference", type=Path)
+    parser.add_argument("--ladies-reference", type=Path)
     return parser.parse_args()
 
 
@@ -398,6 +423,7 @@ def main() -> int:
         men_chrono=args.men_chrono,
         ladies_chrono=args.ladies_chrono,
         output_dir=args.output_dir,
+        men_reference=args.men_reference, ladies_reference=args.ladies_reference,
     )
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0

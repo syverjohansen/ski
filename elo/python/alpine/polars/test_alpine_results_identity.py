@@ -72,6 +72,47 @@ class AlpineResultsIdentityTest(unittest.TestCase):
                 [row["canonical_athlete_id"] for row in mapped], ["4194", "28"]
             )
 
+    def test_historical_identity_uses_existing_id_without_creating_an_accepted_rating(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            sources = root / "sources"; sources.mkdir()
+            fields = ["Date", "ID", "Skier", "Nation"]
+            write_csv(sources / "men.csv", fields, [])
+            write_csv(sources / "ladies.csv", fields, [])
+            write_csv(sources / "men-reference.csv", fields, [{"Date": "2026-01-01", "ID": 6335, "Skier": "Justin Bigatel", "Nation": "USA"}])
+            write_csv(sources / "ladies-reference.csv", fields, [])
+            write_csv(sources / "results.csv", ["sex", "fis_competitor_id", "fis_code", "name", "nation"],
+                      [{"sex": "M", "fis_competitor_id": 239629, "fis_code": 6533316, "name": "BIGATEL Justin", "nation": "USA"}])
+            write_csv(sources / "aliases.csv", ["sex", "fis_competitor_id", "fis_code", "fis_name", "canonical_id", "canonical_name"], [])
+            kwargs = dict(results=sources/"results.csv", men_chrono=sources/"men.csv", ladies_chrono=sources/"ladies.csv", aliases_path=sources/"aliases.csv")
+            before = (sources/"men.csv").read_bytes()
+            report = map_identities(**kwargs, output_dir=root/"output", men_reference=sources/"men-reference.csv", ladies_reference=sources/"ladies-reference.csv")
+            self.assertEqual(report["match_methods"], {"unique_historical_name": 1})
+            with (root/"output/mapped_results.csv").open() as handle:
+                self.assertEqual(next(csv.DictReader(handle))["canonical_athlete_id"], "6335")
+            self.assertEqual((sources/"men.csv").read_bytes(), before)
+            # An ambiguous wider-history name still requires review.
+            write_csv(sources/"men-reference.csv", fields, [
+                {"Date": "2026-01-01", "ID": i, "Skier": "Justin Bigatel", "Nation": "USA"} for i in [6335, 9999]])
+            with self.assertRaisesRegex(IdentityError, "ambiguous"):
+                map_identities(**kwargs, output_dir=root/"ambiguous", men_reference=sources/"men-reference.csv", ladies_reference=sources/"ladies-reference.csv")
+
+    def test_accepted_unique_identity_takes_precedence_over_wider_history_collision(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); sources = root/"sources"; sources.mkdir()
+            fields = ["Date", "ID", "Skier", "Nation"]
+            write_csv(sources/"men.csv", fields, [{"Date": "2026-05-01", "ID": 1, "Skier": "Known Athlete", "Nation": "USA"}])
+            write_csv(sources/"ladies.csv", fields, [])
+            write_csv(sources/"men-reference.csv", fields, [{"Date": "2025-01-01", "ID": 2, "Skier": "Known Athlete", "Nation": "USA"}])
+            write_csv(sources/"ladies-reference.csv", fields, [])
+            write_csv(sources/"results.csv", ["sex", "fis_competitor_id", "fis_code", "name", "nation"],
+                      [{"sex": "M", "fis_competitor_id": 123, "fis_code": 456, "name": "ATHLETE Known", "nation": "USA"}])
+            write_csv(sources/"aliases.csv", ["sex", "fis_competitor_id", "fis_code", "fis_name", "canonical_id", "canonical_name"], [])
+            map_identities(results=sources/"results.csv", men_chrono=sources/"men.csv", ladies_chrono=sources/"ladies.csv",
+                           aliases_path=sources/"aliases.csv", men_reference=sources/"men-reference.csv", ladies_reference=sources/"ladies-reference.csv", output_dir=root/"output")
+            with (root/"output/mapped_results.csv").open() as handle:
+                self.assertEqual(next(csv.DictReader(handle))["canonical_athlete_id"], "1")
+
     def test_fails_closed_for_unknown_athlete(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
