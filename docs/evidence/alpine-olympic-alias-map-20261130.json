@@ -1,0 +1,160 @@
+{
+  "source_revision": "a42b30e8d8d07fcd71d97bf00fb11825999ade98",
+  "source_sha256": {
+    "M": "3574cb4f12ff19fd16a5493ba43a433d7b76d851079a26b686f4165a3f625558",
+    "L": "bd77f212566c16d38fd4f15149a744c24cb1a212585315fc243a7a1e170c0657"
+  },
+  "schedule_sha256": "6426aeab04c66c39a557cb915e1152613b913446ba0194bbbce04e54cc32063a",
+  "event_aliases": [
+    "Olympic Games",
+    "Olympic Winter Games"
+  ],
+  "canonical_event": "Olympic Winter Games",
+  "canonical_event_evidence": "Accepted replay contract uses Olympic Winter Games; user/root explicitly authorized repair of the verified Olympic alias pairs. The map selects that existing row; no Event/name/rating cells rewritten.",
+  "expected_total_removals": 369,
+  "events": [
+    {
+      "fields": {
+        "Sex": "M",
+        "Season": "2026",
+        "Race": "29",
+        "Date": "2026-02-07",
+        "City": "Bormio",
+        "Country": "Italy",
+        "Distance": "Downhill"
+      },
+      "official_fis_race_id": "127541",
+      "source_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid=127541",
+      "accepted_schedule_race": "28",
+      "accepted_schedule_venue": "Milano-Cortina",
+      "expected_pairs": 34,
+      "evidence": "Pinned accepted championship schedule binds FIS source ID/date/sex/discipline; pinned chrono rows supply its actual venue/local Race. Root verified the369 alias pairs. No network classification re-audit claimed.",
+      "exact_name_equivalences": {
+        "5674": [
+          "Franjo Von Allmen",
+          "Franjo von Allmen"
+        ]
+      },
+      "name_evidence": "Explicit one-ID casing exception: stable canonical ID5674 and every other field (DOB/nation/place/all rating streams/etc.) identical. Retain existing canonical Event record spelling; no name normalization/edit."
+    },
+    {
+      "fields": {
+        "Sex": "M",
+        "Season": "2026",
+        "Race": "30",
+        "Date": "2026-02-11",
+        "City": "Bormio",
+        "Country": "Italy",
+        "Distance": "Super G"
+      },
+      "official_fis_race_id": "127543",
+      "source_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid=127543",
+      "accepted_schedule_race": "30",
+      "accepted_schedule_venue": "Milano-Cortina",
+      "expected_pairs": 37,
+      "evidence": "Pinned accepted championship schedule binds FIS source ID/date/sex/discipline; pinned chrono rows supply its actual venue/local Race. Root verified the369 alias pairs. No network classification re-audit claimed."
+    },
+    {
+      "fields": {
+        "Sex": "M",
+        "Season": "2026",
+        "Race": "31",
+        "Date": "2026-02-14",
+        "City": "Bormio",
+        "Country": "Italy",
+        "Distance": "Giant Slalom"
+      },
+      "official_fis_race_id": "127544",
+      "source_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid=127544",
+      "accepted_schedule_race": "31",
+      "accepted_schedule_venue": "Milano-Cortina",
+      "expected_pairs": 73,
+      "evidence": "Pinned accepted championship schedule binds FIS source ID/date/sex/discipline; pinned chrono rows supply its actual venue/local Race. Root verified the369 alias pairs. No network classification re-audit claimed."
+    },
+    {
+      "fields": {
+        "Sex": "M",
+        "Season": "2026",
+        "Race": "32",
+        "Date": "2026-02-16",
+        "City": "Bormio",
+        "Country": "Italy",
+        "Distance": "Slalom"
+      },
+      "official_fis_race_id": "127545",
+      "source_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid=127545",
+      "accepted_schedule_race": "32",
+      "accepted_schedule_venue": "Milano-Cortina",
+      "expected_pairs": 43,
+      "evidence": "Pinned accepted championship schedule binds FIS source ID/date/sex/discipline; pinned chrono rows supply its actual venue/local Race. Root verified the369 alias pairs. No network classification re-audit claimed."
+    },
+    {
+      "fields": {
+        "Sex": "L",
+        "Season": "2026",
+        "Race": "26",
+        "Date": "2026-02-08",
+        "City": "Cortina d'Ampezzo",
+        "Country": "Italy",
+        "Distance": "Downhill"
+      },
+      "official_fis_race_id": "127535",
+      "source_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid=127535",
+      "accepted_schedule_race": "28",
+      "accepted_schedule_venue": "Milano-Cortina",
+      "expected_pairs": 32,
+      "evidence": "Pinned accepted championship schedule binds FIS source ID/date/sex/discipline; pinned chrono rows supply its actual venue/local Race. Root verified the369 alias pairs. No network classification re-audit claimed."
+    },
+    {
+      "fields": {
+        "Sex": "L",
+        "Season": "2026",
+        "Race": "27",
+        "Date": "2026-02-12",
+        "City": "Cortina d'Ampezzo",
+        "Country": "Italy",
+        "Distance": "Super G"
+      },
+      "official_fis_race_id": "127538",
+      "source_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid=127538",
+      "accepted_schedule_race": "30",
+      "accepted_schedule_venue": "Milano-Cortina",
+      "expected_pairs": 26,
+      "evidence": "Pinned accepted championship schedule binds FIS source ID/date/sex/discipline; pinned chrono rows supply its actual venue/local Race. Root verified the369 alias pairs. No network classification re-audit claimed."
+    },
+    {
+      "fields": {
+        "Sex": "L",
+        "Season": "2026",
+        "Race": "28",
+        "Date": "2026-02-15",
+        "City": "Cortina d'Ampezzo",
+        "Country": "Italy",
+        "Distance": "Giant Slalom"
+      },
+      "official_fis_race_id": "127539",
+      "source_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid=127539",
+      "accepted_schedule_race": "31",
+      "accepted_schedule_venue": "Milano-Cortina",
+      "expected_pairs": 61,
+      "evidence": "Pinned accepted championship schedule binds FIS source ID/date/sex/discipline; pinned chrono rows supply its actual venue/local Race. Root verified the369 alias pairs. No network classification re-audit claimed."
+    },
+    {
+      "fields": {
+        "Sex": "L",
+        "Season": "2026",
+        "Race": "29",
+        "Date": "2026-02-18",
+        "City": "Cortina d'Ampezzo",
+        "Country": "Italy",
+        "Distance": "Slalom"
+      },
+      "official_fis_race_id": "127540",
+      "source_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid=127540",
+      "accepted_schedule_race": "32",
+      "accepted_schedule_venue": "Milano-Cortina",
+      "expected_pairs": 63,
+      "evidence": "Pinned accepted championship schedule binds FIS source ID/date/sex/discipline; pinned chrono rows supply its actual venue/local Race. Root verified the369 alias pairs. No network classification re-audit claimed."
+    }
+  ]
+}

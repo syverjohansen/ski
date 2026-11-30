@@ -1,0 +1,79 @@
+{
+  "task": "DATA-REPAIR-02 source integration of independently reviewed DATA-REPAIR-01",
+  "integration_base": "f99673eba48fae8ef93cc512dcb9cf6b6184ba4d",
+  "accepted_input_revision": "a42b30e8d8d07fcd71d97bf00fb11825999ade98",
+  "reviewed_artifact_manifest_sha256": "53290dcb4421e74f87bb619cb9dabbbcd5d0d1478c6028452978810f80f519d8",
+  "reviewed_source_patch_sha256": "f5a89bf07ae31affd6aa9b662605124ccd4ca3d1bc2a38dbf0def1b230989708",
+  "review_report_sha256": "c231ac7c04d031df2128655a0bb93627a7366af6522cf5f2cb0ba75fd60aac57",
+  "independent_review": "No source-integration blocker; deterministic observation cleanup only, publication/rating validity unresolved. Added source regression coverage for the three nonblocking review cases.",
+  "candidate_receipt": {
+    "artifacts_sha256": {
+      "L.diff": "bded81c27ed91f10217c8fb61937e24856fcbd47cdbbefc03120f3e9061b5c6c",
+      "L_chrono.csv": "c5b079de6f974cd259bad2801ab2efe928d1dc7cbdb2c371d2ded824655770d6",
+      "L_decisions.json": "be75ac761e283ff577e1a64366da33fac64e154695bdae421f83b6b5b16f8bff",
+      "M.diff": "c2d8672442c2b8fbe70b4a0586531fc58c1395567d899132d5766d99306cbdfa",
+      "M_chrono.csv": "6b99a5bea002579ff9f5fc4246bb05d5dbd45de4b24aad9b68f999622ffb1ce6",
+      "M_decisions.json": "1bc0845826a052c793ea6953b91bb2c63335e8fe56e69c5d2d422e21a05647b8"
+    },
+    "histories": [
+      {
+        "candidate_records": 82263,
+        "candidate_sha256": "c5b079de6f974cd259bad2801ab2efe928d1dc7cbdb2c371d2ded824655770d6",
+        "edited_retained_records": 0,
+        "event_removals": {
+          "127535": 32,
+          "127538": 26,
+          "127539": 61,
+          "127540": 63
+        },
+        "input_records": 82445,
+        "input_sha256": "bd77f212566c16d38fd4f15149a744c24cb1a212585315fc243a7a1e170c0657",
+        "rating_cell_edits": 0,
+        "removed_records": 182,
+        "retained_records_byte_identical": true,
+        "sex": "L"
+      },
+      {
+        "candidate_records": 92192,
+        "candidate_sha256": "6b99a5bea002579ff9f5fc4246bb05d5dbd45de4b24aad9b68f999622ffb1ce6",
+        "edited_retained_records": 0,
+        "event_removals": {
+          "127541": 34,
+          "127543": 37,
+          "127544": 73,
+          "127545": 43
+        },
+        "input_records": 92379,
+        "input_sha256": "3574cb4f12ff19fd16a5493ba43a433d7b76d851079a26b686f4165a3f625558",
+        "rating_cell_edits": 0,
+        "removed_records": 187,
+        "retained_records_byte_identical": true,
+        "sex": "M"
+      }
+    ],
+    "mapping_sha256": "4424f6ea26de54ec5550500565f13c8d4ad68fe9cdf3881019dbd95343a7e11c",
+    "publication": "disabled",
+    "rating_validity": "retained cells identical; downstream and historical Elo validity NOT certified",
+    "ratings_recomputed": false,
+    "removed_records": 369,
+    "schema": "nordicnumbers.alpine-deletion-candidate/v1",
+    "source_revision": "a42b30e8d8d07fcd71d97bf00fb11825999ade98"
+  },
+  "full_candidate_rerun_byte_identical": true,
+  "source_integration": "Tool formatting and source test coverage may change source hashes; full output parity is checked separately. No generated chronology, raw scrape or rating stream is included.",
+  "integrated_tool_verification": {
+    "integration_base": "f99673eba48fae8ef93cc512dcb9cf6b6184ba4d",
+    "accepted_input_revision": "a42b30e8d8d07fcd71d97bf00fb11825999ade98",
+    "CLI_succeeded": true,
+    "reviewed_candidate_all_seven_files_byte_identical": true,
+    "receipt_sha256": "502c33737fbe33839b1f57817a70d0f02075b3c12e5b4d47d462e378a96d9c8f",
+    "removed_records": 369,
+    "original_audit_and_reviewed_repair_artifact_hashes_unchanged": true,
+    "tool_sha256": "066f6d87efc70b45613da84d60f881acd7497509ea6c15b662bf8e8a3d0d715f",
+    "mapping_sha256": "4424f6ea26de54ec5550500565f13c8d4ad68fe9cdf3881019dbd95343a7e11c",
+    "implementation_AST_matches_reviewed_tool": true,
+    "synthetic_tool_tests": 9,
+    "Alpine_offline_tests": 86,
+    "rating_or_model_replay_executed": false
+  }
+}
