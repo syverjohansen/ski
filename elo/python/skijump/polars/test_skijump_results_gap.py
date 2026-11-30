@@ -385,3 +385,13 @@ def test_policy_exclusion_ids_must_be_unique(tmp_path: Path) -> None:
     exclusions = write_csv(tmp_path / "exclusions.csv", EXCLUSION_FIELDS, [row, row])
     with pytest.raises(ValueError, match="duplicate policy exclusion"):
         load_policy_exclusions(exclusions)
+
+
+def test_explicit_results_url_is_separate_from_startlist(tmp_path):
+    from skijump_results_gap import load_schedule
+    row = schedule_row(Results='https://www.fis-ski.com/DB/general/results.html?sectorcode=JP&raceid=9999')
+    path = tmp_path/'races.csv'
+    write_csv(path, SCHEDULE_FIELDS+['Results'], [row])
+    _, event = load_schedule(path, date(2025,11,22))[0]
+    assert event.fis_race_id == '9999'
+    assert event.results_url == row['Results']

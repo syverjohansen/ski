@@ -1,0 +1,165 @@
+{
+  "season": 2027,
+  "mapped_sha256": "a9a598c59ce70097df15396eb347120d16dde567ab7c3a52de08a891af8accb4",
+  "histories": {
+    "M": {
+      "input_sha256": "3555710449bd892b7318eb1ab3077cb93f359f5f8ba7f16554c953d316dba3b4",
+      "input_rows": 72115,
+      "output_rows": 72045,
+      "k_factors": {
+        "Overall": 5.0,
+        "Large": 5.0
+      },
+      "stream_sha256": {
+        "Overall": "d120a00b83a1fc673a70d926dd32bf3a34c31ad0e1a4b4e2f036c39e5a3214d2",
+        "Small": "7c562e04db5f29652774e80b0c41d45d51f7c4a98c23510326f0bed890851300",
+        "Medium": "1d2454d1c5966e98e955ebf5457eb1ca85ffdc98912a905dce0336d6e02c08c1",
+        "Normal": "e03d7e674ed3717f75e68ed812d837e85a77584e923b13eb132a77d61ba7214f",
+        "Large": "4556071b20d21593adb932f5400ea5c43898968572329237e7c7948c3c19e2f8",
+        "Flying": "e23efac1b6670633da2ef6472204835122b4ec06018be31ba1c3695ed1294271"
+      },
+      "official_events": [
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-28",
+        "2026-11-29"
+      ],
+      "official_rows": 199,
+      "earlier_seasons_unchanged": true,
+      "output_sha256": "417a1d4d878ef61be9153bcc334e68c49304ba7b27c8444f31681291392cfbb5"
+    },
+    "L": {
+      "input_sha256": "45af431fe5ac5af55265f1af1e53accc6a2ef3f62744340250d4fbeeb7e0364f",
+      "input_rows": 14454,
+      "output_rows": 14385,
+      "k_factors": {
+        "Overall": 5.0,
+        "Normal": 5.0,
+        "Large": 5.0
+      },
+      "stream_sha256": {
+        "Overall": "c6bbd8a1f5d979a84670e46cb1794cb54258583bd00e548082fa9b9eeb3645b4",
+        "Small": "eda798828bcaaea76523ab229f8d9ce182c29f3cea2cd32e3f4901a593534862",
+        "Medium": "eda798828bcaaea76523ab229f8d9ce182c29f3cea2cd32e3f4901a593534862",
+        "Normal": "a0db7e72844c103d4129238cb9cd710b447b835e058124b41aa46f8f0619aaf7",
+        "Large": "936441ffd8538232935054e0c35cb1986d390160a064526ae9fbb87a0f32b6a6",
+        "Flying": "195254017426fb78e70831226c0ed2eaa684377ae0863276a069e84b8ff13c63"
+      },
+      "official_events": [
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-28",
+        "2026-11-29"
+      ],
+      "official_rows": 159,
+      "earlier_seasons_unchanged": true,
+      "output_sha256": "3b9ec7b835d8af58ebd81021581713189643018773297592ed275f035808e185"
+    }
+  },
+  "sources": [
+    {
+      "sex": "M",
+      "date": "2026-11-21",
+      "url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=JP&raceid=7795",
+      "sha256": "6c2d6aa58052e4669828c925cbed4ee43ad667a7a339c54173e4ecabe66e344b",
+      "classified_rows": 50,
+      "all_places_verified": true,
+      "podium": [
+        "Stephan Embacher",
+        "Halvor Egner Granerud",
+        "Raffael Zimmermann"
+      ]
+    },
+    {
+      "sex": "M",
+      "date": "2026-11-22",
+      "url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=JP&raceid=7797",
+      "sha256": "4c1a8e40a7c84e0086ee09cc22bec971dbdd31197c65bd2ee33ab52ca1b98275",
+      "classified_rows": 50,
+      "all_places_verified": true,
+      "podium": [
+        "Kristoffer Eriksen Sundal",
+        "Raffael Zimmermann",
+        "Isak Andreas Langmo"
+      ]
+    },
+    {
+      "sex": "M",
+      "date": "2026-11-28",
+      "url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=JP&raceid=7802",
+      "sha256": "b65d3a7e45d0c82e5f386761af135afe0e086a299c5bb14c8738152db4cdb7e1",
+      "classified_rows": 49,
+      "all_places_verified": true,
+      "podium": [
+        "Stephan Embacher",
+        "Sandro Hauswirth",
+        "Marius Lindvik"
+      ]
+    },
+    {
+      "sex": "M",
+      "date": "2026-11-29",
+      "url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=JP&raceid=7803",
+      "sha256": "2c779506ab38068eb999e967570def9e3746931e7507c301a4f7e732fad88a88",
+      "classified_rows": 50,
+      "all_places_verified": true,
+      "podium": [
+        "Stephan Embacher",
+        "Isak Andreas Langmo",
+        "Jan H\u00f6rl"
+      ]
+    },
+    {
+      "sex": "L",
+      "date": "2026-11-21",
+      "url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=JP&raceid=7799",
+      "sha256": "9721c6a622cfb50646bc54b0a0bada96cd586f74e9709d3bf15516d89497c9d7",
+      "classified_rows": 39,
+      "all_places_verified": true,
+      "podium": [
+        "Eirin Maria Kvandal",
+        "Ingvild Synn\u00f8ve Midtskogen",
+        "Gyda Westvold Hansen"
+      ]
+    },
+    {
+      "sex": "L",
+      "date": "2026-11-22",
+      "url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=JP&raceid=7800",
+      "sha256": "8e52df5ee4693d558bf88097af5bc9cfa65772a5e00a42c32b594e0caa8458cf",
+      "classified_rows": 40,
+      "all_places_verified": true,
+      "podium": [
+        "Anna Odine Str\u00f8m",
+        "Eirin Maria Kvandal",
+        "Gyda Westvold Hansen"
+      ]
+    },
+    {
+      "sex": "L",
+      "date": "2026-11-28",
+      "url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=JP&raceid=7819",
+      "sha256": "7dabb8ab071f845b16f9edf784fcc85116d3713eefa53185d4b199f28325a9c1",
+      "classified_rows": 40,
+      "all_places_verified": true,
+      "podium": [
+        "Lisa Eder",
+        "Nika Prevc",
+        "Anna Odine Str\u00f8m"
+      ]
+    },
+    {
+      "sex": "L",
+      "date": "2026-11-29",
+      "url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=JP&raceid=7820",
+      "sha256": "b4c31fb4a215c5c7abd31b1cbacfe7d451de45a4d47bde660425425bab3fb360",
+      "classified_rows": 40,
+      "all_places_verified": true,
+      "podium": [
+        "Nika Prevc",
+        "Lisa Eder",
+        "Agnes Reisch"
+      ]
+    }
+  ]
+}

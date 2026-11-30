@@ -33,6 +33,7 @@ RACES_COLUMNS = (
     "Elevation",
     "Championship",
     "Race",
+    "Results",
 )
 WEEKENDS_COLUMNS = ("Date", "Race_Date", *RACES_COLUMNS[1:])
 ALLOWED_SEXES = {"M", "L", "Mixed"}
@@ -61,11 +62,11 @@ def read_csv(path: Path, expected_columns: tuple[str, ...]) -> list[dict[str, st
         with path.open(newline="", encoding="utf-8") as handle:
             reader = csv.DictReader(handle)
             observed = tuple(reader.fieldnames or ())
-            if observed != expected_columns:
+            if observed != expected_columns and observed != tuple(c for c in expected_columns if c != "Results"):
                 raise ScheduleContractError(
                     f"unexpected columns in {path}: {observed}; expected {expected_columns}"
                 )
-            rows = [dict(row) for row in reader]
+            rows = [{**dict(row), "Results": row.get("Results", "")} for row in reader]
     except OSError as exc:
         raise ScheduleContractError(f"cannot read {path}: {exc}") from exc
     if not rows:
@@ -135,7 +136,7 @@ def validate_races(rows: list[dict[str, str]]) -> dict[str, Any]:
     sex_races: set[tuple[str, str]] = set()
     dates: list[date] = []
     for row_number, row in enumerate(rows, start=2):
-        missing = [field for field in RACES_COLUMNS if not row[field].strip()]
+        missing = [field for field in RACES_COLUMNS if field != "Results" and not row.get(field, "").strip()]
         if missing:
             raise ScheduleContractError(
                 f"blank required fields at race row {row_number}: {missing}"
@@ -165,6 +166,15 @@ def validate_races(rows: list[dict[str, str]]) -> dict[str, Any]:
             raise ScheduleContractError(
                 f"invalid FIS Nordic-combined Startlist URL at race row {row_number}"
             )
+        if row.get("Results"):
+            final = urlparse(row["Results"])
+            final_query = parse_qs(final.query)
+            if (final.scheme != "https" or final.netloc != "www.fis-ski.com"
+                    or final.path != "/DB/general/results.html"
+                    or final_query.get("sectorcode") != ["NK"]
+                    or len(final_query.get("raceid", [])) != 1
+                    or not final_query["raceid"][0].isdigit()):
+                raise ScheduleContractError("invalid final Results URL")
         identity = race_key(row)
         if identity in identities:
             raise ScheduleContractError(f"duplicate race identity: {identity}")
@@ -276,7 +286,7 @@ def derive_weekends(rows: list[dict[str, str]]) -> list[dict[str, str]]:
         output = {
             "Date": starts[race_key(row)].strftime("%m/%d/%Y"),
             "Race_Date": row["Date"],
-            **{field: row[field] for field in RACES_COLUMNS[1:]},
+            **{field: row.get(field, "") for field in RACES_COLUMNS[1:]},
         }
         output["Distance"] = _weekend_distance(row["Distance"])
         result.append(output)

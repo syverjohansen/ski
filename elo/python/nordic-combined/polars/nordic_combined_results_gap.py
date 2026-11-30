@@ -106,7 +106,7 @@ def load_schedule(path: Path, as_of: date) -> list[tuple[EventKey, MissingRace]]
                 kind = event_kind(race_type)
                 if sex == "Mixed" and kind == "individual":
                     raise ValueError("Mixed schedule rows must be team events")
-                results_url = _required(row, "Startlist", path)
+                results_url = (row.get("Results") or "").strip() or _required(row, "Startlist", path)
                 fis_race_id = validate_results_url(results_url)
                 key = EventKey(
                     sex=sex,

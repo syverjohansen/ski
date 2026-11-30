@@ -36,7 +36,10 @@ HISTORY_FIELDS = ["Date", "Sex", "Season", "Race"]
 
 
 def fixture(name: str) -> bytes:
-    return (FIXTURES / name).read_bytes()
+    return ((FIXTURES / name).read_bytes()
+            .replace(b'value="7459"', b'value="3474"')
+            .replace(b'value="7460"', b'value="3529"')
+            .replace(b'Mixed Team Large Hill', b'Mixed Team Sprint Large Hill'))
 
 
 def write_csv(path: Path, fields: list[str], rows: list[dict[str, object]]) -> Path:
@@ -205,3 +208,15 @@ def test_output_cannot_be_inside_accepted_directory(tmp_path: Path) -> None:
             fetcher=lambda _: fixture("jp-individual-results.html"),
         )
 
+
+
+def test_provisional_round_resolves_to_dated_final_and_startlist_is_rejected():
+    from nordic_combined_results_acquire import resolve_final_url
+    html=b'''<select id="raceid">
+    <option selected value="1">21.11.2025 - Men's Large Hill | PR</option>
+    <option value="2">22.11.2025 - Men's Individual Gundersen Large Hill/10 km | WC</option>
+    <option value="3">22.11.2025 - Men's Individual Compact Large Hill/7.5 km | WC</option>
+    </select>'''
+    assert resolve_final_url(html,gap()).endswith('raceid=2')
+    startlist=fixture('jp-individual-results.html').replace(b'official results',b'start list')
+    assert page_status(startlist,'individual') == ('no_results',[])

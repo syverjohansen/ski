@@ -417,3 +417,26 @@ def test_reviewed_id_with_bad_legacy_dob_is_flagged_and_not_cached(tmp_path):
     assert report["replay_eligible"] is True
     assert report["persisted_source_ids"] == 0
     assert report["metadata_conflicts"][0]["canonical_id"] == "1"
+
+
+def test_same_athlete_across_races_can_reuse_id_learned_in_batch(tmp_path):
+    sources = source_bundle(
+        tmp_path,
+        results=[result_row(), result_row(date="2025-11-23", race="2")],
+        men=[history("One Jumper", "1")],
+        ladies=[],
+    )
+    write_csv(
+        sources["men_history"],
+        HISTORY_FIELDS + ["Birthday"],
+        [{**history("One Jumper", "1"), "Birthday": "1998-01-01"}],
+    )
+    report = map_identities(**sources, output_dir=tmp_path / "mapped")
+    assert report["replay_eligible"]
+    assert report["result_rows"] == 2
+    mapped = list(csv.DictReader((tmp_path / "mapped/mapped_results.csv").open()))
+    assert [r["canonical_athlete_id"] for r in mapped] == ["1", "1"]
+    assert [r["identity_match_method"] for r in mapped] == [
+        "unique_normalized_name",
+        "persisted_source_id",
+    ]

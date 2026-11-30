@@ -19,7 +19,7 @@ import time
 import unicodedata
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
@@ -114,6 +114,64 @@ def validate_page_identity(html: bytes, gap: MissingRace) -> None:
         )
 
 
+def resolve_final_url(html: bytes, gap: MissingRace) -> str:
+    """Select the dated competition, never its qualification/start-list page."""
+    soup = BeautifulSoup(html, "html.parser")
+    options = soup.select("select#raceid option")
+    candidates = []
+    for option in options:
+        label = option.get_text(" ", strip=True)
+        match = re.match(r"(\d{2}\.\d{2}\.\d{4}) - (.+?) \| ([A-Z]+)$", label)
+        if not match:
+            continue
+        day, description, category = match.groups()
+        if datetime.strptime(day, "%d.%m.%Y").date().isoformat() != gap.date:
+            continue
+        if category not in {"WC", "WSC", "OWG", "WJC", "GP", "COC"}:
+            continue
+        text = description.casefold()
+        if any(word in text for word in ("qualification", "training", "trial")):
+            continue
+        expected_sex = {"M": "men's", "L": "women's", "Mixed": "mixed"}[gap.sex]
+        if not text.startswith(expected_sex):
+            continue
+        is_team = "team" in text
+        if is_team != (gap.event_kind == "team"):
+            continue
+        hill = gap.race_type.removeprefix("Team ").casefold()
+        if hill not in text:
+            continue
+        race_id = option.get("value", "")
+        if race_id.isdigit():
+            candidates.append(race_id)
+    if len(candidates) != 1:
+        raise AcquisitionError(
+            f"expected one dated final competition for {gap.sex}/{gap.date}, found {candidates}"
+        )
+    return f"https://www.fis-ski.com/DB/general/results.html?sectorcode=JP&raceid={candidates[0]}"
+
+
+def _classified_container(soup: BeautifulSoup):
+    container = soup.select_one("#events-info-results")
+    if container is None:
+        return None
+    kind = soup.select_one(".event-header__kind")
+    if kind and any(
+        word in kind.get_text(" ", strip=True).casefold()
+        for word in ("qualification", "training", "trial")
+    ):
+        raise AcquisitionError("non-final competition cannot supply race results")
+    header = container.find_previous(class_="table__head")
+    labels = header.get_text(" ", strip=True).casefold() if header else ""
+    official = any(
+        heading.get_text(" ", strip=True).casefold() == "official results"
+        for heading in soup.select("h3")
+    )
+    if not official or "rank" not in labels or "points" not in labels:
+        return None
+    return container
+
+
 def _row_cells(row: object) -> list[object]:
     container = row.select_one(".g-row.justify-sb")
     return container.find_all("div", recursive=False) if container else []
@@ -126,8 +184,8 @@ def _competitor_id(row: object) -> str:
 
 def parse_individual_results(html: bytes) -> list[dict[str, object]]:
     soup = BeautifulSoup(html, "html.parser")
-    container = soup.select_one("#events-info-results")
-    rows = container.select("a.table-row") if container else soup.select("a.table-row")
+    container = _classified_container(soup)
+    rows = container.select("a.table-row") if container else []
     results: list[dict[str, object]] = []
     seen: set[str] = set()
     for row in rows:
@@ -165,8 +223,8 @@ def parse_individual_results(html: bytes) -> list[dict[str, object]]:
 
 def parse_team_results(html: bytes) -> list[dict[str, object]]:
     soup = BeautifulSoup(html, "html.parser")
-    container = soup.select_one("#events-info-results")
-    rows = container.select("a.table-row") if container else soup.select("a.table-row")
+    container = _classified_container(soup)
+    rows = container.select("a.table-row") if container else []
     results: list[dict[str, object]] = []
     seen: set[str] = set()
     current_team: dict[str, object] | None = None
@@ -307,6 +365,20 @@ def acquire_results(
         fis_race_id = validate_results_url(gap.results_url)
         html = fetcher(gap.results_url)
         validate_page_identity(html, gap)
+        final_url = resolve_final_url(html, gap)
+        if final_url != gap.results_url:
+            html = fetcher(final_url)
+            validate_page_identity(html, gap)
+        # Re-check the selected final page rather than trusting an initial link.
+        if resolve_final_url(html, gap) != final_url:
+            raise AcquisitionError("resolved final page changed competition identity")
+        fis_race_id = validate_results_url(final_url)
+        final_soup = BeautifulSoup(html, "html.parser")
+        selected = final_soup.select_one("select#raceid option[selected]")
+        if selected is None or selected.get("value") != fis_race_id:
+            raise AcquisitionError(
+                "source did not select the resolved final competition"
+            )
         digest = hashlib.sha256(html).hexdigest()
         basename = f"{gap.sex}-{gap.season}-{gap.race:03d}-{fis_race_id}"
         source_file = f"sources/{basename}.html"
@@ -325,7 +397,7 @@ def acquire_results(
                 "race_type": gap.race_type,
                 "championship": int(gap.championship),
                 **result,
-                "source_url": gap.results_url,
+                "source_url": final_url,
                 "source_sha256": digest,
             }
             for result in parsed
@@ -343,7 +415,7 @@ def acquire_results(
                 event_kind=gap.event_kind,
                 fis_race_id=fis_race_id,
                 status=status,
-                source_url=gap.results_url,
+                source_url=final_url,
                 source_sha256=digest,
                 source_file=source_file,
                 result_rows=len(rows),

@@ -70,7 +70,7 @@ def save_nordic_combined_races(races: list[dict[str, str]], output: Path) -> Non
         writer.writerow(
             [
                 "Date", "Startlist", "Sex", "City", "Country", "Distance",
-                "RaceType", "Period", "Elevation", "Championship", "Race",
+                "RaceType", "Period", "Elevation", "Championship", "Race", "Results",
             ]
         )
         for row in assigned:
@@ -79,6 +79,6 @@ def save_nordic_combined_races(races: list[dict[str, str]], output: Path) -> Non
                 [
                     row["date"], row["startlist_url"], row["sex"], row["city"],
                     row["country"], row["distance"], row["race_type"], row["period"],
-                    row["elevation"], row["championship"], counters[row["sex"]],
+                    row["elevation"], row["championship"], counters[row["sex"]], row.get("results_url", ""),
                 ]
             )

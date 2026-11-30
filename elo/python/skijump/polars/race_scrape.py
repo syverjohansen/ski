@@ -656,6 +656,7 @@ def scrape_skijump_event(
                     'date': qualification_race['date'],  # Date for startlists/predictions
                     'final_date': final_date,  # Date for score scraping
                     'startlist_url': qualification_race['startlist_url'],
+                    'results_url': final_race['startlist_url'] if final_race else '',
                     'sex': qualification_race['sex'],
                     'city': qualification_race['city'],
                     'country': qualification_race['country'],
@@ -674,6 +675,7 @@ def scrape_skijump_event(
                     'date': final_race['date'],
                     'final_date': final_race['date'],
                     'startlist_url': final_race['startlist_url'],
+                    'results_url': final_race['startlist_url'],
                     'sex': final_race['sex'],
                     'city': final_race['city'],
                     'country': final_race['country'],
@@ -713,6 +715,7 @@ def scrape_skijump_event(
                 'date': standalone_race['date'],
                 'final_date': standalone_race['date'],
                 'startlist_url': standalone_race['startlist_url'],
+                'results_url': standalone_race['startlist_url'],
                 'sex': standalone_race['sex'],
                 'city': standalone_race['city'],
                 'country': standalone_race['country'],
@@ -770,7 +773,7 @@ def save_skijump_races(races, output_file):
         writer = csv.writer(csvfile)
         
         # Header
-        writer.writerow(['Date', 'Final_Date', 'Startlist', 'Sex', 'City', 'Country', 'HillSize', 'RaceType', 'Period', 'Elevation', 'Championship', 'Race'])
+        writer.writerow(['Date', 'Final_Date', 'Startlist', 'Sex', 'City', 'Country', 'HillSize', 'RaceType', 'Period', 'Elevation', 'Championship', 'Race', 'Results'])
         
         # Data rows
         for race in sorted_races:
@@ -786,7 +789,7 @@ def save_skijump_races(races, output_file):
                 race['period'],
                 race['elevation'],
                 race['championship'],
-                race['race']
+                race['race'], race.get('results_url', '')
             ]
             writer.writerow(row)
     

@@ -411,6 +411,7 @@ def scrape_nordic_event(
             race = {
                 'date': race_date,
                 'startlist_url': startlist_url,
+                'results_url': startlist_url,
                 'sex': sex,
                 'city': city,
                 'country': country,
@@ -466,7 +467,7 @@ def save_nordic_races(races, output_file):
         writer = csv.writer(csvfile)
         
         # Header
-        writer.writerow(['Date', 'Startlist', 'Sex', 'City', 'Country', 'Distance', 'RaceType', 'Period', 'Elevation', 'Championship', 'Race'])
+        writer.writerow(['Date', 'Startlist', 'Sex', 'City', 'Country', 'Distance', 'RaceType', 'Period', 'Elevation', 'Championship', 'Race', 'Results'])
         
         # Data rows
         for race in sorted_races:
@@ -481,7 +482,7 @@ def save_nordic_races(races, output_file):
                 race['period'],
                 race['elevation'],
                 race['championship'],
-                race['race']
+                race['race'], race.get('results_url', race['startlist_url'])
             ]
             writer.writerow(row)
     

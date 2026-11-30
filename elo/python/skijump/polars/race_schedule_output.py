@@ -111,7 +111,7 @@ def save_skijump_races(races, output_file):
                 "Period",
                 "Elevation",
                 "Championship",
-                "Race",
+                "Race", "Results",
             ]
         )
         for race in sorted_races:
@@ -128,6 +128,6 @@ def save_skijump_races(races, output_file):
                     race["period"],
                     race["elevation"],
                     race["championship"],
-                    race["race"],
+                    race["race"], race.get("results_url", ""),
                 ]
             )
