@@ -119,6 +119,7 @@ class ArchiveCatalogGuardTests(unittest.TestCase):
         namespace = {
             **common.__dict__, **vars(typing), "pd": pd, "Path": Path,
             "datetime": datetime, "prediction_identity": resolve,
+            "IdentityError": IdentityError,
             "get_additional_skiers": lambda *_: {},
             "get_fis_startlist": lambda *_: [self.athlete],
             "get_fantasy_prices": lambda: {},
@@ -261,3 +262,12 @@ class ArchiveCatalogGuardTests(unittest.TestCase):
                         continue
                     with self.assertRaises(AfterResolver):
                         self.actual_caller(filename, function, expected)
+
+    def test_actual_caller_namespace_is_independent_of_other_test_imports(self):
+        self.catalog("missing_all")
+        # Full discovery includes tests that replace startlist_common globals.
+        # Bind the declaration's exception dependency explicitly in our harness.
+        with patch.dict(common.__dict__, {"IdentityError": None}):
+            for filename, function in CALLERS:
+                with self.assertRaisesRegex(IdentityError, "archive"):
+                    self.actual_caller(filename, function)
