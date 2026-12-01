@@ -1,0 +1,1431 @@
+"""Conditional Alpine suffix repair, isolated versioned bundles only.
+
+Default CLI validates inputs without rating calculations or output. Candidate
+execution needs a separately pinned release receipt. Never modifies histories,
+registries, aliases or the production active selection.
+"""
+
+from __future__ import annotations
+import argparse
+from contextlib import contextmanager
+import copy
+import csv
+import io
+import json
+import os
+import shutil
+import tempfile
+from collections import Counter
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+from alpine_repair_common import (
+    jsonl_bytes,
+    RepairError,
+    require,
+    canonical_bytes,
+    digest,
+    object_hash,
+    parse_json,
+    pinned_bytes,
+    pinned_json,
+    relative_file,
+    calendar,
+    integer,
+    finite,
+    stamped,
+    check_stamp,
+)
+from alpine_repair_identity import import_reviewed_bindings
+from alpine_repair_admission import (
+    prepare_admission,
+    strict_vector,
+    check_collisions,
+    reservation_entries,
+)
+from alpine_results_gap import MissingRace
+from alpine_two_run_results import parse_two_run_results, update_ordered_ratings
+from alpine_results_elo_replay import (
+    STREAMS,
+    PREVIOUS_COLUMNS,
+    calculate_k_factors,
+    stream_includes,
+)
+
+PLAN_SCHEMA = "nordicnumbers.alpine-persisted-repair-plan/v1"
+BUNDLE_SCHEMA = "nordicnumbers.alpine-repair-bundle/v1"
+SEASON = 2027
+PROVENANCE = "accepted_checkpoint_conditional_uncertified"
+EVENT_FIELDS = (
+    "event_id",
+    "source_namespace",
+    "source_event_id",
+    "stage",
+    "sex",
+    "date",
+    "season",
+    "race",
+    "discipline",
+)
+
+
+def source_code_sha256():
+    names = (
+        "alpine_repair_common.py",
+        "alpine_repair_identity.py",
+        "alpine_repair_admission.py",
+        "alpine_persisted_repair.py",
+        "alpine_two_run_results.py",
+        "alpine_results_elo_replay.py",
+        "alpine_results_backfill.py",
+        "alpine_results_gap.py",
+    )
+    return object_hash(
+        {name: digest(Path(__file__).with_name(name).read_bytes()) for name in names}
+    )
+
+
+def read_plan(path, expected_sha256):
+    data = path.read_bytes()
+    require(
+        digest(data) == expected_sha256,
+        "repair plan hash differs from external approval",
+    )
+    p = parse_json(data)
+    require(
+        p["schema_version"] == PLAN_SCHEMA and p["season"] == SEASON,
+        "unsupported repair plan/season",
+    )
+    require(
+        p["source_code_sha256"] == source_code_sha256(),
+        "source code does not match pinned plan",
+    )
+    require(
+        p["rating_policy"] == "existing_formula_corrected_full_suffix",
+        "unreviewed K policy",
+    )
+    require(
+        p["generation_provenance"] == PROVENANCE,
+        "unsupported generation provenance claim",
+    )
+    return p
+
+
+def history_input(ref, root, sex):
+    data, path = pinned_bytes(ref, root)
+    # csv.reader.line_num identifies complete records, including quoted newlines.
+    text = data.decode("utf-8-sig")
+    lines = text.splitlines(keepends=True)
+    raw_lines = data.splitlines(keepends=True)
+    reader = csv.reader(lines)
+    fields = next(reader)
+    require(len(fields) == len(set(fields)), "duplicate history header")
+    required = {
+        "Date",
+        "Season",
+        "Race",
+        "ID",
+        "Sex",
+        "Event",
+        "Distance",
+        "Place",
+        "Exp",
+        *STREAMS,
+        *PREVIOUS_COLUMNS.values(),
+    }
+    require(required <= set(fields), "history schema missing required fields")
+    end = reader.line_num
+    header = b"".join(raw_lines[:end])
+    records, prefix, suffix = [], [], []
+    for values in reader:
+        start, end = end, reader.line_num
+        require(len(values) == len(fields), "history row width mismatch")
+        row = dict(zip(fields, values))
+        require(row["Sex"] == sex, "wrong-sex history row")
+        calendar(row["Date"])
+        season = integer(row["Season"], "history season", 1)
+        require(season <= SEASON, "unexpected future season outside replacement scope")
+        integer(row["Race"], "history race")
+        require(bool(row["ID"]), "empty canonical history ID")
+        raw = b"".join(raw_lines[start:end])
+        record = {"row": row, "raw": raw, "line": start + 1, "sha256": digest(raw)}
+        records.append(record)
+        (prefix if season < SEASON else suffix).append(record)
+    require(bool(prefix), "no pre-season checkpoint history")
+    prefix_bytes = header + b"".join(r["raw"] for r in prefix)
+    require(
+        prefix_bytes.endswith((b"\n", b"\r")), "prefix must end at complete CSV record"
+    )
+    return {
+        "path": path,
+        "sha256": digest(data),
+        "fields": fields,
+        "prefix": prefix,
+        "suffix": suffix,
+        "prefix_bytes": prefix_bytes,
+    }
+
+
+def event_metadata(gap):
+    u = urlparse(gap.results_url)
+    q = parse_qs(u.query)
+    require(
+        u.scheme == "https"
+        and u.netloc == "www.fis-ski.com"
+        and u.path == "/DB/general/results.html"
+        and q.get("sectorcode") == ["AL"]
+        and len(q.get("raceid", [])) == 1,
+        "official event namespace required",
+    )
+    rid = str(integer(q["raceid"][0], "FIS event ID", 1))
+    calendar(gap.date)
+    require(
+        gap.sex in ("M", "L")
+        and gap.season == SEASON
+        and gap.distance in ("Slalom", "Giant Slalom"),
+        "unsupported event scope",
+    )
+    return {
+        "event_id": f"FIS:AL:race:{rid}:final:{gap.sex}",
+        "source_namespace": "FIS:AL",
+        "source_event_id": rid,
+        "stage": "final",
+        "sex": gap.sex,
+        "date": gap.date,
+        "season": gap.season,
+        "race": gap.race,
+        "discipline": gap.distance,
+        "city": gap.city,
+        "country": gap.country,
+    }
+
+
+def checked_ratings(values):
+    return strict_vector(values, STREAMS)
+
+
+def checkpoint(histories, admissions, admission_sha):
+    result = {}
+    for sex, h in histories.items():
+        latest = {}
+        updates = {}
+        for r in h["prefix"]:
+            row = r["row"]
+            key = (sex, row["ID"])
+            order = (row["Date"], int(row["Season"]), int(row["Race"]))
+            previous = latest.get(key)
+            if previous and order == previous[0]:
+                require(
+                    r["row"] == previous[1]["row"],
+                    "conflicting checkpoint rows at identical order",
+                )
+            if previous is None or order > previous[0]:
+                latest[key] = (order, r)
+            if row["Event"] != "Offseason":
+                for s in STREAMS:
+                    if stream_includes(s, row["Distance"]):
+                        update_key = (*key, s)
+                        if update_key not in updates or order > updates[update_key][0]:
+                            updates[update_key] = (order, r["line"])
+        for key, (_, r) in sorted(latest.items()):
+            row = r["row"]
+            rollover = row["Event"] == "Offseason" and int(row["Season"]) == SEASON - 1
+            ratings = {
+                s: finite(row[PREVIOUS_COLUMNS[s]], PREVIOUS_COLUMNS[s]) * 0.85
+                + 1300.0 * 0.15
+                if rollover
+                else finite(row[s], s)
+                for s in STREAMS
+            }
+            e = {
+                "event_id": f"accepted-history:{h['sha256']}:line:{r['line']}",
+                "source_namespace": "accepted-history",
+                "source_event_id": f"{h['sha256']}:line:{r['line']}",
+                "stage": "checkpoint",
+                "sex": sex,
+                "date": row["Date"],
+                "season": int(row["Season"]),
+                "race": int(row["Race"]),
+                "discipline": row["Distance"],
+            }
+            result[key] = stamped(
+                {
+                    "sex": sex,
+                    "canonical_athlete_id": key[1],
+                    "ratings": checked_ratings(ratings),
+                    "experience": integer(row["Exp"], "experience"),
+                    "last_event": e,
+                    "last_stream_update_keys": {
+                        s: updates.get((*key, s), (None, None))[1] for s in STREAMS
+                    },
+                    "checkpoint_id": object_hash(
+                        {
+                            "sex": sex,
+                            "source_history_sha256": h["sha256"],
+                            "cutoff": "Season<2027",
+                        }
+                    ),
+                    "source_row_identity": {
+                        "history_sha256": h["sha256"],
+                        "line": r["line"],
+                    },
+                    "source_row_sha256": r["sha256"],
+                    "rollover_operation_receipt": {
+                        "operation": "stored_Pelo*.85+1300*.15_once"
+                        if rollover
+                        else "stored_Elo_no_additional_discount",
+                        "source_season": int(row["Season"]),
+                        "source_event": row["Event"],
+                    },
+                    "admission_receipt_sha256": None,
+                },
+                "state_sha256",
+            )
+    seen = set()
+    for a in admissions:
+        key = (a["sex"], a["canonical_athlete_id"])
+        require(
+            key not in result and key not in seen and key[0] in histories,
+            "admission collides with checkpoint identity",
+        )
+        seen.add(key)
+        require(
+            a["kind"] == "reviewed_archive_state"
+            and a["reviewed_policy_sha256"]
+            and a["reviewed_decision_sha256"]
+            and a["evidence_sha256"],
+            "explicit reviewed state admission required",
+        )
+        require(
+            a["initialization_policy"] == "reviewed_existing_rating_state",
+            "reference initialization requires separate explicit policy/adapter",
+        )
+        e = a["last_event"]
+        require(
+            isinstance(e, dict) and all(k in e for k in EVENT_FIELDS),
+            "actual prior rating event required",
+        )
+        calendar(e["date"])
+        require(
+            e["sex"] == key[0]
+            and e["season"] < SEASON
+            and a["source_row_identity"]
+            and a["source_row_sha256"],
+            "prior rating-state evidence required",
+        )
+        result[key] = stamped(
+            {
+                "sex": key[0],
+                "canonical_athlete_id": key[1],
+                "ratings": checked_ratings(a["ratings"]),
+                "experience": integer(a["experience"], "admission experience"),
+                "last_event": e,
+                "last_stream_update_keys": {s: None for s in STREAMS},
+                "checkpoint_id": object_hash(a),
+                "source_row_identity": a["source_row_identity"],
+                "source_row_sha256": a["source_row_sha256"],
+                "rollover_operation_receipt": {
+                    "operation": "explicit_reviewed_admission_no_discount"
+                },
+                "admission_receipt_sha256": admission_sha,
+            },
+            "state_sha256",
+        )
+    return result
+
+
+def prepare_inputs(plan, root):
+    """Read/validate only. Never calls rating update or K calculations."""
+    histories = {
+        sex: history_input(plan["histories"][sex], root, sex) for sex in ("M", "L")
+    }
+    registry, observations, raw_performance, base = [], [], {}, {}
+    local_keys, event_ids, row_counts = set(), set(), Counter()
+    for spec in plan["events"]:
+        gap = MissingRace(**spec["event"])
+        event = event_metadata(gap)
+        lk = (gap.sex, gap.season, gap.race)
+        require(
+            lk not in local_keys and event["event_id"] not in event_ids,
+            "duplicate event/local mapping",
+        )
+        local_keys.add(lk)
+        event_ids.add(event["event_id"])
+        body, _ = pinned_bytes(spec["official_body"], root)
+        candidate, _ = pinned_json(spec["candidate"], root)
+        require(
+            candidate["event"] == spec["event"]
+            and candidate["source_sha256"] == digest(body),
+            "candidate source/event binding differs",
+        )
+        parsed = parse_two_run_results(body, gap)
+
+        def stripped(row):
+            return {
+                k: v
+                for k, v in row.items()
+                if k not in ("canonical_athlete_id", "canonical_resolution")
+            }
+
+        require(
+            [stripped(r) for r in candidate["observations"]] == parsed["observations"],
+            "candidate observations differ from official source parser",
+        )
+        require(
+            [stripped(r) for r in candidate["classified_performance"]]
+            == parsed["classified_performance"],
+            "classified source projection differs",
+        )
+        registry.append(
+            {
+                **event,
+                "source_sha256": digest(body),
+                "parser_sha256": digest(
+                    Path(__file__).with_name("alpine_two_run_results.py").read_bytes()
+                ),
+                "source_url": gap.results_url,
+            }
+        )
+        for r in candidate["observations"]:
+            cid = r.get("canonical_athlete_id")
+            if cid:
+                key = (gap.sex, r["fis_competitor_id"])
+                b = {
+                    "sex": gap.sex,
+                    "source_namespace": "FIS:AL",
+                    "fis_competitor_id": key[1],
+                    "fis_code": r["fis_code"],
+                    "canonical_athlete_id": str(cid),
+                    "authority": "pinned_previously_reviewed_candidate_base",
+                }
+                require(
+                    key not in base or base[key] == b,
+                    "conflicting original source/canonical binding",
+                )
+                base[key] = b
+            observations.append(
+                {
+                    **r,
+                    **event,
+                    "source_sha256": digest(body),
+                    "parser_sha256": registry[-1]["parser_sha256"],
+                }
+            )
+            row_counts["observations"] += 1
+            row_counts["rating_eligible"] += r["elo_eligible"]
+            row_counts["classified_performance"] += r["placing_points_eligible"]
+    order = [(e["date"], e["sex"], e["race"]) for e in registry]
+    require(order == sorted(order), "event registry must be globally chronological")
+    for sex in ("M", "L"):
+        seq = [e["race"] for e in registry if e["sex"] == sex]
+        require(
+            seq == list(range(1, len(seq) + 1)),
+            "replacement suffix must start at race1 and be complete",
+        )
+    require(
+        len(registry) == plan["expected"]["events"]
+        and all(row_counts[k] == plan["expected"][k] for k in row_counts),
+        "frozen scope count mismatch",
+    )
+    identity_map, identity_sha = import_reviewed_bindings(
+        plan["identity"], root, list(base.values())
+    )
+    cold_states = {}
+    newcomer_binding = None
+    if plan.get("newcomer_admission") is not None:
+        newcomer_binding, cold_state = prepare_admission(
+            plan["newcomer_admission"],
+            root,
+            observations,
+            identity_map,
+            STREAMS,
+            plan["source_code_sha256"],
+        )
+        identity_map = sorted(
+            [*identity_map, newcomer_binding],
+            key=lambda b: (b["sex"], b["fis_competitor_id"]),
+        )
+        identity_sha = digest(jsonl_bytes(identity_map))
+        cold_states[(cold_state["sex"], cold_state["canonical_athlete_id"])] = (
+            cold_state
+        )
+    bindings = {(b["sex"], b["fis_competitor_id"]): b for b in identity_map}
+    seen = set()
+    for r in observations:
+        b = bindings.get((r["sex"], r["fis_competitor_id"]))
+        if b:
+            require(b["fis_code"] == r["fis_code"], "FIS page/code binding conflict")
+        cid = b["canonical_athlete_id"] if b else None
+        require(
+            cid is not None or not r["elo_eligible"],
+            "unresolved eligible identity blocks entire build",
+        )
+        r["canonical_athlete_id"] = cid
+        r["identity_map_sha256"] = identity_sha
+        r.pop("canonical_resolution", None)
+        # Nullable fields in persisted interface are JSON null, never synthetic0.
+        for f in (
+            "official_place",
+            "run1_time",
+            "run2_time",
+            "total_time",
+            "elo_order",
+            "elo_group",
+        ):
+            if r[f] == "":
+                r[f] = None
+        if cid:
+            key = (r["event_id"], r["sex"], cid)
+            require(key not in seen, "duplicate canonical event member")
+            seen.add(key)
+    for sex, h in histories.items():
+        bylocal = {e["race"]: e for e in registry if e["sex"] == sex}
+        for record in h["suffix"]:
+            row = record["row"]
+            e = bylocal.get(int(row["Race"]))
+            require(
+                e
+                and row["Date"] == e["date"]
+                and row["Distance"] == e["discipline"]
+                and row["City"] == e["city"]
+                and row["Country"] == e["country"]
+                and row["Event"] == "World Cup",
+                "accepted suffix event not in frozen registry",
+            )
+            key = (e["event_id"], sex, row["ID"])
+            require(
+                key not in raw_performance,
+                "duplicate accepted classified event identity",
+            )
+            integer(row["Place"], "official classified place", 1)
+            raw_performance[key] = row
+    classified_keys = {
+        (r["event_id"], r["sex"], r["canonical_athlete_id"])
+        for r in observations
+        if r["placing_points_eligible"]
+    }
+    require(
+        classified_keys == set(raw_performance),
+        "classified event/athlete membership differs from accepted suffix",
+    )
+    for r in observations:
+        if r["placing_points_eligible"]:
+            row = raw_performance[(r["event_id"], r["sex"], r["canonical_athlete_id"])]
+            require(
+                int(row["Place"]) == r["official_place"],
+                "official classified place changed",
+            )
+    admission, _ = pinned_json(plan["state_admissions"], root)
+    require(
+        admission["schema_version"] == "nordicnumbers.alpine-state-admissions/v1",
+        "unknown state admission schema",
+    )
+    # Per-record policy/decision authority must come from separately pinned files.
+    authority, _ = pinned_json(plan["state_admission_authority"], root)
+    require(
+        admission["records"] == authority["approved_records"],
+        "state admissions differ from external reviewed authority",
+    )
+    require(
+        authority["phase"] == "state_admission_review"
+        and authority["identity_map_sha256"] == identity_sha,
+        "state admission authority binding mismatch",
+    )
+    states = checkpoint(
+        histories, admission["records"], plan["state_admissions"]["sha256"]
+    )
+    require(
+        not (set(states) & set(cold_states)),
+        "declared cold-start collides with accepted/admitted state",
+    )
+    states.update(cold_states)
+    for r in observations:
+        if r["elo_eligible"]:
+            key = (r["sex"], r["canonical_athlete_id"])
+            require(
+                key in states,
+                "eligible existing/archive identity lacks reviewed prior state",
+            )
+            require(
+                (
+                    states[key]["last_event"] is None
+                    and states[key]["admission_effective_event"]["date"] <= r["date"]
+                )
+                or (
+                    states[key]["last_event"] is not None
+                    and states[key]["last_event"]["date"] < r["date"]
+                ),
+                "checkpoint/admission is not strictly before first event",
+            )
+    observations = [stamped(r, "observation_sha256") for r in observations]
+    return {
+        "histories": histories,
+        "registry": registry,
+        "observations": observations,
+        "identity_map": identity_map,
+        "identity_map_sha256": identity_sha,
+        "states": states,
+        "legacy": raw_performance,
+        "newcomer_binding": newcomer_binding,
+    }
+
+
+def state_precedes(before, event):
+    if before["last_event"] is None:
+        return before.get(
+            "admission_provenance"
+        ) == "declared_cold_start_not_recovered_prior" and before.get(
+            "admission_effective_event"
+        ) == {k: event[k] for k in EVENT_FIELDS}
+    return before["last_event"]["date"] < event["date"]
+
+
+def calculate_candidate(plan, prepared):
+    """Rating calculations; called only after external execution gate (or tiny tests)."""
+    states = copy.deepcopy(prepared["states"])
+    checkpoint_rows = [states[k] for k in sorted(states)]
+    checkpoint_sha = digest(jsonl_bytes(checkpoint_rows))
+    eligible = [r for r in prepared["observations"] if r["elo_eligible"]]
+    k_receipt = {
+        "policy": "existing_formula_corrected_full_suffix",
+        "causal_prefix_certified": False,
+        "by_sex": {},
+    }
+    for sex, h in prepared["histories"].items():
+        history = [r["row"] for r in h["prefix"]]
+        suffix = [
+            {"season": SEASON, "distance": r["discipline"]}
+            for r in eligible
+            if r["sex"] == sex
+        ]
+        factors = calculate_k_factors(history, suffix, SEASON)
+        k_receipt["by_sex"][sex] = {
+            "factors": factors,
+            "eligible_suffix_rows": len(suffix),
+            "history_sha256": h["sha256"],
+            "prefix_rowset_sha256": digest(h["prefix_bytes"]),
+            "suffix_rowset_sha256": object_hash(suffix),
+        }
+    k_sha = digest(canonical_bytes(k_receipt) + b"\n")
+    transitions, performances = [], []
+    compatibility = {sex: [] for sex in prepared["histories"]}
+    for event in prepared["registry"]:
+        rows = [
+            r for r in prepared["observations"] if r["event_id"] == event["event_id"]
+        ]
+        rated = [r for r in rows if r["elo_eligible"]]
+        ids = [r["canonical_athlete_id"] for r in rated]
+        active = [s for s in STREAMS if stream_includes(s, event["discipline"])]
+        by_id = {cid: copy.deepcopy(states[(event["sex"], cid)]) for cid in ids}
+        post = {cid: dict(by_id[cid]["ratings"]) for cid in ids}
+        ks = {s: k_receipt["by_sex"][event["sex"]]["factors"][s] for s in active}
+        for s in active:
+            values = update_ordered_ratings(
+                {cid: by_id[cid]["ratings"][s] for cid in ids}, rows, ks[s]
+            )
+            for cid in ids:
+                post[cid][s] = values[cid]
+        rowset_sha = object_hash(rows)
+        for r in rated:
+            cid = r["canonical_athlete_id"]
+            before = by_id[cid]
+            require(
+                state_precedes(before, event),
+                "non-strict event sequence/ambiguous same-day state",
+            )
+            payload = {k: v for k, v in before.items() if k != "state_sha256"}
+            payload.update(
+                ratings=checked_ratings(post[cid]),
+                experience=before["experience"] + 1,
+                last_event={k: event[k] for k in EVENT_FIELDS},
+            )
+            payload["last_stream_update_keys"] = {
+                s: event["event_id"]
+                if s in active
+                else before["last_stream_update_keys"][s]
+                for s in STREAMS
+            }
+            after = stamped(payload, "state_sha256")
+            t = stamped(
+                {
+                    **{k: event[k] for k in EVENT_FIELDS},
+                    "canonical_athlete_id": cid,
+                    "fis_competitor_id": r["fis_competitor_id"],
+                    "fis_code": r["fis_code"],
+                    "result_status": r["result_status"],
+                    "elo_eligible": True,
+                    "elo_order": r["elo_order"],
+                    "elo_group": r["elo_group"],
+                    "active_streams": active,
+                    "K_by_active_stream": ks,
+                    "pre_ratings": before["ratings"],
+                    "post_ratings": after["ratings"],
+                    "pre_experience": before["experience"],
+                    "post_experience": after["experience"],
+                    "predecessor_state_sha256": before["state_sha256"],
+                    "post_state": after,
+                    "post_state_sha256": after["state_sha256"],
+                    "checkpoint_sha256": checkpoint_sha,
+                    "input_rowset_sha256": rowset_sha,
+                    "identity_map_sha256": prepared["identity_map_sha256"],
+                    "code_sha256": plan["source_code_sha256"],
+                    "K_receipt_sha256": k_sha,
+                    "observation_sha256": r["observation_sha256"],
+                },
+                "transition_sha256",
+            )
+            transitions.append(t)
+            states[(event["sex"], cid)] = after
+            if r["placing_points_eligible"]:
+                legacy = prepared["legacy"][(event["event_id"], event["sex"], cid)]
+                corrected = dict(legacy)
+                for s in STREAMS:
+                    corrected[PREVIOUS_COLUMNS[s]] = str(t["pre_ratings"][s])
+                    corrected[s] = str(t["post_ratings"][s])
+                corrected["Exp"] = str(t["post_experience"])
+                compatibility[event["sex"]].append(corrected)
+                performances.append(
+                    {
+                        **{k: event[k] for k in EVENT_FIELDS},
+                        "canonical_athlete_id": cid,
+                        "official_place": r["official_place"],
+                        "placing_points_eligible": True,
+                        "Points_mapping_revision": "unchanged_accepted_Points_or_existing_official_place_curve",
+                        "legacy_row": legacy,
+                        "pre_ratings": t["pre_ratings"],
+                        "post_ratings": t["post_ratings"],
+                        "post_experience": t["post_experience"],
+                        "observation_sha256": r["observation_sha256"],
+                        "rating_transition_sha256": t["transition_sha256"],
+                    }
+                )
+    require(
+        len(transitions) == plan["expected"]["rating_eligible"]
+        and len(performances) == plan["expected"]["classified_performance"],
+        "incomplete transition/performance bundle",
+    )
+    csv_outputs = {}
+    for sex, rows in compatibility.items():
+        h = prepared["histories"][sex]
+        s = io.StringIO(newline="")
+        writer = csv.DictWriter(s, fieldnames=h["fields"], lineterminator="\n")
+        writer.writerows(rows)
+        csv_outputs[sex] = h["prefix_bytes"] + s.getvalue().encode("utf-8")
+    return {
+        "checkpoint": checkpoint_rows,
+        "observations": prepared["observations"],
+        "rating_transitions": transitions,
+        "classified_performance": performances,
+        "latest_rating_state": [states[k] for k in sorted(states)],
+        "event_registry": prepared["registry"],
+        "identity_map": prepared["identity_map"],
+        "K_receipt": k_receipt,
+        "compatibility": csv_outputs,
+    }
+
+
+def safe_output(root, plan, plan_root):
+    resolved = root.resolve()
+    require(not root.is_symlink(), "output root cannot be symlink")
+    require(
+        resolved == Path(plan["candidate_output_root"]).resolve(),
+        "output root differs from reviewed plan",
+    )
+    inputs = [plan_root]
+
+    def collect(x):
+        if isinstance(x, dict):
+            if set(x) == {"path", "sha256"}:
+                p = Path(x["path"])
+                inputs.append(
+                    (plan_root / p).resolve() if not p.is_absolute() else p.resolve()
+                )
+            else:
+                for v in x.values():
+                    collect(v)
+        elif isinstance(x, list):
+            for v in x:
+                collect(v)
+
+    collect(plan)
+    for p in inputs:
+        parent = p if p.is_dir() else p.parent
+        require(
+            resolved != parent and not resolved.is_relative_to(parent),
+            "candidate output inside source/input directory",
+        )
+    # This implementation has no accepted-data output option.
+    require(
+        not any(part in {"excel365", ".git"} for part in resolved.parts),
+        "accepted/source output forbidden",
+    )
+    return resolved
+
+
+def sync_directory(path):
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+@contextmanager
+def selection_lock(path):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        os.close(fd)
+        yield
+    finally:
+        path.unlink()
+
+
+def atomic_file(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(prefix=".repair-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(name, path)
+        sync_directory(path.parent)
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
+
+
+def write_candidate(
+    plan_path,
+    expected_plan_sha256,
+    output_root,
+    *,
+    release_receipt=None,
+    expected_release_sha256=None,
+):
+    plan_path = plan_path.resolve()
+    root = plan_path.parent
+    plan = read_plan(plan_path, expected_plan_sha256)
+    if release_receipt is None:
+        p = prepare_inputs(plan, root)
+        return {
+            "status": "validated_no_rating_calculations",
+            "events": len(p["registry"]),
+            "rating_generation_performed": False,
+            "plan_sha256": expected_plan_sha256,
+        }
+    release, _ = pinned_json(
+        {"path": str(release_receipt), "sha256": expected_release_sha256}, root
+    )
+    require(
+        release
+        == {
+            "phase": "isolated_rating_candidate",
+            "plan_sha256": expected_plan_sha256,
+            "source_code_sha256": plan["source_code_sha256"],
+            "execution_released": True,
+        },
+        "candidate execution release does not match plan/code/phase",
+    )
+    out = safe_output(output_root, plan, root)
+    bundle_id = object_hash(
+        {"plan": expected_plan_sha256, "code": plan["source_code_sha256"]}
+    )
+    target = out / bundle_id
+    require(not target.exists(), "version already exists; overwrite prohibited")
+    out.mkdir(parents=True, exist_ok=True)
+    attempt = {
+        "task_id": bundle_id,
+        "planned_event_ids": [
+            event_metadata(MissingRace(**e["event"]))["event_id"]
+            for e in plan["events"]
+        ],
+        "status": "started",
+        "inputs_sha256": expected_plan_sha256,
+        "outputs_sha256": {},
+        "error": None,
+        "started_at": datetime.now(timezone.utc).isoformat(),
+        "finished_at": None,
+    }
+    ledger = out / "attempts" / (bundle_id + ".json")
+    ledger.parent.mkdir(parents=True, exist_ok=True)
+    with ledger.open("xb") as f:
+        f.write(canonical_bytes(attempt) + b"\n")
+        f.flush()
+        os.fsync(f.fileno())
+    staging = Path(tempfile.mkdtemp(prefix=".staging-", dir=out))
+    admission_lock = None
+    reservation_path = out / "admission-reservations.json"
+    reserved = False
+    try:
+        if plan.get("newcomer_admission") is not None:
+            lock = selection_lock(out / ".admission-reservation.lock")
+            lock.__enter__()
+            admission_lock = lock
+        prepared = prepare_inputs(plan, root)
+        if prepared["newcomer_binding"] is not None:
+            binding = prepared["newcomer_binding"]
+            check_collisions(plan["newcomer_admission"], root, binding)
+            current = (
+                parse_json(reservation_path.read_bytes())
+                if reservation_path.exists()
+                else {
+                    "schema_version": "nordicnumbers.alpine-candidate-reservations/v1",
+                    "entries": [],
+                }
+            )
+            entries = reservation_entries(current, binding, bundle_id)
+            atomic_file(
+                reservation_path,
+                canonical_bytes({**current, "entries": entries}) + b"\n",
+            )
+            reserved = True
+        result = calculate_candidate(plan, prepared)
+        files = {}
+        for logical, value in result.items():
+            if logical == "compatibility":
+                continue
+            name = logical.replace("_", "-") + (
+                ".jsonl" if isinstance(value, list) else ".json"
+            )
+            data = (
+                b"".join(canonical_bytes(r) + b"\n" for r in value)
+                if isinstance(value, list)
+                else canonical_bytes(value) + b"\n"
+            )
+            (staging / name).write_bytes(data)
+            files[logical] = {
+                "path": name,
+                "sha256": digest(data),
+                "rows": len(value) if isinstance(value, list) else None,
+            }
+        for sex, label in (("M", "men"), ("L", "ladies")):
+            data = result["compatibility"][sex]
+            name = label + "-classified-history.csv"
+            (staging / name).write_bytes(data)
+            files[label + "_classified_history"] = {
+                "path": name,
+                "sha256": digest(data),
+                "rows": len(prepared["histories"][sex]["prefix"])
+                + sum(r["sex"] == sex for r in result["classified_performance"]),
+            }
+        attempt.update(
+            status="completed",
+            outputs_sha256={k: v["sha256"] for k, v in files.items()},
+            finished_at=datetime.now(timezone.utc).isoformat(),
+        )
+        data = canonical_bytes(attempt) + b"\n"
+        (staging / "attempt.json").write_bytes(data)
+        files["attempt"] = {
+            "path": "attempt.json",
+            "sha256": digest(data),
+            "rows": None,
+        }
+        manifest = {
+            "schema_version": BUNDLE_SCHEMA,
+            "candidate_output_root": str(out),
+            "bundle_id": bundle_id,
+            "predecessor_bundle_sha256": plan["predecessor_bundle_sha256"],
+            "plan_sha256": expected_plan_sha256,
+            "source_code_sha256": plan["source_code_sha256"],
+            "identity_map_sha256": prepared["identity_map_sha256"],
+            "checkpoint_sha256": digest(jsonl_bytes(result["checkpoint"])),
+            "K_receipt_sha256": digest(canonical_bytes(result["K_receipt"]) + b"\n"),
+            "event_registry_sha256": digest(jsonl_bytes(result["event_registry"])),
+            "creation_time": attempt["finished_at"],
+            "input_vintage": plan["input_vintage"],
+            "generation_provenance": PROVENANCE,
+            "causal_prefix_certified": False,
+            "source_history_sha256": {
+                sex: h["sha256"] for sex, h in prepared["histories"].items()
+            },
+            "prefix_bytes_sha256": {
+                sex: digest(h["prefix_bytes"])
+                for sex, h in prepared["histories"].items()
+            },
+            "expected": plan["expected"],
+            "files": files,
+            "publication_ready": False,
+            "production_selection": False,
+        }
+        (staging / "manifest.json").write_bytes(canonical_bytes(manifest) + b"\n")
+        validate_bundle(staging, digest((staging / "manifest.json").read_bytes()))
+        require(
+            sum(p.stat().st_size for p in staging.iterdir()) <= 100 * 1024 * 1024,
+            "candidate exceeds 100MiB artifact budget",
+        )
+        for path in staging.iterdir():
+            with path.open("rb") as handle:
+                os.fsync(handle.fileno())
+        sync_directory(staging)
+        os.rename(staging, target)
+        sync_directory(out)
+        if reserved:
+            current = parse_json(reservation_path.read_bytes())
+            for r in current["entries"]:
+                if r["bundle_id"] == bundle_id:
+                    r["status"] = "candidate_committed"
+            atomic_file(reservation_path, canonical_bytes(current) + b"\n")
+        atomic_file(ledger, canonical_bytes(attempt) + b"\n")
+        return {
+            "status": "candidate_complete_not_published",
+            "bundle": str(target),
+            "manifest_sha256": digest((target / "manifest.json").read_bytes()),
+            "rating_generation_performed": True,
+            "publication_ready": False,
+        }
+    except Exception as error:
+        if reserved and not target.exists():
+            current = parse_json(reservation_path.read_bytes())
+            current["entries"] = [
+                r for r in current["entries"] if r["bundle_id"] != bundle_id
+            ]
+            atomic_file(reservation_path, canonical_bytes(current) + b"\n")
+        attempt.update(
+            status="failed",
+            error=str(error),
+            finished_at=datetime.now(timezone.utc).isoformat(),
+        )
+        atomic_file(ledger, canonical_bytes(attempt) + b"\n")
+        raise
+    finally:
+        if admission_lock is not None:
+            admission_lock.__exit__(None, None, None)
+        if staging.exists():
+            shutil.rmtree(staging)
+
+
+def validate_bundle(root, expected_manifest_sha256):
+    data = (root / "manifest.json").read_bytes()
+    require(
+        digest(data) == expected_manifest_sha256,
+        "bundle manifest differs from externally selected hash",
+    )
+    m = parse_json(data)
+    require(
+        root.parent.resolve() == Path(m["candidate_output_root"]).resolve(),
+        "bundle is outside reviewed isolated output root",
+    )
+    require(
+        m["schema_version"] == BUNDLE_SCHEMA
+        and m["generation_provenance"] == PROVENANCE
+        and m["causal_prefix_certified"] is False,
+        "bundle provenance/schema mismatch",
+    )
+    rows = {}
+    paths = set()
+    for key, ref in m["files"].items():
+        path = relative_file(root, ref["path"])
+        require(
+            path not in paths and not (root / ref["path"]).is_symlink(),
+            "bundle symlink/duplicate path forbidden",
+        )
+        paths.add(path)
+        b = path.read_bytes()
+        require(digest(b) == ref["sha256"], f"bundle file changed: {key}")
+        if path.suffix == ".jsonl":
+            rows[key] = [parse_json(line) for line in b.splitlines()]
+            require(len(rows[key]) == ref["rows"], "bundle row count mismatch")
+    registry = (
+        parse_json(
+            relative_file(root, m["files"]["event_registry"]["path"]).read_bytes()
+        )
+        if m["files"]["event_registry"]["path"].endswith(".json")
+        else rows["event_registry"]
+    )
+    require(
+        digest(jsonl_bytes(registry)) == m["event_registry_sha256"]
+        and len(registry) == m["expected"]["events"],
+        "event registry changed/incomplete",
+    )
+    require(
+        [(e["date"], e["sex"], e["race"]) for e in registry]
+        == sorted((e["date"], e["sex"], e["race"]) for e in registry),
+        "nonchronological registry",
+    )
+    event_map = {e["event_id"]: e for e in registry}
+    require(len(event_map) == len(registry), "duplicate registry event")
+    require(
+        digest(jsonl_bytes(rows["identity_map"])) == m["identity_map_sha256"],
+        "identity map changed",
+    )
+    k_receipt = parse_json(
+        relative_file(root, m["files"]["K_receipt"]["path"]).read_bytes()
+    )
+    require(
+        digest(canonical_bytes(k_receipt) + b"\n") == m["K_receipt_sha256"]
+        and k_receipt["policy"] == "existing_formula_corrected_full_suffix",
+        "K receipt changed",
+    )
+
+    def event_matches(r):
+        require(
+            r["event_id"] in event_map
+            and all(r[k] == event_map[r["event_id"]][k] for k in EVENT_FIELDS),
+            "row event binding differs from registry",
+        )
+
+    require(
+        digest(jsonl_bytes(rows["checkpoint"])) == m["checkpoint_sha256"],
+        "checkpoint rowset changed",
+    )
+    state = {}
+    for s in rows["checkpoint"]:
+        check_stamp(s, "state_sha256")
+        checked_ratings(s["ratings"])
+        require(
+            type(s["experience"]) is int and s["experience"] >= 0,
+            "checkpoint experience must be integer",
+        )
+        if s["last_event"] is None:
+            require(
+                s.get("admission_provenance")
+                == "declared_cold_start_not_recovered_prior"
+                and s["experience"] == 0
+                and all(v == 1300.0 for v in s["ratings"].values())
+                and len(s.get("admission_receipt_sha256", "")) == 64
+                and all(k in s["admission_effective_event"] for k in EVENT_FIELDS),
+                "cold-start checkpoint policy differs",
+            )
+        key = (s["sex"], s["canonical_athlete_id"])
+        require(key not in state, "duplicate checkpoint key")
+        state[key] = s
+    obs = {}
+    source_members = set()
+    identity_bindings = {
+        (b["sex"], b["fis_competitor_id"]): b for b in rows["identity_map"]
+    }
+    require(
+        len(identity_bindings) == len(rows["identity_map"]),
+        "duplicate identity map source key",
+    )
+    for r in rows["observations"]:
+        check_stamp(r, "observation_sha256")
+        event_matches(r)
+        key = (r["event_id"], r["sex"], r["canonical_athlete_id"])
+        source_key = (
+            r["event_id"],
+            r["sex"],
+            r["source_namespace"],
+            r["fis_competitor_id"],
+        )
+        require(source_key not in source_members, "duplicate source event member")
+        source_members.add(source_key)
+        require(
+            r["source_sha256"] == event_map[r["event_id"]]["source_sha256"]
+            and r["parser_sha256"] == event_map[r["event_id"]]["parser_sha256"]
+            and r["identity_map_sha256"] == m["identity_map_sha256"],
+            "observation provenance differs",
+        )
+        binding = identity_bindings.get((r["sex"], r["fis_competitor_id"]))
+        require(
+            (binding["canonical_athlete_id"] if binding else None)
+            == r["canonical_athlete_id"],
+            "observation identity map differs",
+        )
+        if r["canonical_athlete_id"] is not None:
+            require(key not in obs, "duplicate observation canonical event member")
+            obs[key] = r
+        else:
+            require(
+                not r["elo_eligible"] and not r["placing_points_eligible"],
+                "unresolved eligible observation",
+            )
+        require(
+            r["result_status"]
+            in {"FINISHED", "DNF2", "DNS2", "DSQ2", "DNQ", "DNF1", "DSQ1", "DNS1"}
+            and type(r["elo_eligible"]) is bool
+            and r["elo_eligible"] == (r["result_status"] != "DNS1"),
+            "bad status/DNS eligibility",
+        )
+        require(
+            type(r["placing_points_eligible"]) is bool
+            and r["placing_points_eligible"] == (r["result_status"] == "FINISHED"),
+            "points eligibility/status mismatch",
+        )
+        require(
+            (type(r["official_place"]) is int and r["official_place"] > 0)
+            if r["placing_points_eligible"]
+            else r["official_place"] is None,
+            "synthetic official place",
+        )
+        require(
+            (type(r["elo_order"]) is int and r["elo_order"] > 0)
+            if r["elo_eligible"]
+            else r["elo_order"] is None,
+            "invalid EloOrder",
+        )
+    transitions = {}
+    for t in rows["rating_transitions"]:
+        check_stamp(t, "transition_sha256")
+        check_stamp(t["post_state"], "state_sha256")
+        event_matches(t)
+        require(
+            all(t["post_state"]["last_event"][k] == t[k] for k in EVENT_FIELDS),
+            "post-state last event differs",
+        )
+        require(
+            t["post_state"]["sex"] == t["sex"]
+            and t["post_state"]["canonical_athlete_id"] == t["canonical_athlete_id"],
+            "post-state athlete key changed",
+        )
+        key = (t["event_id"], t["sex"], t["canonical_athlete_id"])
+        sk = key[1:]
+        require(
+            key not in transitions and key in obs and obs[key]["elo_eligible"],
+            "unexpected/duplicate transition",
+        )
+        before = state[sk]
+        require(
+            t["predecessor_state_sha256"] == before["state_sha256"]
+            and t["pre_ratings"] == before["ratings"]
+            and t["pre_experience"] == before["experience"],
+            "broken state predecessor chain",
+        )
+        require(
+            state_precedes(before, t),
+            "state date not strictly increasing",
+        )
+        require(
+            t["observation_sha256"] == obs[key]["observation_sha256"]
+            and t["checkpoint_sha256"] == m["checkpoint_sha256"]
+            and t["identity_map_sha256"] == m["identity_map_sha256"]
+            and t["K_receipt_sha256"] == m["K_receipt_sha256"]
+            and t["code_sha256"] == m["source_code_sha256"],
+            "transition provenance mismatch",
+        )
+        require(
+            t["post_state_sha256"] == t["post_state"]["state_sha256"]
+            and t["post_ratings"] == t["post_state"]["ratings"]
+            and t["post_experience"]
+            == t["pre_experience"] + 1
+            == t["post_state"]["experience"],
+            "post-state mismatch",
+        )
+        checked_ratings(t["pre_ratings"])
+        checked_ratings(t["post_ratings"])
+        require(
+            t["active_streams"]
+            == [s for s in STREAMS if stream_includes(s, t["discipline"])],
+            "wrong active streams",
+        )
+        require(
+            t["K_by_active_stream"]
+            == {
+                s: k_receipt["by_sex"][t["sex"]]["factors"][s]
+                for s in t["active_streams"]
+            },
+            "transition K differs from receipt",
+        )
+        require(
+            all(
+                type(v) in (int, float) and 1 <= v <= 5
+                for v in t["K_by_active_stream"].values()
+            ),
+            "invalid K stream values",
+        )
+        require(
+            all(
+                t["post_ratings"][s] == t["pre_ratings"][s]
+                for s in STREAMS
+                if s not in t["active_streams"]
+            ),
+            "inactive stream changed",
+        )
+        state[sk] = t["post_state"]
+        transitions[key] = t
+    require(
+        set(transitions) == {k for k, r in obs.items() if r["elo_eligible"]},
+        "missing eligible transition",
+    )
+    expected_perf = {k for k, r in obs.items() if r["placing_points_eligible"]}
+    seen = set()
+    for r in rows["classified_performance"]:
+        key = (r["event_id"], r["sex"], r["canonical_athlete_id"])
+        require(
+            key in expected_perf and key not in seen, "unexpected classified record"
+        )
+        seen.add(key)
+        t = transitions[key]
+        event_matches(r)
+        legacy = r["legacy_row"]
+        require(
+            legacy["Date"] == r["date"]
+            and int(legacy["Season"]) == r["season"]
+            and int(legacy["Race"]) == r["race"]
+            and legacy["Sex"] == r["sex"]
+            and legacy["Distance"] == r["discipline"]
+            and legacy["City"] == event_map[r["event_id"]]["city"]
+            and legacy["Country"] == event_map[r["event_id"]]["country"]
+            and legacy["Event"] == "World Cup",
+            "legacy classified event metadata differs from registry",
+        )
+        require(
+            r["official_place"]
+            == int(r["legacy_row"]["Place"])
+            == obs[key]["official_place"]
+            and r["legacy_row"]["ID"] == key[2],
+            "classified labels changed",
+        )
+        require(
+            r["rating_transition_sha256"] == t["transition_sha256"]
+            and r["observation_sha256"] == obs[key]["observation_sha256"]
+            and r["pre_ratings"] == t["pre_ratings"]
+            and r["post_ratings"] == t["post_ratings"],
+            "classified ratings join changed",
+        )
+    require(seen == expected_perf, "classified projection incomplete")
+    perf = {
+        (r["event_id"], r["sex"], r["canonical_athlete_id"]): r
+        for r in rows["classified_performance"]
+    }
+    for sex, label in (("M", "men"), ("L", "ladies")):
+        ref = m["files"][label + "_classified_history"]
+        h = history_input({"path": ref["path"], "sha256": ref["sha256"]}, root, sex)
+        require(
+            digest(h["prefix_bytes"]) == m["prefix_bytes_sha256"][sex],
+            "pre-season prefix bytes changed",
+        )
+        suffix_keys = set()
+        for record in h["suffix"]:
+            row = record["row"]
+            events = [
+                e
+                for e in registry
+                if e["sex"] == sex
+                and e["race"] == int(row["Race"])
+                and e["date"] == row["Date"]
+            ]
+            require(len(events) == 1, "classified CSV event binding missing")
+            key = (events[0]["event_id"], sex, row["ID"])
+            require(
+                key in perf and key not in suffix_keys, "classified CSV member differs"
+            )
+            suffix_keys.add(key)
+            p = perf[key]
+            changed = {*STREAMS, *PREVIOUS_COLUMNS.values(), "Exp"}
+            require(
+                all(row[k] == p["legacy_row"][k] for k in row if k not in changed),
+                "classified CSV labels/metadata changed",
+            )
+            require(
+                all(
+                    float(row[PREVIOUS_COLUMNS[s]]) == p["pre_ratings"][s]
+                    and float(row[s]) == p["post_ratings"][s]
+                    for s in STREAMS
+                )
+                and int(row["Exp"]) == p["post_experience"],
+                "classified CSV ratings/experience join differs",
+            )
+        require(
+            suffix_keys == {k for k in perf if k[1] == sex},
+            "classified CSV omitted performance",
+        )
+    require(
+        rows["latest_rating_state"] == [state[k] for k in sorted(state)],
+        "latest state omits terminal update or mutates unrelated state",
+    )
+    require(
+        len(rows["observations"]) == m["expected"]["observations"]
+        and len(transitions) == m["expected"]["rating_eligible"]
+        and len(seen) == m["expected"]["classified_performance"],
+        "incomplete bundle scope",
+    )
+    attempt = parse_json(
+        relative_file(root, m["files"]["attempt"]["path"]).read_bytes()
+    )
+    require(
+        attempt["status"] == "completed"
+        and attempt["planned_event_ids"] == [e["event_id"] for e in registry]
+        and attempt["inputs_sha256"] == m["plan_sha256"]
+        and attempt["error"] is None,
+        "attempt ledger incomplete/unbound",
+    )
+    require(
+        attempt["outputs_sha256"]
+        == {k: v["sha256"] for k, v in m["files"].items() if k != "attempt"},
+        "attempt outputs differ from bundle",
+    )
+    return m
+
+
+def select_candidate_bundle(
+    root,
+    expected_manifest_sha256,
+    index,
+    *,
+    review_receipt,
+    expected_review_sha256,
+    expected_previous_index_sha256,
+):
+    """Select only an isolated consumer candidate index, never accepted histories.
+
+    Explicit post-build arithmetic/consumer review receipt and compare-and-swap
+    predecessor protect against selecting a subset/stale concurrent candidate.
+    """
+    m = validate_bundle(root, expected_manifest_sha256)
+    review, _ = pinned_json(
+        {"path": str(review_receipt), "sha256": expected_review_sha256}, Path.cwd()
+    )
+    require(
+        review["phase"] == "candidate_selection"
+        and review["manifest_sha256"] == expected_manifest_sha256
+        and review["consumer_migration_sha256"]
+        and review["arithmetic_review_sha256"],
+        "independent candidate arithmetic/consumer review required",
+    )
+    require(
+        index.parent.resolve() == root.parent.resolve() and not index.is_symlink(),
+        "index must be isolated beside candidate bundles",
+    )
+    with selection_lock(index.parent / ".candidate-selection.lock"):
+        actual = digest(index.read_bytes()) if index.exists() else None
+        require(
+            actual == expected_previous_index_sha256,
+            "candidate selection predecessor changed",
+        )
+        atomic_file(
+            index,
+            canonical_bytes(
+                {
+                    "schema_version": "nordicnumbers.alpine-repair-candidate-index/v1",
+                    "bundle_id": m["bundle_id"],
+                    "manifest_sha256": expected_manifest_sha256,
+                    "review_sha256": expected_review_sha256,
+                    "previous_index_sha256": actual,
+                    "production_selection": False,
+                }
+            )
+            + b"\n",
+        )
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--plan", type=Path, required=True)
+    p.add_argument("--plan-sha256", required=True)
+    p.add_argument("--output-root", type=Path, required=True)
+    p.add_argument("--execution-release", type=Path)
+    p.add_argument("--execution-release-sha256")
+    args = p.parse_args(argv)
+    try:
+        result = write_candidate(
+            args.plan,
+            args.plan_sha256,
+            args.output_root,
+            release_receipt=args.execution_release,
+            expected_release_sha256=args.execution_release_sha256,
+        )
+    except (RepairError, ValueError, KeyError, OSError) as error:
+        print(
+            json.dumps(
+                {"status": "blocked", "error": str(error), "publication_ready": False}
+            )
+        )
+        return 2
+    print(json.dumps(result, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
