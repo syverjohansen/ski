@@ -26,6 +26,24 @@ CALLERS = (
     ("startlist-scrape-weekend.py", "create_weekend_startlist"),
 )
 
+# Malformed dates reject even when they look future-dated. Real future-only and
+# header-only catalogs remain valid and distinct from unknown evidence.
+SEMANTIC_INVALID = {
+    "duplicate_ID": "ID,ID,Skier,Date,Nation\n77,78,Previously Unseen,2026-03-01,AIN\n",
+    "padded_ID_header": "ID,ID ,Skier,Date,Nation\n77,78,Previously Unseen,2026-03-01,AIN\n",
+    "duplicate_Date": "ID,Skier,Date,Date,Nation\n77,Previously Unseen,2026-03-01,2027-01-01,AIN\n",
+    "duplicate_Skier": "ID,Skier,Skier,Date,Nation\n77,Previously Unseen,Other Person,2026-03-01,AIN\n",
+    "duplicate_Nation": "ID,Skier,Date,Nation,Nation\n77,Previously Unseen,2026-03-01,AIN,NOR\n",
+    "missing_date": "ID,Skier,Date,Nation\n77,Previously Unseen,,AIN\n",
+    "unparseable_date": "ID,Skier,Date,Nation\n77,Previously Unseen,not-a-date,AIN\n",
+    "impossible_date": "ID,Skier,Date,Nation\n77,Previously Unseen,2025-99-99,AIN\n",
+    "nonleap_date": "ID,Skier,Date,Nation\n77,Previously Unseen,2025-02-29,AIN\n",
+    "invalid_future_date": "ID,Skier,Date,Nation\n77,Previously Unseen,2027-02-29,AIN\n",
+    "ambiguous_format": "ID,Skier,Date,Nation\n77,Previously Unseen,20260301,AIN\n",
+    "date_with_junk": "ID,Skier,Date,Nation\n77,Previously Unseen,2026-03-01junk,AIN\n",
+    "future_blank_identity": "ID,Skier,Date,Nation\n,Previously Unseen,2027-01-01,AIN\n",
+}
+
 
 class Athlete(tuple):
     fis_code = "3999000"
@@ -71,6 +89,12 @@ class ArchiveCatalogGuardTests(unittest.TestCase):
             self.case.archive.write_text("ID,Skier,Date,Nation\n77\n")
         elif mode == "malformed_csv":
             self.case.archive.write_text('ID,Skier,Date,Nation\n77,"unterminated\n')
+        elif mode in SEMANTIC_INVALID:
+            self.case.archive.write_text(SEMANTIC_INVALID[mode])
+        elif mode == "complete_leap_day":
+            fixtures.write(self.case.archive, [dict(ID="77", Skier="Previously Unseen", Date="2024-02-29", Nation="NOR")])
+        elif mode == "complete_cutoff_day":
+            fixtures.write(self.case.archive, [dict(ID="77", Skier="Previously Unseen", Date="2026-11-29", Nation="NOR")])
         elif mode == "complete_empty":
             fixtures.write(self.case.archive, [], ["ID", "Skier", "Date", "Nation"])
         elif mode == "complete_future_only":
@@ -180,7 +204,7 @@ class ArchiveCatalogGuardTests(unittest.TestCase):
         from test_cross_country_results_update import audit, missing_race
         from datetime import date
 
-        for mode in ("missing_all", "partial", "wrong_sex_only", "invalid_header", "complete"):
+        for mode in ("missing_all", "partial", "wrong_sex_only", "invalid_header", "duplicate_ID", "duplicate_Date", "complete"):
             with self.subTest(mode=mode):
                 self.catalog(mode)
                 with patch("cross_country_results_update.audit_results", return_value=audit(missing_race())), patch("cross_country_results_update.acquire_backfill", side_effect=RuntimeError("acquisition sentinel")) as acquire:
@@ -208,3 +232,32 @@ class ArchiveCatalogGuardTests(unittest.TestCase):
         self.assertEqual(self.resolve()["Elo"], 1500)
         report = self.case.map([self.case.raw], "persisted")
         self.assertEqual(report["match_methods"], {"persisted_fis_binding": 1})
+
+    def test_semantic_catalog_errors_reject_prediction_mapping_and_all_callers(self):
+        for mode in SEMANTIC_INVALID:
+            with self.subTest(mode=mode):
+                self.catalog(mode)
+                with self.assertRaisesRegex(IdentityError, "archive"):
+                    self.resolve()
+                with self.assertRaisesRegex(IdentityError, "archive"):
+                    self.case.map([self.case.raw], mode)
+                self.assertFalse((self.case.root / mode / "mapped_results.csv").exists())
+                self.assertFalse((self.case.root / mode / "fis_identity_registry.csv").exists())
+                for filename, function in CALLERS:
+                    with self.assertRaisesRegex(IdentityError, "archive") as error:
+                        self.actual_caller(filename, function)
+                    self.assertNotIsInstance(error.exception, AfterResolver)
+
+    def test_real_leap_day_and_exact_cutoff_controls(self):
+        for mode, expected in (("complete_leap_day", 77), ("complete_cutoff_day", 3999000)):
+            with self.subTest(mode=mode):
+                self.catalog(mode)
+                self.assertEqual(self.resolve()["ID"], expected)
+                self.case.map([self.case.raw], mode)
+                for filename, function in CALLERS:
+                    # Race caller has explicit Nov29 cutoff; weekend/TDS use
+                    # today's date and therefore need a genuinely future row.
+                    if mode == "complete_cutoff_day" and function != "create_race_startlist":
+                        continue
+                    with self.assertRaises(AfterResolver):
+                        self.actual_caller(filename, function, expected)

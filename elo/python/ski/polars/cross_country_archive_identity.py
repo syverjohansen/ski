@@ -8,7 +8,7 @@ import csv
 import hashlib
 from difflib import SequenceMatcher
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from functools import lru_cache
 
 ARCHIVES = (
@@ -24,6 +24,32 @@ REQUIRED_ARCHIVES = tuple(
     for kind in ("combined", "russia")
     for gender in ("men", "ladies")
 )
+
+
+def archive_reader(handle, path: Path) -> csv.DictReader:
+    """Validate field names before DictReader can overwrite ambiguous cells."""
+    from cross_country_results_identity import IdentityError
+
+    reader = csv.DictReader(handle, strict=True)
+    fields = reader.fieldnames or []
+    if (
+        not {"ID", "Skier", "Date", "Nation"} <= set(fields)
+        or len(fields) != len(set(fields))
+        or any(not field or field != field.strip() for field in fields)
+    ):
+        raise IdentityError(f"Invalid or duplicate identity archive header: {path}")
+    return reader
+
+
+def archive_date(value: str, path: Path) -> date:
+    """Require a YYYY-MM-DD calendar day, including real leap-day rules."""
+    try:
+        day = date.fromisoformat(value)
+        if day.isoformat() != value:
+            raise ValueError("expected YYYY-MM-DD")
+        return day
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"Invalid identity archive date {value!r} in {path}") from error
 
 
 def require_archive_catalog(root: Path) -> tuple[Path, ...]:
@@ -42,9 +68,7 @@ def require_archive_catalog(root: Path) -> tuple[Path, ...]:
         paths = tuple(path for sex in ("M", "L") for path in archive_paths(root, sex))
         for path in paths:
             with path.open(newline="", encoding="utf-8-sig") as handle:
-                fields = csv.DictReader(handle, strict=True).fieldnames or []
-                if not {"ID", "Skier", "Date", "Nation"} <= set(fields):
-                    raise IdentityError(f"Invalid identity archive header: {path}")
+                archive_reader(handle, path)
         return paths
     except (OSError, UnicodeError, csv.Error) as error:
         raise IdentityError(f"Cannot read identity archive catalog: {error}") from error
@@ -65,6 +89,7 @@ class ArchiveIndex:
         from cross_country_results_identity import normalized_name
 
         require_archive_catalog(root)
+        cutoff_day = archive_date(cutoff, root)
         self.names = {}
         self.metadata = {}
         self.sources = {}
@@ -72,20 +97,19 @@ class ArchiveIndex:
             for path in archive_paths(root, sex):
                 self.sources[str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
                 with path.open(newline="", encoding="utf-8-sig") as handle:
-                    reader = csv.DictReader(handle, strict=True)
-                    if not {"ID", "Skier", "Date", "Nation"} <= set(
-                        reader.fieldnames or []
-                    ):
-                        raise ValueError(f"Invalid identity archive: {path}")
+                    reader = archive_reader(handle, path)
                     for row in reader:
                         if None in row or any(row.get(field) is None
                                               for field in ("ID", "Skier", "Date", "Nation")):
                             raise ValueError(f"Malformed identity archive row in {path}")
-                        if not row["Date"] or row["Date"][:10] >= cutoff:
-                            continue
+                        observed_day = archive_date(row["Date"], path)
                         aid, name = row["ID"].strip(), row["Skier"].strip()
                         if not aid or not name:
                             raise ValueError(f"Blank archive identity in {path}")
+                        # Unknown/malformed rows must not masquerade as an
+                        # empty or future-only catalog proving no prior match.
+                        if observed_day >= cutoff_day:
+                            continue
                         key = (sex, aid)
                         self.names.setdefault((sex, normalized_name(name)), set()).add(
                             aid
