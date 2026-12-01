@@ -17,6 +17,37 @@ ARCHIVES = (
     "russia_{gender}_scrape.csv",
 )
 REGISTRY = "fis_identity_registry.csv"
+# The configured results-update catalog is also required before archive-based
+# prediction resolution. all_* archives remain supplemental, not substitutes.
+REQUIRED_ARCHIVES = tuple(
+    f"{kind}_{gender}_scrape.csv"
+    for kind in ("combined", "russia")
+    for gender in ("men", "ladies")
+)
+
+
+def require_archive_catalog(root: Path) -> tuple[Path, ...]:
+    """Require the shared four-file catalog, allowing valid empty CSVs."""
+    from cross_country_results_identity import IdentityError
+
+    try:
+        missing = [
+            str(root / name) for name in REQUIRED_ARCHIVES
+            if not (root / name).is_file()
+        ]
+        if missing:
+            raise IdentityError(
+                f"Configured identity archive catalog is incomplete: {missing}"
+            )
+        paths = tuple(path for sex in ("M", "L") for path in archive_paths(root, sex))
+        for path in paths:
+            with path.open(newline="", encoding="utf-8-sig") as handle:
+                fields = csv.DictReader(handle, strict=True).fieldnames or []
+                if not {"ID", "Skier", "Date", "Nation"} <= set(fields):
+                    raise IdentityError(f"Invalid identity archive header: {path}")
+        return paths
+    except (OSError, UnicodeError, csv.Error) as error:
+        raise IdentityError(f"Cannot read identity archive catalog: {error}") from error
 
 
 def archive_paths(root: Path, sex: str) -> list[Path]:
@@ -33,6 +64,7 @@ class ArchiveIndex:
         # Imported here to keep normalization exactly the same as results mapping.
         from cross_country_results_identity import normalized_name
 
+        require_archive_catalog(root)
         self.names = {}
         self.metadata = {}
         self.sources = {}
@@ -40,12 +72,15 @@ class ArchiveIndex:
             for path in archive_paths(root, sex):
                 self.sources[str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
                 with path.open(newline="", encoding="utf-8-sig") as handle:
-                    reader = csv.DictReader(handle)
+                    reader = csv.DictReader(handle, strict=True)
                     if not {"ID", "Skier", "Date", "Nation"} <= set(
                         reader.fieldnames or []
                     ):
                         raise ValueError(f"Invalid identity archive: {path}")
                     for row in reader:
+                        if None in row or any(row.get(field) is None
+                                              for field in ("ID", "Skier", "Date", "Nation")):
+                            raise ValueError(f"Malformed identity archive row in {path}")
                         if not row["Date"] or row["Date"][:10] >= cutoff:
                             continue
                         aid, name = row["ID"].strip(), row["Skier"].strip()
@@ -112,8 +147,19 @@ def read_registry(path: Path) -> list[dict[str, str]]:
 
 
 @lru_cache(maxsize=8)
-def prediction_archive(root: str, cutoff: str) -> ArchiveIndex:
-    return ArchiveIndex(Path(root), cutoff)
+def prediction_archive(root: str, cutoff: str, signature: tuple = ()) -> ArchiveIndex:
+    # signature invalidates the cache when catalog files change in one process.
+    return load_archive_index(Path(root), cutoff)
+
+
+def load_archive_index(root: Path, cutoff: str) -> ArchiveIndex:
+    """Expose catalog/parse failures as the callers' non-fallback error type."""
+    from cross_country_results_identity import IdentityError
+
+    try:
+        return ArchiveIndex(root, cutoff)
+    except (OSError, UnicodeError, csv.Error, ValueError, KeyError) as error:
+        raise IdentityError(f"Invalid identity archive catalog: {error}") from error
 
 
 def prediction_identity(
@@ -195,7 +241,13 @@ def prediction_identity(
     if matches:
         return dict(by_id[next(iter(matches))])
     cutoff = min(cutoff, datetime.now(timezone.utc).date().isoformat())
-    archive = prediction_archive(str(root.resolve()), cutoff)
+    paths = require_archive_catalog(root)
+    try:
+        signature = tuple((str(path), path.stat().st_size, path.stat().st_mtime_ns,
+                           path.stat().st_ctime_ns) for path in paths)
+    except OSError as error:
+        raise IdentityError(f"Cannot read identity archive catalog: {error}") from error
+    archive = prediction_archive(str(root.resolve()), cutoff, signature)
     matches = archive.candidates(sex, name)
     if len(matches) > 1:
         raise IdentityError(

@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 import pandas as pd
-from cross_country_archive_identity import REGISTRY, prediction_identity
+from cross_country_archive_identity import REGISTRY, REQUIRED_ARCHIVES, prediction_identity
 from cross_country_results_identity import IdentityError, map_identities
 from cross_country_results_elo_replay import STREAMS, PREVIOUS_COLUMNS, replay_results
 from cross_country_results_promote import promote_results
@@ -74,6 +74,10 @@ class ArchiveIdentityTests(unittest.TestCase):
                 )
             ],
         )
+        for name in REQUIRED_ARCHIVES:
+            path = self.data / name
+            if not path.exists():
+                write(path, [], ["ID", "Skier", "Date", "Nation", "Birthday"])
         self.raw = dict(
             date="2026-11-29",
             sex="M",
@@ -178,7 +182,8 @@ class ArchiveIdentityTests(unittest.TestCase):
         self.assertEqual(row["canonical_athlete_id"], "3999000")
 
     def test_russian_only_archive_and_nation_change_are_searched(self):
-        self.archive.rename(self.data / "russia_men_scrape.csv")
+        shutil.copyfile(self.archive, self.data / "russia_men_scrape.csv")
+        write(self.archive, [], ["ID", "Skier", "Date", "Nation", "Birthday"])
         report = self.map([self.raw])
         self.assertEqual(report["match_methods"], {"archive_unique_name": 1})
 

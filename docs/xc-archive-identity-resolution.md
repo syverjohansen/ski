@@ -77,3 +77,41 @@ implementation automates unambiguous archive matches and remembers their IDs;
 it does not claim every spelling or unexplained federation-ID change is safe to
 merge automatically. Team-result membership has its existing separate contract;
 the new archive-root option is wired into the individual daily results stage.
+
+## Archive catalog completeness (XC-ARCHIVE-GUARD-01)
+
+Before an unbound athlete can be resolved from archives or allocated a newcomer
+ID, the configured catalog must contain valid CSV headers for all four sources:
+`combined_men_scrape.csv`, `combined_ladies_scrape.csv`,
+`russia_men_scrape.csv`, and `russia_ladies_scrape.csv`. Optional `all_*` archives
+supplement those sources; they cannot stand in for a missing required file.
+This is the same catalog policy used by the results-update entry point, now
+expressed once in `require_archive_catalog`.
+
+A complete catalog with valid empty files, or only rows at/after the date cutoff,
+is different from a missing catalog. The former can establish no prior match and
+retain the existing stable FIS-code newcomer/1300-prior behavior. The latter
+raises `IdentityError`; the race, weekend and Tour de Ski prediction callers
+propagate it instead of falling back to a new ID. Header/read/body-parse failures
+also propagate as identity errors. Cached prediction indexes are invalidated
+when source file metadata changes and the required files are checked before use.
+Source checksums remain attached to results-mapper evidence.
+
+Already accepted identities and reviewed alias/registry bindings retain their
+existing path and ratings without requiring newcomer archive lookup. Direct
+`map_identities(..., archive_root=...)` loads the same complete catalog when
+archive resolution is needed, so a partial or opposite-sex-only catalog cannot
+justify a new identity. Its unresolved report retains the catalog error and no
+mapped-results/registry output is emitted. The legacy direct call with no
+`archive_root` remains optional; the configured hosted update requires all four
+sources before acquisition when a result gap exists.
+
+`test_cross_country_archive_catalog_guard.py` exercises missing, partial,
+opposite-sex-only, optional-only and invalid catalogs; valid complete/empty/
+future-only catalogs; a reviewed binding; a changed cached catalog; and the
+actual three startlist function declarations with synthetic acquisition and
+score inputs. Successful caller tests stop immediately after real identity
+resolution; they do not run a network scrape or a complete prediction pipeline.
+The results updater is also checked for rejection before acquisition. No fuzzy
+identity selection, archive Elo import, new athlete alias or rating-policy
+change is included.

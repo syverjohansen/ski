@@ -10,6 +10,7 @@ from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 
+from cross_country_archive_identity import require_archive_catalog
 from cross_country_results_backfill import acquire_backfill
 from cross_country_results_elo_replay import replay_results
 from cross_country_results_gap import (
@@ -18,7 +19,7 @@ from cross_country_results_gap import (
     audit_results,
     build_report,
 )
-from cross_country_results_identity import map_identities
+from cross_country_results_identity import IdentityError, map_identities
 from cross_country_results_promote import promote_results
 
 
@@ -78,11 +79,10 @@ def build_results_update(
         return report
 
     if archive_root is not None:
-        required_archives = [archive_root / f"{kind}_{gender}_scrape.csv"
-                             for kind in ("combined", "russia") for gender in ("men", "ladies")]
-        missing = [str(path) for path in required_archives if not path.is_file()]
-        if missing:
-            raise ResultsUpdateError(f"Configured identity archive catalog is incomplete: {missing}")
+        try:
+            require_archive_catalog(archive_root)
+        except IdentityError as error:
+            raise ResultsUpdateError(str(error)) from error
 
     acquisition_arguments: dict[str, object] = {
         "schedule": schedule,

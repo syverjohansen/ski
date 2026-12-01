@@ -22,7 +22,7 @@ from difflib import SequenceMatcher
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from cross_country_archive_identity import ArchiveIndex, REGISTRY, read_registry
+from cross_country_archive_identity import REGISTRY, load_archive_index, read_registry
 
 MAPPED_FIELDS = (
     "canonical_athlete_id",
@@ -298,9 +298,8 @@ def map_identities(
         men_reference_history,
         ladies_reference_history,
     )
-    archive = ArchiveIndex(archive_root, min(row["date"] for row in raw_rows)) if archive_root else None
-    if archive is not None and not archive.sources:
-        raise IdentityError(f"No identity archives found in {archive_root}")
+    # Known accepted/alias/registry bindings need no newcomer archive lookup.
+    archive = None
     persisted = read_registry(men_chrono.parent / REGISTRY)
     persisted_by_code = {(r["sex"], r["fis_code"]): r for r in persisted}
     bindings = dict(persisted_by_code)
@@ -344,7 +343,11 @@ def map_identities(
                 method = "canonical_fis_code"
             else:
                 candidate_ids = name_index.get((sex, normalized_name(fis_name)), set())
-                if not candidate_ids and archive:
+                if not candidate_ids and archive_root is not None:
+                    if archive is None:
+                        archive = load_archive_index(
+                            archive_root, min(item["date"] for item in raw_rows)
+                        )
                     candidate_ids = archive.candidates(sex, fis_name)
                     if len(candidate_ids) == 1:
                         archive_metadata = archive.metadata[(sex, next(iter(candidate_ids)))]
