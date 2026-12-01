@@ -358,13 +358,40 @@ def acquire_backfill(
             raise BackfillError("capture path already contains different source bytes")
         if not capture.exists():
             capture.write_bytes(html)
-        parsed = parse_classified_results(html)
-        if gap.distance in {"Slalom", "Giant Slalom"}:
-            from alpine_two_run_results import parse_two_run_results
+        views = None
+        try:
+            if gap.distance in {"Slalom", "Giant Slalom"}:
+                from alpine_two_run_results import parse_two_run_results
 
-            views = parse_two_run_results(html, gap)
+                # Validate every scoped athlete identity before projection.
+                views = parse_two_run_results(html, gap)
+                parsed = views["classified_performance"]
+            else:
+                parsed = parse_classified_results(html)
+        except BackfillError as error:
+            _atomic_text(
+                output_dir / "report.json",
+                json.dumps(
+                    {
+                        "schema_version": "nordicnumbers.alpine-results-backfill/v1",
+                        "status": "blocked_source_observation",
+                        "event": asdict(gap),
+                        "source_url": gap.results_url,
+                        "source_sha256": digest,
+                        "source_file": source_file,
+                        "error": str(error),
+                        "rating_publication_ready": False,
+                        "identity_status": "not_started",
+                    },
+                    indent=2,
+                    sort_keys=True,
+                )
+                + "\n",
+            )
+            raise
+        if views is not None:
             # Performance/point inputs stay the exact classified-only projection.
-            if views["classified_performance"] != parsed:
+            if views["classified_performance"] != parse_classified_results(html):
                 raise BackfillError("two-run classified performance projection changed")
             view_file = f"two-run/{gap.sex}-{gap.season}-{gap.race:03d}.json"
             _atomic_text(

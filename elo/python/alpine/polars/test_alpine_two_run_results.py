@@ -319,3 +319,122 @@ class TwoRunResultsTests(unittest.TestCase):
                 report["races"][0]["source_sha256"],
                 hashlib.sha256(source()).hexdigest(),
             )
+
+
+class ScopedIdentityCompletenessTests(unittest.TestCase):
+    # Each row is selected from a real official status section, never fabricated.
+    GROUPS = (
+        (LEVI, None),
+        (LEVI, "Did not finish 1st run"),
+        (LEVI, "Did not finish 2nd run"),
+        (LEVI, "Did not qualify"),
+        (GURGL, "Did not start 1st run"),
+        (GURGL, "Disqualified 1st run"),
+    )
+    MUTATIONS = (
+        "missing",
+        "empty",
+        "non_numeric",
+        "numeric_suffix",
+        "duplicate_id",
+        "wrong_host",
+        "wrong_sector",
+        "changed_tag",
+    )
+
+    @staticmethod
+    def mutated(gap, label, mutation):
+        s = BeautifulSoup(source(gap), "html.parser")
+        row = (
+            group_rows(s, label)[0]
+            if label
+            else s.select_one("#events-info-results").select_one("a.table-row")
+        )
+        if mutation == "missing":
+            del row["href"]
+        elif mutation == "changed_tag":
+            row.name = "div"
+        else:
+            base = "https://www.fis-ski.com/DB/general/athlete-biography.html?sectorcode=AL&competitorid="
+            row["href"] = {
+                "empty": base,
+                "non_numeric": base + "unknown",
+                "numeric_suffix": base + "123garbage",
+                "duplicate_id": base + "123&competitorid=456",
+                "wrong_host": base.replace("www.fis-ski.com", "example.org") + "123",
+                "wrong_sector": base.replace("sectorcode=AL", "sectorcode=CC") + "123",
+            }[mutation]
+        return str(s).encode()
+
+    def test_all_scoped_groups_reject_before_classified_projection(self):
+        for gap, label in self.GROUPS:
+            for mutation in self.MUTATIONS:
+                with self.subTest(
+                    event=gap.results_url, group=label, mutation=mutation
+                ):
+                    body = self.mutated(gap, label, mutation)
+                    with patch(
+                        "alpine_two_run_results.parse_classified_results"
+                    ) as projection:
+                        with self.assertRaisesRegex(BackfillError, "identity link"):
+                            parse_two_run_results(body, gap)
+                        projection.assert_not_called()
+
+    def test_actual_acquisition_rejects_without_partial_views_or_results(self):
+        import tempfile, json, hashlib
+        from alpine_results_backfill import acquire_backfill
+
+        for gap, label in self.GROUPS:
+            for mutation in self.MUTATIONS:
+                with (
+                    self.subTest(group=label, mutation=mutation),
+                    tempfile.TemporaryDirectory() as d,
+                ):
+                    root = Path(d)
+                    inputs = root / "inputs"
+                    inputs.mkdir()
+                    out = root / "out"
+                    body = self.mutated(gap, label, mutation)
+                    with (
+                        patch(
+                            "alpine_results_backfill.find_missing_races",
+                            return_value=([gap], 1),
+                        ),
+                        patch(
+                            "alpine_results_backfill.load_schedule",
+                            return_value=[(None, gap)],
+                        ),
+                    ):
+                        with self.assertRaisesRegex(BackfillError, "identity link"):
+                            acquire_backfill(
+                                schedule=inputs / "schedule.csv",
+                                men_chrono=inputs / "men.csv",
+                                ladies_chrono=inputs / "ladies.csv",
+                                as_of=date(2026, 11, 30),
+                                output_dir=out,
+                                fetcher=lambda _: body,
+                            )
+                    self.assertFalse((out / "results.csv").exists())
+                    self.assertEqual(list((out / "races").glob("*.csv")), [])
+                    self.assertEqual(list((out / "two-run").glob("*.json")), [])
+                    report = json.loads((out / "report.json").read_text())
+                    self.assertEqual(report["status"], "blocked_source_observation")
+                    self.assertFalse(report["rating_publication_ready"])
+                    self.assertEqual(report["identity_status"], "not_started")
+                    self.assertEqual(
+                        report["source_sha256"], hashlib.sha256(body).hexdigest()
+                    )
+                    self.assertEqual((out / report["source_file"]).read_bytes(), body)
+
+    def test_separate_real_sanction_is_not_a_result_but_cannot_hide_a_result(self):
+        s = BeautifulSoup(source(GURGL), "html.parser")
+        sanction = s.select_one("div.table-row")
+        self.assertEqual(len(cells(sanction)), 5)
+        self.assertEqual(
+            len(parse_two_run_results(str(s).encode(), GURGL)["observations"]), 68
+        )
+        # Changing a result row tag cannot make it a sanction; changing the
+        # sanctions schema also fails rather than accepting an unknown skip.
+        cells(sanction)[0].decompose()
+        with self.assertRaisesRegex(BackfillError, "sanctions record"):
+            parse_two_run_results(str(s).encode(), GURGL)

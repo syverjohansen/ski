@@ -10,7 +10,7 @@ from decimal import Decimal
 import hashlib
 import io
 import re
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 from bs4 import BeautifulSoup
 from alpine_results_backfill import (
     BackfillError,
@@ -43,6 +43,59 @@ GROUPS = {
 
 class MissingRun1Time(BackfillError):
     """An explicitly linked official run1 document is required, never bib order."""
+
+
+def is_sanction_record(row) -> bool:
+    """Recognize the separate five-column sanctions table, never a result row."""
+    table = row.find_parent(class_="table")
+    header = table.find(class_="table__head", recursive=False) if table else None
+    title = header.select_one(".thead_striped") if header else None
+    if title is None or title.get_text(" ", strip=True) != "Sanctions":
+        return False
+    columns = header.select_one(".thead_slave .container")
+    labels = (
+        [c.get_text(" ", strip=True) for c in columns.find_all("div", recursive=False)]
+        if columns
+        else []
+    )
+    grid = row.select_one(".g-row.justify-sb")
+    cells = grid.find_all("div", recursive=False) if grid else []
+    if (
+        row.name != "div"
+        or row.has_attr("href")
+        or labels != ["FIS code", "Athlete", "Nation", "Violation", "Sanction"]
+        or len(cells) != 5
+    ):
+        raise BackfillError("malformed separate sanctions record")
+    return True
+
+
+def scoped_athlete_id(row) -> str:
+    """Every scoped table row must have one complete official athlete identity."""
+    href = row.get("href", "")
+    try:
+        parsed = urlparse(href)
+        query = parse_qs(parsed.query, keep_blank_values=True)
+    except (ValueError, TypeError, AttributeError) as error:
+        raise BackfillError(
+            "scoped result athlete has malformed official identity link"
+        ) from error
+    ids = query.get("competitorid", [])
+    if (
+        row.name != "a"
+        or parsed.scheme != "https"
+        or parsed.netloc != "www.fis-ski.com"
+        or parsed.path != "/DB/general/athlete-biography.html"
+        or parsed.fragment
+        or set(query) != {"sectorcode", "competitorid"}
+        or [v.upper() for v in query.get("sectorcode", [])] != ["AL"]
+        or len(ids) != 1
+        or not re.fullmatch(r"[1-9][0-9]*", ids[0])
+    ):
+        raise BackfillError(
+            "scoped result athlete has missing/malformed official identity link"
+        )
+    return ids[0]
 
 
 def seconds(text: str) -> Decimal:
@@ -152,9 +205,16 @@ def parse_two_run_results(
         if run1_pdf is not None
         else None
     )
+    section = container.find_parent("section")
+    # Preflight all scoped rows before the legacy classified projection can
+    # filter any of them. A changed tag/link must not silently shrink the field.
+    athlete_rows = [
+        (row, scoped_athlete_id(row))
+        for row in section.select(".table-row")
+        if not is_sanction_record(row)
+    ]
     classified = parse_classified_results(html)
     by_id = {r["fis_competitor_id"]: r for r in classified}
-    section = container.find_parent("section")
     observations = []
     seen = set()
     seen_codes = set()
@@ -166,17 +226,12 @@ def parse_two_run_results(
             or not re.fullmatch(r"[0-9a-f]{64}", run1_evidence.get("source_sha256", ""))
         ):
             raise BackfillError("run1 evidence has no bound official source receipt")
-    for row in section.select("a.table-row"):
-        href = row.get("href", "")
-        match = re.search(r"competitorid=(\d+)", href)
-        if not match:
-            continue
+    for row, aid in athlete_rows:
         grid = row.select_one(".g-row.justify-sb")
         cells = grid.find_all("div", recursive=False) if grid else []
         if len(cells) < 9:
             raise BackfillError("incomplete two-run observation cells")
         values = [c.get_text(" ", strip=True) for c in cells]
-        aid = match[1]
         code = values[2]
         if aid in seen or code in seen_codes:
             raise BackfillError("duplicate final event athlete/FIS-code observation")
