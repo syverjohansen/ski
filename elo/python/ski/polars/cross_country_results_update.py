@@ -10,6 +10,7 @@ from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 
+from cross_country_archive_identity import require_archive_catalog
 from cross_country_results_backfill import acquire_backfill
 from cross_country_results_elo_replay import replay_results
 from cross_country_results_gap import (
@@ -18,7 +19,7 @@ from cross_country_results_gap import (
     audit_results,
     build_report,
 )
-from cross_country_results_identity import map_identities
+from cross_country_results_identity import IdentityError, map_identities
 from cross_country_results_promote import promote_results
 
 
@@ -64,6 +65,7 @@ def build_results_update(
     men_reference_history: Path | None = None,
     ladies_reference_history: Path | None = None,
     prediction_ledger: Path | None = None,
+    archive_root: Path | None = None,
 ) -> dict[str, object]:
     """Run the isolated results stages and return a promotion-ready report."""
     output_root = output_root.expanduser().resolve()
@@ -75,6 +77,12 @@ def build_results_update(
         report = _no_change_report(audit, as_of=as_of)
         _atomic_json(output_root / "report.json", report)
         return report
+
+    if archive_root is not None:
+        try:
+            require_archive_catalog(archive_root)
+        except IdentityError as error:
+            raise ResultsUpdateError(str(error)) from error
 
     acquisition_arguments: dict[str, object] = {
         "schedule": schedule,
@@ -95,6 +103,7 @@ def build_results_update(
         men_reference_history=men_reference_history,
         ladies_reference_history=ladies_reference_history,
         prediction_ledger=prediction_ledger,
+        archive_root=archive_root,
     )
     replay = replay_results(
         mapped_results=output_root / "identity/mapped_results.csv",
@@ -159,6 +168,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--men-reference-history", type=Path)
     parser.add_argument("--ladies-reference-history", type=Path)
     parser.add_argument("--prediction-ledger", type=Path)
+    parser.add_argument("--archive-root", type=Path)
     parser.add_argument("--aliases", required=True, type=Path)
     parser.add_argument("--as-of", required=True, type=date.fromisoformat)
     parser.add_argument("--output-root", required=True, type=Path)
@@ -188,6 +198,7 @@ def main() -> int:
             men_reference_history=args.men_reference_history,
             ladies_reference_history=args.ladies_reference_history,
             prediction_ledger=args.prediction_ledger,
+            archive_root=args.archive_root,
         )
     except Exception as exc:
         _atomic_json(

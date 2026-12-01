@@ -193,6 +193,8 @@ def process_races() -> None:
     try:
         races_df = pd.read_csv(races_file)
         print(f"Successfully read {races_file.name} with {len(races_df)} rows")
+    except IdentityError:
+        raise
     except Exception as e:
         print(f"Error reading {races_file}: {e}")
         traceback.print_exc()
@@ -297,6 +299,8 @@ def process_gender_specific_races(races_df: pd.DataFrame, target_gender: str) ->
     try:
         process_gender_races(valid_races, target_gender)
         return True  # Successfully processed standard races
+    except IdentityError:
+        raise
     except Exception as e:
         print(f"Error processing {target_gender} races: {e}")
         traceback.print_exc()
@@ -465,12 +469,9 @@ def create_race_startlist(fis_url: str, elo_path: str, race_info: pd.Series, gen
         # Create data for DataFrame
         data = []
         processed_names = set()
-        reviewed_aliases = pd.read_csv(Path(__file__).with_name("excel365") / "fis_identity_aliases.csv", dtype=str).fillna("")
-        sex = "L" if gender.lower() in {"ladies", "women", "l"} else "M"
-        reviewed_aliases = reviewed_aliases[reviewed_aliases["sex"] == sex]
-
         # Process FIS athletes
-        for fis_name, fis_nation_code in fis_athletes:
+        for fis_athlete in fis_athletes:
+            fis_name, fis_nation_code = fis_athlete
             print(f"\nProcessing FIS athlete: {fis_name}")
             
             # STEP 1: Name Processing
@@ -499,43 +500,18 @@ def create_race_startlist(fis_url: str, elo_path: str, race_info: pd.Series, gen
                 # If no price found, try with processed name
                 price = get_fantasy_price(processed_name, fantasy_prices)
             
-            # STEP 3: Match with ELO scores
-            # Try exact match first
-            elo_match = None
-            reviewed = reviewed_aliases[reviewed_aliases["fis_name"] == fis_name]
-            if len(reviewed) > 1:
-                raise ValueError(f"Ambiguous reviewed prediction alias: {fis_name}")
-            if len(reviewed) == 1:
-                canonical_id = reviewed.iloc[0]["canonical_id"]
-                canonical_rows = elo_scores[elo_scores["ID"].astype(str).str.replace(r"\.0$", "", regex=True) == canonical_id]
-                if len(canonical_rows) != 1:
-                    raise ValueError(f"Reviewed prediction identity absent from Elo: {fis_name} -> {canonical_id}")
-                elo_match = canonical_rows.iloc[0]["Skier"]
-                print(f"Reviewed identity match: {fis_name} -> {canonical_id} ({elo_match})")
-            elif 'Skier' in elo_scores.columns and processed_name in elo_scores['Skier'].values:
-                elo_match = processed_name
-                print(f"Found exact ELO match for: {processed_name}")
-            elif 'Skier' in elo_scores.columns:
-                # Try fuzzy matching if no exact match
-                elo_match = fuzzy_match_name(processed_name, elo_scores['Skier'].tolist())
-                if elo_match:
-                    print(f"Found fuzzy ELO match: {processed_name} -> {elo_match}")
-            
-            if elo_match and 'Skier' in elo_scores.columns:
-                elo_data = elo_scores[elo_scores['Skier'] == elo_match].iloc[0].to_dict()
-                original_name = elo_match
-                skier_id = elo_data.get('ID', None)
-                nation = elo_data.get('Nation', fis_nation_code)
-            else:
-                print(f"No ELO match found for: {processed_name}")
-                elo_data = {}
-                original_name = processed_name
-                skier_id = None
-                nation = fis_nation_code
-            
+            # Shared stable-ID and archive resolution; no fuzzy identity guesses.
+            elo_data = prediction_identity(fis_athlete, elo_scores, gender,
+                                           Path(elo_path).parent, pd.to_datetime(race_info['Date']).strftime('%Y-%m-%d'), processed_name=processed_name)
+            original_name = elo_data['Skier']
+            skier_id = elo_data['ID']
+            nation = elo_data.get('Nation', fis_nation_code)
+
             # Determine which ELO columns to prioritize based on race type
             try:
                 elo_priority = get_elo_priority(distance, technique)
+            except IdentityError:
+                raise
             except Exception as e:
                 print(f"Error determining ELO priority: {e}")
                 elo_priority = ['Elo']
@@ -543,7 +519,7 @@ def create_race_startlist(fis_url: str, elo_path: str, race_info: pd.Series, gen
             # Build base row data
             row_data = {
                 'FIS_Name': fis_name,
-                'Skier': (reviewed.iloc[0].get('prediction_display_name', '') or original_name) if len(reviewed) == 1 else original_name,
+                'Skier': original_name,
                 'ID': skier_id,
                 'Nation': nation,
                 'In_FIS_List': True,
@@ -587,6 +563,8 @@ def create_race_startlist(fis_url: str, elo_path: str, race_info: pd.Series, gen
                 skier = row['Skier']
                 row['Recent_Competitor'] = skier in recent_competitors
                 
+        except IdentityError:
+            raise
         except Exception as e:
             print(f"Error processing chronos data: {e}")
             traceback.print_exc()
@@ -606,6 +584,8 @@ def create_race_startlist(fis_url: str, elo_path: str, race_info: pd.Series, gen
         print(f"Processed startlist with {len(df)} athletes")
         return df
         
+    except IdentityError:
+        raise
     except Exception as e:
         print(f"Error creating race startlist: {e}")
         traceback.print_exc()

@@ -1,3 +1,7 @@
+from pathlib import Path
+from urllib.parse import urlparse, parse_qs
+from cross_country_archive_identity import prediction_identity
+from cross_country_results_identity import IdentityError
 import requests
 from bs4 import BeautifulSoup
 import pandas as pd
@@ -70,6 +74,16 @@ def get_fantasy_price(name: str, fantasy_prices: Dict[str, int]) -> int:
     print("Available names in fantasy prices (first 5):", list(fantasy_prices.keys())[:5])
     return 0
 
+class FISAthlete(tuple):
+    """Preserve stable source IDs while keeping existing two-value unpacking."""
+    def __new__(cls, name, nation, row):
+        item = super().__new__(cls, (name, nation))
+        item.fis_competitor_id = parse_qs(urlparse(row.get('href', '')).query).get('competitorid', [''])[0]
+        code = row.select_one('.justify-right.gray.pr-1')
+        item.fis_code = code.get_text(strip=True) if code else ''
+        return item
+
+
 def get_fis_startlist(url: str) -> List[Tuple[str, str]]:
     """Gets skier names and nations from FIS website"""
     try:
@@ -103,7 +117,7 @@ def get_fis_startlist(url: str) -> List[Tuple[str, str]]:
                             country_span = country_div.find('span', class_='country__name-short')
                             if country_span:
                                 nation = country_span.get_text(strip=True)
-                                athletes.append((name, nation))
+                                athletes.append(FISAthlete(name, nation, row))
                                 print(f"Alternative method found: {name} ({nation})")
                 except Exception as e:
                     print(f"Error in alternative row processing: {e}")
@@ -162,7 +176,7 @@ def get_fis_startlist(url: str) -> List[Tuple[str, str]]:
                         name = name.split('\n')[0].strip()
                     
                     # Add to our list
-                    athletes.append((name, nation))
+                    athletes.append(FISAthlete(name, nation, row))
                     print(f"Added athlete: {name} ({nation})")
                     
                 except Exception as e:

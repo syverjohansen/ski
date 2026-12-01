@@ -1,0 +1,292 @@
+"""Date-bounded archive identities, independent of World Cup rating eligibility.
+
+Raw archives provide identity evidence only. They never supply Elo values.
+"""
+
+from __future__ import annotations
+import csv
+import hashlib
+from difflib import SequenceMatcher
+from pathlib import Path
+from datetime import datetime, timezone
+from functools import lru_cache
+
+ARCHIVES = (
+    "combined_{gender}_scrape.csv",
+    "all_{gender}_scrape.csv",
+    "russia_{gender}_scrape.csv",
+)
+REGISTRY = "fis_identity_registry.csv"
+# The configured results-update catalog is also required before archive-based
+# prediction resolution. all_* archives remain supplemental, not substitutes.
+REQUIRED_ARCHIVES = tuple(
+    f"{kind}_{gender}_scrape.csv"
+    for kind in ("combined", "russia")
+    for gender in ("men", "ladies")
+)
+
+
+def require_archive_catalog(root: Path) -> tuple[Path, ...]:
+    """Require the shared four-file catalog, allowing valid empty CSVs."""
+    from cross_country_results_identity import IdentityError
+
+    try:
+        missing = [
+            str(root / name) for name in REQUIRED_ARCHIVES
+            if not (root / name).is_file()
+        ]
+        if missing:
+            raise IdentityError(
+                f"Configured identity archive catalog is incomplete: {missing}"
+            )
+        paths = tuple(path for sex in ("M", "L") for path in archive_paths(root, sex))
+        for path in paths:
+            with path.open(newline="", encoding="utf-8-sig") as handle:
+                fields = csv.DictReader(handle, strict=True).fieldnames or []
+                if not {"ID", "Skier", "Date", "Nation"} <= set(fields):
+                    raise IdentityError(f"Invalid identity archive header: {path}")
+        return paths
+    except (OSError, UnicodeError, csv.Error) as error:
+        raise IdentityError(f"Cannot read identity archive catalog: {error}") from error
+
+
+def archive_paths(root: Path, sex: str) -> list[Path]:
+    gender = "men" if sex == "M" else "ladies"
+    return [
+        root / pattern.format(gender=gender)
+        for pattern in ARCHIVES
+        if (root / pattern.format(gender=gender)).is_file()
+    ]
+
+
+class ArchiveIndex:
+    def __init__(self, root: Path, cutoff: str):
+        # Imported here to keep normalization exactly the same as results mapping.
+        from cross_country_results_identity import normalized_name
+
+        require_archive_catalog(root)
+        self.names = {}
+        self.metadata = {}
+        self.sources = {}
+        for sex in ("M", "L"):
+            for path in archive_paths(root, sex):
+                self.sources[str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
+                with path.open(newline="", encoding="utf-8-sig") as handle:
+                    reader = csv.DictReader(handle, strict=True)
+                    if not {"ID", "Skier", "Date", "Nation"} <= set(
+                        reader.fieldnames or []
+                    ):
+                        raise ValueError(f"Invalid identity archive: {path}")
+                    for row in reader:
+                        if None in row or any(row.get(field) is None
+                                              for field in ("ID", "Skier", "Date", "Nation")):
+                            raise ValueError(f"Malformed identity archive row in {path}")
+                        if not row["Date"] or row["Date"][:10] >= cutoff:
+                            continue
+                        aid, name = row["ID"].strip(), row["Skier"].strip()
+                        if not aid or not name:
+                            raise ValueError(f"Blank archive identity in {path}")
+                        key = (sex, aid)
+                        self.names.setdefault((sex, normalized_name(name)), set()).add(
+                            aid
+                        )
+                        old = self.metadata.get(key)
+                        if old is None or row["Date"] > old["Date"]:
+                            self.metadata[key] = dict(
+                                row, identity_archive_source=path.name
+                            )
+
+    def nearby(self, sex: str, name: str) -> list[dict]:
+        from cross_country_results_identity import normalized_name
+
+        observed = " ".join(normalized_name(name))
+        candidates = []
+        for (candidate_sex, aid), row in self.metadata.items():
+            if candidate_sex != sex:
+                continue
+            score = SequenceMatcher(
+                None, observed, " ".join(normalized_name(row["Skier"]))
+            ).ratio()
+            if score >= 0.88:
+                candidates.append(
+                    {
+                        "canonical_id": aid,
+                        "name": row["Skier"],
+                        "score": round(score, 3),
+                        "source": row["identity_archive_source"],
+                    }
+                )
+        return sorted(
+            candidates, key=lambda item: (-item["score"], item["canonical_id"])
+        )[:5]
+
+    def candidates(self, sex: str, name: str) -> set[str]:
+        from cross_country_results_identity import normalized_name
+
+        return self.names.get((sex, normalized_name(name)), set())
+
+
+def read_registry(path: Path) -> list[dict[str, str]]:
+    if not path.is_file():
+        return []
+    with path.open(newline="", encoding="utf-8-sig") as handle:
+        rows = list(csv.DictReader(handle))
+    seen, pages = {}, {}
+    for row in rows:
+        sex, code, aid = row["sex"], row["fis_code"], row["canonical_athlete_id"]
+        if sex not in {"M", "L"} or not code.isdigit() or not aid:
+            raise ValueError(f"Invalid persisted identity in {path}")
+        if (sex, code) in seen:
+            raise ValueError(f"Duplicate persisted FIS code in {path}: {sex}/{code}")
+        seen[(sex, code)] = aid
+        page = (sex, row["fis_competitor_id"])
+        if page in pages and pages[page] != code:
+            raise ValueError(f"Conflicting persisted FIS page in {path}: {page}")
+        pages[page] = code
+    return rows
+
+
+@lru_cache(maxsize=8)
+def prediction_archive(root: str, cutoff: str, signature: tuple = ()) -> ArchiveIndex:
+    # signature invalidates the cache when catalog files change in one process.
+    return load_archive_index(Path(root), cutoff)
+
+
+def load_archive_index(root: Path, cutoff: str) -> ArchiveIndex:
+    """Expose catalog/parse failures as the callers' non-fallback error type."""
+    from cross_country_results_identity import IdentityError
+
+    try:
+        return ArchiveIndex(root, cutoff)
+    except (OSError, UnicodeError, csv.Error, ValueError, KeyError) as error:
+        raise IdentityError(f"Invalid identity archive catalog: {error}") from error
+
+
+def prediction_identity(
+    athlete,
+    scores,
+    gender: str,
+    root: Path,
+    cutoff: str,
+    processed_name: str | None = None,
+) -> dict:
+    """The same exact archive and stable-ID policy used for daily results.
+
+    Missing rating history is distinct from missing identity: archive-only athletes
+    retain their canonical ID and receive an explicit 1300 rating prior.
+    """
+    from cross_country_results_identity import normalized_name, IdentityError
+
+    name, nation = athlete
+    sex = "L" if gender.lower() in {"ladies", "women", "l"} else "M"
+    code = getattr(athlete, "fis_code", "")
+    page = getattr(athlete, "fis_competitor_id", "")
+    registry = read_registry(root / REGISTRY)
+    stable = [
+        r
+        for r in registry
+        if r["sex"] == sex
+        and (
+            (code and r["fis_code"] == code)
+            or (page and r["fis_competitor_id"] == page)
+        )
+    ]
+    aliases_path = root / "fis_identity_aliases.csv"
+    with aliases_path.open(newline="", encoding="utf-8-sig") as handle:
+        aliases = [
+            r
+            for r in csv.DictReader(handle)
+            if r["sex"] == sex
+            and (
+                (code and r["fis_code"] == code)
+                or (page and r["fis_competitor_id"] == page)
+                or r["fis_name"] == name
+            )
+        ]
+    bound_ids = {r["canonical_athlete_id"] for r in stable} | {
+        r["canonical_id"] for r in aliases
+    }
+    if len(bound_ids) > 1:
+        raise IdentityError(f"Conflicting prediction bindings: {sex}/{name}")
+    if code and any(r["fis_code"] != code for r in stable + aliases):
+        raise IdentityError(f"Prediction FIS code changed: {sex}/{name}")
+    records = scores.to_dict("records")
+    by_id = {str(r["ID"]).removesuffix(".0"): r for r in records}
+    if bound_ids:
+        aid = next(iter(bound_ids))
+        if aid not in by_id:
+            raise IdentityError(
+                f"Persisted prediction identity lacks accepted ratings: {sex}/{aid}"
+            )
+        row = dict(by_id[aid])
+        display = next(
+            (
+                r.get("prediction_display_name")
+                for r in aliases
+                if r.get("prediction_display_name")
+            ),
+            None,
+        )
+        if display:
+            row["Skier"] = display
+        return row
+    accepted_names = {normalized_name(name)}
+    if processed_name:
+        accepted_names.add(normalized_name(processed_name))
+    matches = {
+        aid for aid, r in by_id.items() if normalized_name(r["Skier"]) in accepted_names
+    }
+    if len(matches) > 1:
+        raise IdentityError(f"Ambiguous accepted prediction identity: {name}")
+    if matches:
+        return dict(by_id[next(iter(matches))])
+    cutoff = min(cutoff, datetime.now(timezone.utc).date().isoformat())
+    paths = require_archive_catalog(root)
+    try:
+        signature = tuple((str(path), path.stat().st_size, path.stat().st_mtime_ns,
+                           path.stat().st_ctime_ns) for path in paths)
+    except OSError as error:
+        raise IdentityError(f"Cannot read identity archive catalog: {error}") from error
+    archive = prediction_archive(str(root.resolve()), cutoff, signature)
+    matches = archive.candidates(sex, name)
+    if len(matches) > 1:
+        raise IdentityError(
+            f"Ambiguous archive prediction identity: {name}: {sorted(matches)}"
+        )
+    if matches:
+        aid = next(iter(matches))
+        if aid in by_id:
+            return dict(by_id[aid])
+        canonical_name = archive.metadata[(sex, aid)]["Skier"]
+    elif archive.nearby(sex, name):
+        raise IdentityError(
+            f"Possible archive duplicate requires review: {sex}/{name}: {archive.nearby(sex, name)}"
+        )
+    elif code.isdigit():
+        aid, canonical_name = code, name
+    else:
+        raise IdentityError(
+            f"Official prediction athlete lacks stable FIS identity: {name}"
+        )
+    return {
+        "ID": int(aid),
+        "Skier": canonical_name,
+        "Nation": nation,
+        **{
+            column: 1300.0
+            for column in (
+                "Elo",
+                "Distance_Elo",
+                "Distance_C_Elo",
+                "Distance_F_Elo",
+                "Sprint_Elo",
+                "Sprint_C_Elo",
+                "Sprint_F_Elo",
+                "Classic_Elo",
+                "Freestyle_Elo",
+            )
+        },
+        "identity_match_method": "archive_unique_name"
+        if matches
+        else "newcomer_fis_identity",
+    }
