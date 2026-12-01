@@ -17,7 +17,14 @@ candidates, not a release of repaired ratings or a new DNF point-target policy.
 `alpine_two_run_results.py` reuses the existing strict final event identity and
 scoped Official Results/header checks. Status headings must belong to that same
 section and match explicit supported run/status labels. Duplicate FIS page IDs
-or FIS codes reject. Unknown labels, contradictory stage cells, malformed times,
+or FIS codes reject. Every result/terminal `.table-row` must have one complete
+HTTPS FIS Alpine competitor link before the classified projection runs; missing,
+malformed, duplicate-ID or foreign-sector links reject the entire event. Changed
+row tags cannot silently remove athletes. Only the structurally distinct
+five-column Sanctions table is excluded from results; malformed sanctions schema
+also rejects. Failed observation acquisition retains the raw body and a
+`blocked_source_observation` receipt without emitting that event's result/views.
+Unknown labels, contradictory stage cells, malformed times,
 missing required completed Run1 times and conflicting final totals reject.
 No ordering comes from bibs, athlete names or source row position. Equal
 comparison keys tie even if their source rows appear in a different order.
