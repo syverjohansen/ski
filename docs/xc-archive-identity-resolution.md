@@ -115,3 +115,23 @@ resolution; they do not run a network scrape or a complete prediction pipeline.
 The results updater is also checked for rejection before acquisition. No fuzzy
 identity selection, archive Elo import, new athlete alias or rating-policy
 change is included.
+
+### Semantic catalog validation
+
+All CSV headers must be unique and nonblank, without surrounding whitespace;
+this rejects duplicate identity/date/metadata columns before `DictReader` can
+silently choose the last cell. Archive `Date` values must be real calendar days
+in exact `YYYY-MM-DD` form, including leap-day rules. Blank, malformed,
+impossible, compact or suffixed dates reject as unknown/invalid evidence.
+The shared index validates date and nonblank ID/name on every row **before**
+applying the temporal cutoff, including rows that look future-dated. Missing
+or invalid dates cannot be treated as an empty prior-history match set.
+
+Valid header-only catalogs still establish no match. Valid future-only rows
+remain excluded, a row exactly on the cutoff remains excluded, and real leap
+days remain usable prior evidence. Existing accepted/reviewed/registry identity
+paths and optional `archive_root=None` semantics are unchanged. The semantic
+regression matrix runs prediction, configured direct mapping and all three
+actual startlist declarations; blocked cases emit neither mapped results nor a
+registry. This validation does not assert that any real source archive contains
+the synthetic corruptions found in review, or certify every real archive row.
