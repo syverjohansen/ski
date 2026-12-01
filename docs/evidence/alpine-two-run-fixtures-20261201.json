@@ -1,0 +1,32 @@
+{
+  "schema": "nordicnumbers.alpine-two-run-fixtures/v1",
+  "base": "ce231861bc98bf596ecda1aa381d1b2bc75ef0c3",
+  "fixtures": [
+    {
+      "raceid": "131579",
+      "source_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid=131579",
+      "full_body_sha256": "035755cfab4b430f518b8db91e25554c3f9a19e1ba5e90ed8a2ea4a7ca748191",
+      "fixture_path": "elo/python/alpine/polars/tests/fixtures/131579-participation.html",
+      "fixture_sha256": "ea1068cc1f677ec794035b626fcc05a0afc21f6eef2bdea2e68b519e598b3f0c",
+      "projection": "retained title/event header/selected competition/entire official section/all status rows/linked RUN1 document; navigation removed"
+    },
+    {
+      "raceid": "131582",
+      "source_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid=131582",
+      "full_body_sha256": "726b8da5b30e5c7d2d935ac7d5c48c10ec1fbedc7605d405e9536f071b3cdc2d",
+      "fixture_path": "elo/python/alpine/polars/tests/fixtures/131582-participation.html",
+      "fixture_sha256": "33c299e18e5dc1657b5cddf3078f8b0e0486b6e795ae8c09f5e5d09ec25ad499",
+      "projection": "retained title/event header/selected competition/entire official section/all status rows/linked RUN1 document; navigation removed"
+    },
+    {
+      "raceid": "131579",
+      "fixture_path": "elo/python/alpine/polars/tests/fixtures/131579-run1.pdf",
+      "fixture_sha256": "61a4c53251c3ca61835e45ba951805c7a374e1e9b3596a4a3bc10d54fa373a06",
+      "source_url": "https://www.fis-ski.com/DB/v2/download/competition-attachment/cc07c78c-0e4a-4c7f-bce9-047f7404fe43.pdf",
+      "codex": "5002",
+      "stage": "Results1stRun",
+      "crosschecked_completed_run1_times": 64
+    }
+  ],
+  "no_generated_ratings_or_model_outputs": true
+}
