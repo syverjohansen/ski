@@ -21,6 +21,10 @@ class ResultsUpdateError(RuntimeError):
     """Raised when a candidate cannot close all completed result gaps."""
 
 
+class TwoRunViewMigrationRequired(ResultsUpdateError):
+    """Expanded observations cannot pass through the legacy rating publisher."""
+
+
 def _atomic_json(path: Path, value: dict[str, object]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     rendered = json.dumps(value, indent=2, sort_keys=True) + "\n"
@@ -49,9 +53,7 @@ def build_results_update(
     missing, completed_count = find_missing_races(
         schedule, men_chrono, ladies_chrono, as_of
     )
-    gap_report = build_report(
-        missing, as_of=as_of, completed_count=completed_count
-    )
+    gap_report = build_report(missing, as_of=as_of, completed_count=completed_count)
     _atomic_json(output_root / "gap-report.json", gap_report)
     if not missing:
         report: dict[str, object] = {
@@ -74,20 +76,39 @@ def build_results_update(
     if fetcher is not None:
         acquisition_arguments["fetcher"] = fetcher
     acquisition = acquire_backfill(**acquisition_arguments)
+    if acquisition.get("requires_rating_performance_view_migration"):
+        _atomic_json(
+            output_root / "report.json",
+            {
+                "schema_version": "nordicnumbers.alpine-results-update/v1",
+                "status": "blocked_two_run_view_migration",
+                "acquisition_report": "acquisition/report.json",
+                "reason": "expanded rating field must not use legacy classified-only replay",
+                "publication_ready": False,
+                "rating_generation_performed": False,
+            },
+        )
+        raise TwoRunViewMigrationRequired(
+            "Two-run participation/rating views retained under acquisition; "
+            "legacy classified-only Elo promotion is blocked pending the "
+            "reviewed rating-state/performance-view migration"
+        )
     identity = map_identities(
         results=output_root / "acquisition/results.csv",
         men_chrono=men_chrono,
         ladies_chrono=ladies_chrono,
         aliases_path=aliases,
         output_dir=output_root / "identity",
-        men_reference=men_reference, ladies_reference=ladies_reference,
+        men_reference=men_reference,
+        ladies_reference=ladies_reference,
     )
     replay = replay_results(
         mapped_results=output_root / "identity/mapped_results.csv",
         men_chrono=men_chrono,
         ladies_chrono=ladies_chrono,
         output_dir=output_root / "replay",
-        men_reference=men_reference, ladies_reference=ladies_reference,
+        men_reference=men_reference,
+        ladies_reference=ladies_reference,
     )
     season = int(replay["season"])
     promotion = promote_results(
@@ -166,8 +187,12 @@ def main() -> int:
             aliases=args.aliases,
             as_of=args.as_of,
             output_root=args.output_root,
-            men_reference=args.men_reference, ladies_reference=args.ladies_reference,
+            men_reference=args.men_reference,
+            ladies_reference=args.ladies_reference,
         )
+    except TwoRunViewMigrationRequired:
+        # build_results_update already retained the precise closed-gate receipt.
+        raise
     except Exception as exc:
         _atomic_json(
             args.output_root / "report.json",

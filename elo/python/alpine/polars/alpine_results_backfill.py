@@ -61,6 +61,7 @@ class RaceEvidence:
     source_sha256: str
     result_rows: int
     output_file: str
+    source_file: str = ""
 
 
 def validate_results_url(url: str) -> str:
@@ -345,11 +346,78 @@ def acquire_backfill(
 
     all_rows: list[dict[str, object]] = []
     evidence: list[RaceEvidence] = []
+    two_run_views = []
     for gap in missing:
         html = fetcher(gap.results_url)
         validate_page_identity(html, gap)
         digest = hashlib.sha256(html).hexdigest()
-        parsed = parse_classified_results(html)
+        source_file = f"raw/{validate_results_url(gap.results_url)}-final.html"
+        capture = output_dir / source_file
+        capture.parent.mkdir(parents=True, exist_ok=True)
+        if capture.exists() and capture.read_bytes() != html:
+            raise BackfillError("capture path already contains different source bytes")
+        if not capture.exists():
+            capture.write_bytes(html)
+        views = None
+        try:
+            if gap.distance in {"Slalom", "Giant Slalom"}:
+                from alpine_two_run_results import parse_two_run_results
+
+                # Validate every scoped athlete identity before projection.
+                views = parse_two_run_results(html, gap)
+                parsed = views["classified_performance"]
+            else:
+                parsed = parse_classified_results(html)
+        except BackfillError as error:
+            _atomic_text(
+                output_dir / "report.json",
+                json.dumps(
+                    {
+                        "schema_version": "nordicnumbers.alpine-results-backfill/v1",
+                        "status": "blocked_source_observation",
+                        "event": asdict(gap),
+                        "source_url": gap.results_url,
+                        "source_sha256": digest,
+                        "source_file": source_file,
+                        "error": str(error),
+                        "rating_publication_ready": False,
+                        "identity_status": "not_started",
+                    },
+                    indent=2,
+                    sort_keys=True,
+                )
+                + "\n",
+            )
+            raise
+        if views is not None:
+            # Performance/point inputs stay the exact classified-only projection.
+            if views["classified_performance"] != parse_classified_results(html):
+                raise BackfillError("two-run classified performance projection changed")
+            view_file = f"two-run/{gap.sex}-{gap.season}-{gap.race:03d}.json"
+            _atomic_text(
+                output_dir / view_file,
+                json.dumps(
+                    {
+                        **views,
+                        "event": asdict(gap),
+                        "source_sha256": digest,
+                        "source_url": gap.results_url,
+                    },
+                    indent=2,
+                    sort_keys=True,
+                )
+                + "\n",
+            )
+            two_run_views.append(
+                {
+                    "event": asdict(gap),
+                    "file": view_file,
+                    "status_counts": views["status_counts"],
+                    "classified_performance_rows": len(parsed),
+                    "participation_rows": len(views["observations"]),
+                    "elo_eligible_rows": len(views["rating_inputs"]),
+                }
+            )
         rows = [
             {
                 "date": gap.date,
@@ -378,6 +446,7 @@ def acquire_backfill(
                 source_sha256=digest,
                 result_rows=len(rows),
                 output_file=relative_file,
+                source_file=source_file,
             )
         )
 
@@ -389,6 +458,15 @@ def acquire_backfill(
         "acquired_race_count": len(evidence),
         "acquired_result_rows": len(all_rows),
         "identity_status": "unmapped",
+        "two_run_observation_views": two_run_views,
+        "rating_publication_ready": not any(
+            v["elo_eligible_rows"] > v["classified_performance_rows"]
+            for v in two_run_views
+        ),
+        "requires_rating_performance_view_migration": any(
+            v["elo_eligible_rows"] > v["classified_performance_rows"]
+            for v in two_run_views
+        ),
         "races": [asdict(item) for item in evidence],
     }
     _atomic_text(
