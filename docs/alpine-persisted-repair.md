@@ -253,3 +253,61 @@ rows); only22/56 rows currently pass it. This is a representation restriction
 relative to the legacy loader's explicit blank-to-BASE rule, not proof of lost
 rating history. The evidence is routed to a separate stream-checkpoint review;
 this source leaves that gate unchanged and must not run the real job yet.
+
+
+## Reviewed mixed-cell checkpoint and exact repair-field scope
+
+The optional `stream_checkpoint` plan spec is separately bound to root policy
+`17f22aabfe3f1c05a3432bfe3fbd21d822783450786fd46d71c943c75f59f06c`.
+It pins `policy`, `evidence`, `proposal`, `source_pins`, `evidence_manifest`,
+`policy_review`, `authority_as_of`, and expected identity/cell/branch counts.
+`alpine_stream_checkpoint.py` independently rederives the selected prefix row,
+required source column, every raw cell, earlier finite values in both stream
+columns, participation and actual last accepted stream update. Duplicate latest
+orders, missing/malformed/nonfinite fields, earlier-finite-but-latest-blank and
+blank cells with stream participation reject. No forward-fill, floor or generic
+BASE default is introduced.
+
+The exact247 identities have1976 audited cells:1112 retain their stored finite
+scalar and864 are explicitly `declared_legacy_blank_BASE` inputs under the
+existing source rule. They are not all observed stream ratings. Each blank must
+still have no earlier finite value in either stream column and no accepted
+prefix participation. Source file/row/cell/root-record hashes and raw values
+remain bound. The233 selected2026 Offseason rows use Pelo*.85+1300*.15 once;
+14 older rows use stored Elo directly, without a new multi-year discount. The
+numeric materializer is separate from metadata validation. Its immutable cell
+receipt says which transform was applied once and whether its input was finite
+accepted evidence or a declared BASE. Actual prefix stream updates remain actual
+row descriptors or null, never a fictitious BASE event.
+
+The new checkpoint representation is `reviewed_stream_cells/v1`, with
+`stream_checkpoint_policy_sha256`, `stream_checkpoint_record_sha256`,
+`stream_checkpoint_metadata` and `stream_cell_provenance`. It retains source
+experience and row evidence and never claims causal historical generation.
+The bundle emits exact `stream_checkpoint_policy`, `stream_checkpoint_proposal`,
+`stream_checkpoint_evidence` bytes and `stream_checkpoint_metadata` JSON.
+
+The separate `checkpoint_scope_policy` binds root decision
+`1ce54c718899d875db67fb30b6d9557e36cd93d76f79746cef5d970c75ef1895`.
+The producer rederives **every** eligible canonical event member, requires626
+rows/273 sex-scoped keys, and checks exact equality to247 observed checkpoint
+keys +25 distinct archive initializers +the sole newcomer. Unresolved athletes,
+missing/extra/category-overlapping keys or altered authorities block. Only those
+247 observed checkpoint identities are generated in this scoped path. Every
+pre2027 CSV byte, including unrelated IDs, remains unchanged. Unlisted legacy
+checkpoint calls retain their prior strict behavior.
+
+`state_coverage`, schema `nordicnumbers.alpine-checkpoint-coverage/v1`, is present
+in both manifest and an independently hashed file. It binds covered keys,
+eligible-event field/key hashes, root scope policy and category counts. It states
+`full_historical_pool_coverage:false` and requires future uncovered identities to
+fail with no fallback. This is complete coverage of the reviewed repair field,
+not a declaration of all historical/future forecast state coverage.
+
+Default preparation validates stream descriptors/scope without creating mixed
+checkpoint vectors; released execution explicitly opts into materialization.
+Current real metadata proof rechecked all629 observations,626 eligible rows and
+all1976 cells with an error sentinel on the numeric materializer. No real vectors,
+archive/newcomer state, Elo update or bundle was created. Producer/consumer
+personal source review, coherent source integration, current input/authority
+receipts and a new resource-bound execution release still precede any real job.

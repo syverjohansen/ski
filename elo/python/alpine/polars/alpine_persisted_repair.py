@@ -37,6 +37,12 @@ from alpine_repair_common import (
     check_stamp,
 )
 from alpine_repair_identity import import_reviewed_bindings
+from alpine_stream_checkpoint import (
+    validate_stream_policy,
+    materialize_stream_checkpoint,
+    validate_checkpoint_scope,
+    REPRESENTATION as STREAM_REPRESENTATION,
+)
 from alpine_archive_init import (
     validate_archive_authority,
     archive_state,
@@ -80,6 +86,7 @@ def source_code_sha256():
     names = (
         "alpine_repair_common.py",
         "alpine_archive_init.py",
+        "alpine_stream_checkpoint.py",
         "alpine_repair_identity.py",
         "alpine_repair_admission.py",
         "alpine_persisted_repair.py",
@@ -212,7 +219,12 @@ def checked_ratings(values):
     return strict_vector(values, STREAMS)
 
 
-def checkpoint(histories, admissions, admission_sha):
+def checkpoint(
+    histories, admissions, admission_sha, *, selected_keys=None, stream_descriptors=None
+):
+    stream_by_key = {
+        (d["sex"], d["canonical_athlete_id"]): d for d in (stream_descriptors or [])
+    }
     result = {}
     for sex, h in histories.items():
         latest = {}
@@ -220,6 +232,8 @@ def checkpoint(histories, admissions, admission_sha):
         for r in h["prefix"]:
             row = r["row"]
             key = (sex, row["ID"])
+            if selected_keys is not None and key not in selected_keys:
+                continue
             order = (row["Date"], int(row["Season"]), int(row["Race"]))
             previous = latest.get(key)
             if previous and order == previous[0]:
@@ -238,13 +252,24 @@ def checkpoint(histories, admissions, admission_sha):
         for key, (_, r) in sorted(latest.items()):
             row = r["row"]
             rollover = row["Event"] == "Offseason" and int(row["Season"]) == SEASON - 1
-            ratings = {
-                s: finite(row[PREVIOUS_COLUMNS[s]], PREVIOUS_COLUMNS[s]) * 0.85
-                + 1300.0 * 0.15
-                if rollover
-                else finite(row[s], s)
-                for s in STREAMS
-            }
+            stream_descriptor = stream_by_key.get(key)
+            provenance = None
+            if stream_descriptor is not None:
+                require(
+                    stream_descriptor["selected_row"]["full_row_sha256"]
+                    == object_hash(row)
+                    and stream_descriptor["selected_row"]["csv_line"] == r["line"],
+                    "materialized stream checkpoint source differs",
+                )
+                ratings, provenance = materialize_stream_checkpoint(stream_descriptor)
+            else:
+                ratings = {
+                    s: finite(row[PREVIOUS_COLUMNS[s]], PREVIOUS_COLUMNS[s]) * 0.85
+                    + 1300.0 * 0.15
+                    if rollover
+                    else finite(row[s], s)
+                    for s in STREAMS
+                }
             e = {
                 "event_id": f"accepted-history:{h['sha256']}:line:{r['line']}",
                 "source_namespace": "accepted-history",
@@ -284,8 +309,39 @@ def checkpoint(histories, admissions, admission_sha):
                         else "stored_Elo_no_additional_discount",
                         "source_season": int(row["Season"]),
                         "source_event": row["Event"],
+                        **(
+                            {
+                                "operation": "reviewed_mixed_source_transform",
+                                "source_rule_sha256": stream_descriptor[
+                                    "source_rule_sha256"
+                                ],
+                                "transform": stream_descriptor["transform"],
+                                "applied_once": True,
+                                "all_stream_inputs_observed": all(
+                                    c["origin_tag"] == "observed_accepted_finite_cell"
+                                    for c in provenance.values()
+                                ),
+                            }
+                            if stream_descriptor
+                            else {}
+                        ),
                     },
                     "admission_receipt_sha256": None,
+                    **(
+                        {
+                            "checkpoint_representation": STREAM_REPRESENTATION,
+                            "stream_checkpoint_policy_sha256": stream_descriptor[
+                                "policy_sha256"
+                            ],
+                            "stream_checkpoint_record_sha256": stream_descriptor[
+                                "policy_record_sha256"
+                            ],
+                            "stream_checkpoint_metadata": stream_descriptor,
+                            "stream_cell_provenance": provenance,
+                        }
+                        if stream_descriptor
+                        else {}
+                    ),
                 },
                 "state_sha256",
             )
@@ -342,7 +398,9 @@ def checkpoint(histories, admissions, admission_sha):
     return result
 
 
-def prepare_inputs(plan, root, *, initialize_archive_states=False):
+def prepare_inputs(
+    plan, root, *, initialize_archive_states=False, initialize_stream_states=False
+):
     """Read/validate only. Never calls rating update or K calculations."""
     histories = {
         sex: history_input(plan["histories"][sex], root, sex) for sex in ("M", "L")
@@ -553,9 +611,59 @@ def prepare_inputs(plan, root, *, initialize_archive_states=False):
         )
         for key in ("policy", "proposals", "decisions", "evidence"):
             archive_files["archive_init_" + key] = pinned_bytes(spec[key], root)[0]
+    stream_descriptors = []
+    state_coverage = None
+    selected_keys = None
+    if plan.get("stream_checkpoint") is not None:
+        spec = plan["stream_checkpoint"]
+        stream_descriptors = validate_stream_policy(
+            spec, root, histories, observations, STREAMS, PREVIOUS_COLUMNS
+        )
+        state_coverage = validate_checkpoint_scope(
+            plan["checkpoint_scope_policy"],
+            root,
+            observations,
+            stream_descriptors,
+            archive_descriptors,
+            cold_states,
+            {
+                "existing_checkpoint_policy_sha256": spec["policy"]["sha256"],
+                "archive_prior_policy_sha256": plan["archive_initialization"]["policy"][
+                    "sha256"
+                ]
+                if archive_descriptors
+                else None,
+                "sole_newcomer_policy_sha256": plan["newcomer_admission"]["policy"][
+                    "sha256"
+                ]
+                if cold_states
+                else None,
+            },
+        )
+        selected_keys = (
+            {(d["sex"], d["canonical_athlete_id"]) for d in stream_descriptors}
+            if initialize_stream_states
+            else set()
+        )
+        require(
+            not admission["records"],
+            "scoped checkpoint forbids extra generic admissions",
+        )
+        for key in ("policy", "proposal", "evidence"):
+            archive_files["stream_checkpoint_" + key] = pinned_bytes(spec[key], root)[0]
+        archive_files["checkpoint_scope_policy"] = pinned_bytes(
+            plan["checkpoint_scope_policy"], root
+        )[0]
     states = checkpoint(
-        histories, admission["records"], plan["state_admissions"]["sha256"]
+        histories,
+        admission["records"],
+        plan["state_admissions"]["sha256"],
+        selected_keys=selected_keys,
+        stream_descriptors=stream_descriptors if initialize_stream_states else None,
     )
+    stream_by_key = {
+        (d["sex"], d["canonical_athlete_id"]): d for d in stream_descriptors
+    }
     require(
         not (set(states) & set(cold_states)),
         "declared cold-start collides with accepted/admitted state",
@@ -576,6 +684,8 @@ def prepare_inputs(plan, root, *, initialize_archive_states=False):
     for r in observations:
         if r["elo_eligible"]:
             key = (r["sex"], r["canonical_athlete_id"])
+            if key in stream_by_key and not initialize_stream_states:
+                continue
             if key in archive_by_key and not initialize_archive_states:
                 require(
                     archive_by_key[key]["effective_event"]["date"] <= r["date"],
@@ -609,6 +719,8 @@ def prepare_inputs(plan, root, *, initialize_archive_states=False):
         "newcomer_binding": newcomer_binding,
         "archive_descriptors": archive_descriptors,
         "archive_authority_files": archive_files,
+        "stream_descriptors": stream_descriptors,
+        "state_coverage": state_coverage,
     }
 
 
@@ -778,6 +890,17 @@ def calculate_candidate(plan, prepared):
         "authority_files": prepared.get("archive_authority_files", {}),
         **(
             {
+                "stream_checkpoint_metadata": {
+                    "schema_version": "nordicnumbers.alpine-stream-checkpoint-metadata/v1",
+                    "records": prepared["stream_descriptors"],
+                },
+                "state_coverage": prepared["state_coverage"],
+            }
+            if prepared.get("stream_descriptors")
+            else {}
+        ),
+        **(
+            {
                 "archive_init_metadata": {
                     "schema_version": "nordicnumbers.alpine-archive-init-metadata/v1",
                     "records": prepared["archive_descriptors"],
@@ -927,7 +1050,9 @@ def write_candidate(
             lock = selection_lock(out / ".admission-reservation.lock")
             lock.__enter__()
             admission_lock = lock
-        prepared = prepare_inputs(plan, root, initialize_archive_states=True)
+        prepared = prepare_inputs(
+            plan, root, initialize_archive_states=True, initialize_stream_states=True
+        )
         if prepared["newcomer_binding"] is not None:
             binding = prepared["newcomer_binding"]
             check_collisions(plan["newcomer_admission"], root, binding)
@@ -1014,6 +1139,11 @@ def write_candidate(
             },
             "expected": plan["expected"],
             "files": files,
+            **(
+                {"state_coverage": result["state_coverage"]}
+                if result.get("state_coverage")
+                else {}
+            ),
             "publication_ready": False,
             "production_selection": False,
         }
@@ -1224,6 +1354,65 @@ def validate_bundle(root, expected_manifest_sha256):
                 == records[0]["E_decision_record_sha256"]
                 and s["admission_effective_event"] == d["effective_event"],
                 "archive state authority differs",
+            )
+        if s.get("checkpoint_representation") is not None:
+            require(
+                s["checkpoint_representation"] == STREAM_REPRESENTATION,
+                "unknown stream checkpoint representation",
+            )
+            pref = m["files"]["stream_checkpoint_policy"]
+            require(
+                pref["sha256"] == s["stream_checkpoint_policy_sha256"],
+                "mixed checkpoint root policy binding differs",
+            )
+            policy = parse_json(relative_file(root, pref["path"]).read_bytes())
+            require(
+                policy["proposal_sha256"]
+                == m["files"]["stream_checkpoint_proposal"]["sha256"]
+                and policy["evidence_sha256"]
+                == m["files"]["stream_checkpoint_evidence"]["sha256"],
+                "mixed checkpoint authority chain differs",
+            )
+            records = [
+                r
+                for r in policy["records"]
+                if (r["sex"], r["canonical_athlete_id"])
+                == (s["sex"], s["canonical_athlete_id"])
+            ]
+            require(
+                len(records) == 1
+                and root_record_hash(records[0])
+                == s["stream_checkpoint_record_sha256"],
+                "mixed checkpoint policy record differs",
+            )
+            d = s["stream_checkpoint_metadata"]
+            ds = parse_json(
+                relative_file(
+                    root, m["files"]["stream_checkpoint_metadata"]["path"]
+                ).read_bytes()
+            )["records"]
+            require(
+                d in ds
+                and d["policy_record_sha256"] == s["stream_checkpoint_record_sha256"],
+                "mixed stream metadata differs",
+            )
+            expected_values, expected_provenance = materialize_stream_checkpoint(d)
+            require(
+                s["ratings"] == expected_values
+                and s["stream_cell_provenance"] == expected_provenance,
+                "mixed checkpoint source transform/provenance differs",
+            )
+            require(
+                s["last_stream_update_keys"]
+                == {
+                    stream: (
+                        c["last_accepted_prefix_stream_update"]["csv_line"]
+                        if c["last_accepted_prefix_stream_update"]
+                        else None
+                    )
+                    for stream, c in d["cells"].items()
+                },
+                "mixed checkpoint invents stream update",
             )
         key = (s["sex"], s["canonical_athlete_id"])
         require(key not in state, "duplicate checkpoint key")
@@ -1499,6 +1688,63 @@ def validate_bundle(root, expected_manifest_sha256):
         and len(seen) == m["expected"]["classified_performance"],
         "incomplete bundle scope",
     )
+    if m.get("state_coverage") is not None:
+        coverage = m["state_coverage"]
+        require(
+            coverage
+            == parse_json(
+                relative_file(root, m["files"]["state_coverage"]["path"]).read_bytes()
+            ),
+            "state coverage file differs",
+        )
+        policy = parse_json(
+            relative_file(
+                root, m["files"]["checkpoint_scope_policy"]["path"]
+            ).read_bytes()
+        )
+        require(
+            coverage["scope_policy_sha256"]
+            == m["files"]["checkpoint_scope_policy"]["sha256"]
+            and coverage["eligible_rows"] == policy["expected_eligible_rows"]
+            and coverage["canonical_keys"] == policy["expected_unique_keys"]
+            and coverage["full_historical_pool_coverage"] is False,
+            "checkpoint coverage policy differs",
+        )
+        field = {
+            (r["sex"], r["canonical_athlete_id"])
+            for r in rows["observations"]
+            if r["elo_eligible"]
+        }
+        covered = {(r["sex"], r["canonical_athlete_id"]) for r in rows["checkpoint"]}
+        require(
+            field
+            == covered
+            == {
+                (r["sex"], r["canonical_athlete_id"]) for r in coverage["covered_keys"]
+            },
+            "checkpoint field scope missing/extra identity",
+        )
+        members = [
+            {
+                "event_id": r["event_id"],
+                "sex": r["sex"],
+                "canonical_athlete_id": r["canonical_athlete_id"],
+            }
+            for r in rows["observations"]
+            if r["elo_eligible"]
+        ]
+        require(
+            coverage["eligible_field_sha256"]
+            == object_hash(
+                sorted(
+                    members,
+                    key=lambda r: (r["event_id"], r["sex"], r["canonical_athlete_id"]),
+                )
+            )
+            and coverage["canonical_keys_sha256"]
+            == object_hash(coverage["covered_keys"]),
+            "checkpoint field hash differs",
+        )
     attempt = parse_json(
         relative_file(root, m["files"]["attempt"]["path"]).read_bytes()
     )
