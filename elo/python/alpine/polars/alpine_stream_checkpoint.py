@@ -61,20 +61,61 @@ def source_record(record, revision, path, column=None):
     return d
 
 
-def validate_stream_policy(spec, root, histories, observations, streams, previous):
-    policy, _ = pinned_json(spec["policy"], root)
-    evidence, _ = pinned_json(spec["evidence"], root)
-    proposal, _ = pinned_json(spec["proposal"], root)
-    pins, _ = pinned_json(spec["source_pins"], root)
-    pinned_bytes(spec["policy_review"], root)
-    manifest, mp = pinned_json(spec["evidence_manifest"], root)
+def validate_stream_policy(
+    spec,
+    root,
+    histories,
+    observations,
+    streams,
+    previous,
+    *,
+    reconciliation=None,
+    controls=None,
+):
+    if reconciliation is not None:
+        from alpine_existing_primary_reconciliation import validate_expanded_stream
+
+        return validate_expanded_stream(
+            spec, root, histories, observations, streams, previous, reconciliation
+        )
+
+    def load_bytes(ref, root):
+        if controls is None:
+            return pinned_bytes(ref, root)
+        path = Path(ref["path"])
+        path = path if path.is_absolute() else root / path
+        return controls(ref, root), path
+
+    def load_json(ref, root):
+        if controls is None:
+            return pinned_json(ref, root)
+        from alpine_reconciliation_evidence import strict_json
+
+        raw, path = load_bytes(ref, root)
+        return strict_json(raw), path
+
+    def member_bytes(directory, name, sha):
+        if controls is None:
+            return relative_file(directory, name).read_bytes()
+        require(
+            not Path(name).is_absolute() and ".." not in Path(name).parts,
+            "unsafe base proof member",
+        )
+        return controls({"path": str(directory / name), "sha256": sha}, root)
+
+    policy, _ = load_json(spec["policy"], root)
+    evidence, _ = load_json(spec["evidence"], root)
+    proposal, _ = load_json(spec["proposal"], root)
+    pins, _ = load_json(spec["source_pins"], root)
+    load_bytes(spec["policy_review"], root)
+    manifest, mp = load_json(spec["evidence_manifest"], root)
     for name, sha in manifest.items():
         require(
-            digest(relative_file(mp.parent, name).read_bytes()) == sha,
+            digest(member_bytes(mp.parent, name, sha)) == sha,
             "stream evidence manifest changed",
         )
     for name in ("evidence", "proposal", "source_pins"):
-        _, p = pinned_json(spec[name], root)
+        _, p = load_json(spec[name], root)
         require(
             p.is_relative_to(mp.parent) and str(p.relative_to(mp.parent)) in manifest,
             "stream proof outside manifest",
@@ -375,10 +416,27 @@ def validate_checkpoint_scope(
     archive_descriptors,
     cold_states,
     authority_hashes,
+    *,
+    reconciliation=None,
 ):
-    policy, _ = pinned_json(ref, root)
+    if reconciliation is not None:
+        require(
+            ref["sha256"] == reconciliation.contract["complete_scope_policy"]["sha256"],
+            "unapproved reconciled coverage",
+        )
+        policy = reconciliation.C
+        from alpine_existing_primary_reconciliation import validate_field
+
+        validate_field(observations, reconciliation)
+    else:
+        policy, _ = pinned_json(ref, root)
     require(
-        policy["schema_id"] == "nordicnumbers.root-alpine-repair-checkpoint-scope/v1"
+        policy["schema_id"]
+        == (
+            "nordicnumbers.root-alpine-repair-checkpoint-scope/v2"
+            if reconciliation is not None
+            else "nordicnumbers.root-alpine-repair-checkpoint-scope/v1"
+        )
         and policy["issuer"] == "root"
         and policy["status"] == "approved_for_reviewed_implementation_only"
         and policy["real_checkpoint_or_replay_execution_authorized"] is False,
@@ -577,14 +635,16 @@ def bind_saved_stream_descriptor(
             and a["source_row_sha256"] == object_hash(row),
             "saved stream approved cell proof differs",
         )
+        expected_cell = {**p["selected_row"], "column": col, "cell_status": kind}
+        if proof.get("selected_cell_encoding") == "source_text_sha256_no_value/v1":
+            expected_cell["raw_value_sha256"] = digest(raw.encode("utf-8"))
+        else:
+            require(
+                "selected_cell_encoding" not in proof, "unknown stream source encoding"
+            )
+            expected_cell["raw_value"] = raw
         require(
-            proof["selected_cell"]
-            == {
-                **p["selected_row"],
-                "column": col,
-                "raw_value": raw,
-                "cell_status": kind,
-            },
+            proof["selected_cell"] == expected_cell,
             "saved stream selected cell authority differs",
         )
         require(
