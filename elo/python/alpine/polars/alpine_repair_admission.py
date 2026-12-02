@@ -4,9 +4,7 @@ This is not a local-ID allocator or a production registry writer. All authority
 comes from externally pinned plan inputs; no proposal approval flag is trusted.
 """
 
-import csv
 import gzip
-import io
 from alpine_repair_common import (
     require,
     pinned_json,
@@ -17,6 +15,7 @@ from alpine_repair_common import (
     finite,
 )
 from alpine_repair_identity import biography_facts
+from alpine_history_stream import VerifiedCSV
 
 PROVENANCE = "declared_cold_start_not_recovered_prior"
 
@@ -39,31 +38,27 @@ def check_collisions(spec, root, binding):
         len(spec["collision_sources"]) == 5, "five reviewed collision sources required"
     )
     for item in spec["collision_sources"]:
-        data, _ = pinned_bytes(item["file"], root)
-        reader = csv.DictReader(io.StringIO(data.decode("utf-8-sig")))
-        require(
-            reader.fieldnames and len(reader.fieldnames) == len(set(reader.fieldnames)),
-            "collision catalog headers invalid",
-        )
-        require(
-            item["id_field"] in reader.fieldnames,
-            "collision canonical ID field missing",
-        )
-        for r in reader:
-            sex = r[item["sex_field"]] if item["sex_field"] else item["sex"]
-            require(sex in ("M", "L"), "collision catalog sex invalid")
-            if sex != binding["sex"]:
-                continue
+        with VerifiedCSV(item["file"], root) as reader:
             require(
-                r[item["id_field"]] != binding["canonical_athlete_id"],
-                "canonical token collision",
+                item["id_field"] in reader.fields,
+                "collision canonical ID field missing",
             )
-            if "fis_competitor_id" in r:
+            for record in reader:
+                r = record["row"]
+                sex = r[item["sex_field"]] if item["sex_field"] else item["sex"]
+                require(sex in ("M", "L"), "collision catalog sex invalid")
+                if sex != binding["sex"]:
+                    continue
                 require(
-                    r["fis_competitor_id"] != binding["fis_competitor_id"]
-                    and r.get("fis_code") != binding["fis_code"],
-                    "new accepted source crosswalk requires reconciliation",
+                    r[item["id_field"]] != binding["canonical_athlete_id"],
+                    "canonical token collision",
                 )
+                if "fis_competitor_id" in r:
+                    require(
+                        r["fis_competitor_id"] != binding["fis_competitor_id"]
+                        and r.get("fis_code") != binding["fis_code"],
+                        "new accepted source crosswalk requires reconciliation",
+                    )
     registry, _ = pinned_json(spec["current_registry"], root)
     require(
         registry["schema_version"] == "nordicnumbers.alpine-canonical-registry/v1",
