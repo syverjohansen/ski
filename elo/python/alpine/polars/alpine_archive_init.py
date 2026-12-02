@@ -103,21 +103,39 @@ def _reference_stream(ref, root):
             yield f
 
 
+class _HashedReference(io.RawIOBase):
+    """Hash exactly the bytes supplied to the CSV decoder, without owning input."""
+
+    def __init__(self, source):
+        super().__init__()
+        self.source = source
+        self.sha = hashlib.sha256()
+        self.eof = False
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        chunk = self.source.read(len(buffer))
+        if not chunk:
+            self.eof = True
+            return 0
+        self.sha.update(chunk)
+        buffer[:len(chunk)] = chunk
+        return len(chunk)
+
+
 def reference_rows(spec, root, targets):
-    """Stream raw CSV/Git bytes twice; retain only selected ID metadata."""
+    """Hash the single consumed CSV/Git stream; retain selected metadata only."""
     result = {k: [] for k in targets}
     pins = {}
     for sex, ref in spec.items():
         require(sex in ("M", "L"), "closed reference sex required")
-        sha = hashlib.sha256()
-        with _reference_stream(ref, root) as f:
-            for chunk in iter(lambda: f.read(1024 * 1024), b""):
-                sha.update(chunk)
-        require(sha.hexdigest() == ref["sha256"], "raw reference byte hash differs")
-        pins[sex] = {"source_path": ref["source_path"], "sha256": ref["sha256"]}
         with _reference_stream(ref, root) as binary:
+            consumed = _HashedReference(binary)
+            buffered = io.BufferedReader(consumed)
             # Do not close the caller's Git pipe before its exit code is checked.
-            text = io.TextIOWrapper(binary, encoding="utf-8-sig", newline="")
+            text = io.TextIOWrapper(buffered, encoding="utf-8-sig", newline="")
             try:
                 reader = csv.DictReader(text)
                 require(
@@ -143,8 +161,15 @@ def reference_rows(spec, root, targets):
                             "row": row,
                         }
                     )
+                require(consumed.eof, "reference parser did not consume full stream")
+                require(
+                    consumed.sha.hexdigest() == ref["sha256"],
+                    "raw reference consumed byte hash differs",
+                )
             finally:
                 text.detach()
+                buffered.close()
+        pins[sex] = {"source_path": ref["source_path"], "sha256": ref["sha256"]}
     return result, pins
 
 
