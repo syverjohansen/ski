@@ -320,3 +320,9 @@ copied policy-record hash do not provide authority. A declared blank BASE cannot
 be retagged as observed1300 even when all internal hashes and numeric ratings
 remain consistent. Root/athlete/source/experience bindings are checked separately
 from the candidate's self-consistency.
+
+Archive reference validation hashes the exact single stream consumed by the CSV
+parser (FILE and immutable Git inputs), verifies parser EOF and the byte digest
+before returning metadata, and retains only selected rows. A replacement between
+separate opens cannot supply unhashed rows; there is no second parse open. The
+hashing wrapper does not own the Git pipe, whose process exit is checked normally.
