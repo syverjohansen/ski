@@ -37,6 +37,13 @@ from alpine_repair_common import (
     check_stamp,
 )
 from alpine_repair_identity import import_reviewed_bindings
+from alpine_archive_init import (
+    validate_archive_authority,
+    archive_state,
+    root_record_hash,
+    KIND as ARCHIVE_KIND,
+    PROVENANCE as ARCHIVE_PROVENANCE,
+)
 from alpine_repair_admission import (
     prepare_admission,
     strict_vector,
@@ -72,6 +79,7 @@ EVENT_FIELDS = (
 def source_code_sha256():
     names = (
         "alpine_repair_common.py",
+        "alpine_archive_init.py",
         "alpine_repair_identity.py",
         "alpine_repair_admission.py",
         "alpine_persisted_repair.py",
@@ -334,7 +342,7 @@ def checkpoint(histories, admissions, admission_sha):
     return result
 
 
-def prepare_inputs(plan, root):
+def prepare_inputs(plan, root, *, initialize_archive_states=False):
     """Read/validate only. Never calls rating update or K calculations."""
     histories = {
         sex: history_input(plan["histories"][sex], root, sex) for sex in ("M", "L")
@@ -531,6 +539,20 @@ def prepare_inputs(plan, root):
         and authority["identity_map_sha256"] == identity_sha,
         "state admission authority binding mismatch",
     )
+    archive_descriptors = []
+    archive_files = {}
+    if plan.get("archive_initialization") is not None:
+        spec = plan["archive_initialization"]
+        primary_keys = {
+            (sex, r["row"]["ID"])
+            for sex, h in histories.items()
+            for r in [*h["prefix"], *h["suffix"]]
+        }
+        archive_descriptors = validate_archive_authority(
+            spec, root, observations, identity_map, primary_keys, STREAMS
+        )
+        for key in ("policy", "proposals", "decisions", "evidence"):
+            archive_files["archive_init_" + key] = pinned_bytes(spec[key], root)[0]
     states = checkpoint(
         histories, admission["records"], plan["state_admissions"]["sha256"]
     )
@@ -539,9 +561,27 @@ def prepare_inputs(plan, root):
         "declared cold-start collides with accepted/admitted state",
     )
     states.update(cold_states)
+    archive_by_key = {
+        (d["sex"], d["canonical_athlete_id"]): d for d in archive_descriptors
+    }
+    require(
+        not (set(states) & set(archive_by_key)),
+        "archive initializer collides with checkpoint",
+    )
+    if initialize_archive_states and archive_descriptors:
+        policy = parse_json(archive_files["archive_init_policy"])
+        records = {(r["sex"], r["canonical_athlete_id"]): r for r in policy["records"]}
+        for key, d in archive_by_key.items():
+            states[key] = archive_state(d, records[key], STREAMS)
     for r in observations:
         if r["elo_eligible"]:
             key = (r["sex"], r["canonical_athlete_id"])
+            if key in archive_by_key and not initialize_archive_states:
+                require(
+                    archive_by_key[key]["effective_event"]["date"] <= r["date"],
+                    "archive authority starts after observation",
+                )
+                continue
             require(
                 key in states,
                 "eligible existing/archive identity lacks reviewed prior state",
@@ -567,22 +607,36 @@ def prepare_inputs(plan, root):
         "states": states,
         "legacy": raw_performance,
         "newcomer_binding": newcomer_binding,
+        "archive_descriptors": archive_descriptors,
+        "archive_authority_files": archive_files,
     }
 
 
 def state_precedes(before, event):
     if before["last_event"] is None:
-        return before.get(
+        role = before.get(
             "admission_provenance"
-        ) == "declared_cold_start_not_recovered_prior" and before.get(
-            "admission_effective_event"
-        ) == {k: event[k] for k in EVENT_FIELDS}
+        ) == "declared_cold_start_not_recovered_prior" or (
+            before.get("admission_kind") == ARCHIVE_KIND
+            and before.get("admission_provenance") == ARCHIVE_PROVENANCE
+        )
+        return role and before.get("admission_effective_event") == {
+            k: event[k] for k in EVENT_FIELDS
+        }
     return before["last_event"]["date"] < event["date"]
 
 
 def calculate_candidate(plan, prepared):
     """Rating calculations; called only after external execution gate (or tiny tests)."""
     states = copy.deepcopy(prepared["states"])
+    require(
+        all(
+            (r["sex"], r["canonical_athlete_id"]) in states
+            for r in prepared["observations"]
+            if r["elo_eligible"]
+        ),
+        "archive states require separately released preparation",
+    )
     checkpoint_rows = [states[k] for k in sorted(states)]
     checkpoint_sha = digest(jsonl_bytes(checkpoint_rows))
     eligible = [r for r in prepared["observations"] if r["elo_eligible"]]
@@ -721,6 +775,17 @@ def calculate_candidate(plan, prepared):
         "identity_map": prepared["identity_map"],
         "K_receipt": k_receipt,
         "compatibility": csv_outputs,
+        "authority_files": prepared.get("archive_authority_files", {}),
+        **(
+            {
+                "archive_init_metadata": {
+                    "schema_version": "nordicnumbers.alpine-archive-init-metadata/v1",
+                    "records": prepared["archive_descriptors"],
+                }
+            }
+            if prepared.get("archive_descriptors")
+            else {}
+        ),
     }
 
 
@@ -862,7 +927,7 @@ def write_candidate(
             lock = selection_lock(out / ".admission-reservation.lock")
             lock.__enter__()
             admission_lock = lock
-        prepared = prepare_inputs(plan, root)
+        prepared = prepare_inputs(plan, root, initialize_archive_states=True)
         if prepared["newcomer_binding"] is not None:
             binding = prepared["newcomer_binding"]
             check_collisions(plan["newcomer_admission"], root, binding)
@@ -883,7 +948,7 @@ def write_candidate(
         result = calculate_candidate(plan, prepared)
         files = {}
         for logical, value in result.items():
-            if logical == "compatibility":
+            if logical in ("compatibility", "authority_files"):
                 continue
             name = logical.replace("_", "-") + (
                 ".jsonl" if isinstance(value, list) else ".json"
@@ -899,6 +964,10 @@ def write_candidate(
                 "sha256": digest(data),
                 "rows": len(value) if isinstance(value, list) else None,
             }
+        for logical, data in result["authority_files"].items():
+            name = logical.replace("_", "-") + ".json"
+            (staging / name).write_bytes(data)
+            files[logical] = {"path": name, "sha256": digest(data), "rows": None}
         for sex, label in (("M", "men"), ("L", "ladies")):
             data = result["compatibility"][sex]
             name = label + "-classified-history.csv"
@@ -1079,13 +1148,82 @@ def validate_bundle(root, expected_manifest_sha256):
         )
         if s["last_event"] is None:
             require(
-                s.get("admission_provenance")
-                == "declared_cold_start_not_recovered_prior"
+                (
+                    s.get("admission_provenance")
+                    == "declared_cold_start_not_recovered_prior"
+                    or (
+                        s.get("admission_kind") == ARCHIVE_KIND
+                        and s.get("admission_provenance") == ARCHIVE_PROVENANCE
+                    )
+                )
                 and s["experience"] == 0
                 and all(v == 1300.0 for v in s["ratings"].values())
                 and len(s.get("admission_receipt_sha256", "")) == 64
                 and all(k in s["admission_effective_event"] for k in EVENT_FIELDS),
                 "cold-start checkpoint policy differs",
+            )
+        if s.get("admission_kind") == ARCHIVE_KIND:
+            require(
+                s.get("admission_provenance") == ARCHIVE_PROVENANCE,
+                "archive state retagged as newcomer",
+            )
+            policy_ref = m["files"]["archive_init_policy"]
+            require(
+                policy_ref["sha256"] == s["admission_receipt_sha256"],
+                "archive policy file binding differs",
+            )
+            policy = parse_json(relative_file(root, policy_ref["path"]).read_bytes())
+            require(
+                policy["proposal_sha256"]
+                == m["files"]["archive_init_proposals"]["sha256"]
+                and policy["E_decisions_sha256"]
+                == m["files"]["archive_init_decisions"]["sha256"],
+                "archive external authority chain differs",
+            )
+            prop = parse_json(
+                relative_file(
+                    root, m["files"]["archive_init_proposals"]["path"]
+                ).read_bytes()
+            )
+            require(
+                prop["evidence_sha256"]
+                == m["files"]["archive_init_evidence"]["sha256"],
+                "archive evidence file differs",
+            )
+            records = [
+                r
+                for r in policy["records"]
+                if (r["sex"], r["canonical_athlete_id"])
+                == (s["sex"], s["canonical_athlete_id"])
+            ]
+            require(
+                len(records) == 1
+                and root_record_hash(records[0]) == s["admission_policy_record_sha256"],
+                "archive root record differs",
+            )
+            d = s["archive_reference_authority"]
+            metadata = parse_json(
+                relative_file(
+                    root, m["files"]["archive_init_metadata"]["path"]
+                ).read_bytes()
+            )["records"]
+            require(
+                d in metadata
+                and object_hash(d["raw_reference_rows"])
+                == d["raw_reference_rowset_sha256"]
+                and object_hash(d["eligible_metadata_subset"])
+                == d["eligible_metadata_subset_sha256"]
+                and len(d["eligible_metadata_subset"])
+                == d["eligible_metadata_subset_count"],
+                "archive metadata rowset/subset differs",
+            )
+            require(
+                s["admission_proposal_record_sha256"]
+                == records[0]["proposal_record_sha256"]
+                and s["admission_decision_record_sha256"]
+                == records[0]["E_decision_record_sha256"]
+                and s["admission_effective_event"] == d["effective_event"],
+                "archive state authority differs",
             )
         key = (s["sex"], s["canonical_athlete_id"])
         require(key not in state, "duplicate checkpoint key")
@@ -1201,6 +1339,36 @@ def validate_bundle(root, expected_manifest_sha256):
             == t["pre_experience"] + 1
             == t["post_state"]["experience"],
             "post-state mismatch",
+        )
+        require(
+            type(t["pre_experience"]) is int
+            and type(t["post_experience"]) is int
+            and type(t["post_state"]["experience"]) is int,
+            "transition experience must be integer",
+        )
+        mutable = {
+            "state_sha256",
+            "ratings",
+            "experience",
+            "last_event",
+            "last_stream_update_keys",
+        }
+        require(
+            set(t["post_state"]) == set(before)
+            and all(
+                t["post_state"][k] == v for k, v in before.items() if k not in mutable
+            ),
+            "state admission/source provenance changed across transition",
+        )
+        require(
+            t["post_state"]["last_stream_update_keys"]
+            == {
+                s: t["event_id"]
+                if s in t["active_streams"]
+                else before["last_stream_update_keys"][s]
+                for s in STREAMS
+            },
+            "stream update lineage changed",
         )
         checked_ratings(t["pre_ratings"])
         checked_ratings(t["post_ratings"])

@@ -195,3 +195,61 @@ enforces output isolation/size and does not start background jobs. The real
 workload is9 events/626 eligible/27 stream-event updates, not a whole history
 rebuild. Publication, model refits and live bundle activation require separate
 review/release after candidate arithmetic/consumer checks.
+
+
+## Reviewed archive-reference initialization extension
+
+`archive_initialization` is a separate optional plan authority, implemented in
+`alpine_archive_init.py`. It does not use the Nikolina namespace/cold-start policy.
+Its real root decision is the exact25-record R1/R2/R3/R4 policy
+`9253859da66d87ce588be9bdfb44247b4e6578fe5ae55e9b14735fa0f5922f5f`.
+The spec pins `policy`, `proposals`, `decisions`, `evidence`, `source_evidence`,
+`evidence_manifest`, `policy_review`, `profiles`, `references` by sex, exact
+`authority_as_of` (root issue label), `expected_records`, and `expected_cases`.
+Reference inputs support either pinned read-only CSV paths or pinned Git objects;
+Git streaming avoids materializing/copying full archives. Root/proposal/E-record
+hashes use their original ASCII-escaped canonical JSON convention; raw CSV rows,
+rowsets and bundle states retain the UTF-8 canonical convention. Neither is
+silently retagged as the other.
+
+The loader independently hashes the full raw catalogs, retains selected raw
+reference dictionaries and verifies strict-earlier date membership, every raw
+row/seed hash, birthday-group counts, canonical seed name/nation, actual retained
+compressed/uncompressed biography bytes and all official biography fields.
+Birthday calendar projection is explicit; the raw strings/rows stay unchanged.
+R1 requires the exact23 individually approved reference-domain cases. R2 is only
+L5945's exact three official-DOB2006-11-15 rows, while all seven raw rows remain
+evidence. R3 is only L6226's explicit official-DOB2007-06-26 metadata exception,
+with zero matching accepted-reference birthdays and all six conflicting rows
+preserved. The initializer never copies reference experience, Birthday/Age or
+nation into performance data. Any primary identity, unlisted key, changed role,
+as-of, source binding, event/body, DOB subset or policy vector fails closed.
+
+The distinct state has `admission_kind:reviewed_archive_reference_init`,
+`admission_provenance:declared_reference_initialization_not_recovered_prior`,
+`last_event:null`, exact `admission_effective_event`, per-record root/proposal/E
+hashes, root policy byte hash and full `archive_reference_authority` descriptor.
+The eight provided numeric1300 values and integer scope experience0 come from
+the root authority, not an observed prior or a loader default. First transition
+must equal the approved own effective event. All admission/source evidence stays
+identical through subsequent transitions. No reference performance date becomes
+a rating-event date; earlier inference cannot use the null-predecessor state.
+
+Dry `prepare_inputs` validates descriptors and coverage but never materializes
+archive states. Only released execution passes `initialize_archive_states=True`.
+The writer emits exact byte copies `archive_init_policy`,
+`archive_init_proposals`, `archive_init_decisions`, `archive_init_evidence`, plus
+`archive_init_metadata` JSON (`schema_version` and `records`). Consumers must
+independently verify that authority chain and recompute raw rowset/subset hashes
+against externally supplied, pinned reference sources. Producer-generated hash
+strings alone are insufficient. The existing observed checkpoint calculation is
+unchanged; this extension supplies no missing-stream1300 fallback.
+
+Read-only real-input preflight of all626 eligible rows found273 canonical
+sex/ID keys:247 with pre2027 primary rows,25 archive policies and one newcomer
+policy. No other first2027-only primary identity was found. Separately,225 of
+those247 prior rows fail PR166's strict required-stream-field check (535 event
+rows); only22/56 rows currently pass it. This is a representation restriction
+relative to the legacy loader's explicit blank-to-BASE rule, not proof of lost
+rating history. The evidence is routed to a separate stream-checkpoint review;
+this source leaves that gate unchanged and must not run the real job yet.
