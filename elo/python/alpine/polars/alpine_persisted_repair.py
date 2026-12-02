@@ -38,6 +38,12 @@ from alpine_repair_common import (
     check_stamp,
 )
 from alpine_repair_identity import import_reviewed_bindings
+from alpine_reconciliation_evidence import Reconciliation
+from alpine_existing_primary_reconciliation import (
+    check_plan as check_reconciled_plan,
+    expanded_hashes,
+    validate_field as validate_reconciled_field,
+)
 from alpine_history_stream import history_snapshot, CompatibilityProjection
 from alpine_stream_checkpoint import (
     validate_stream_policy,
@@ -91,6 +97,9 @@ EVENT_FIELDS = (
 def source_code_sha256():
     names = (
         "alpine_repair_common.py",
+        "alpine_reconciliation_constants.py",
+        "alpine_reconciliation_evidence.py",
+        "alpine_existing_primary_reconciliation.py",
         "alpine_history_stream.py",
         "alpine_archive_init.py",
         "alpine_stream_checkpoint.py",
@@ -463,6 +472,14 @@ def prepare_inputs(
     history_spool_root=None,
 ):
     """Read/validate only. Never calls rating update or K calculations."""
+    reconciliation = None
+    if plan.get("identity_reconciliation") is not None:
+        require(
+            plan.get("newcomer_admission") is None,
+            "reconciliation forbids N1/newcomer fallback",
+        )
+        reconciliation = Reconciliation(plan["identity_reconciliation"])
+        check_reconciled_plan(plan, reconciliation)
     selected = None
     if plan.get("stream_checkpoint") is not None:
         require(
@@ -471,7 +488,15 @@ def prepare_inputs(
             or plan.get("checkpoint_selection") is not None,
             "reviewed stream scope requires checkpoint selection authority",
         )
-        policy, _ = pinned_json(plan["stream_checkpoint"]["policy"], root)
+        if reconciliation is not None:
+            policy = reconciliation.S
+        else:
+            policy, _ = pinned_json(plan["stream_checkpoint"]["policy"], root)
+            require(
+                policy["schema_id"]
+                != "nordicnumbers.root-alpine-stream-checkpoint-policy/v2",
+                "expanded stream requires reconciliation AND selector",
+            )
         selected = {(r["sex"], r["canonical_athlete_id"]) for r in policy["records"]}
     histories = {
         sex: history_input(
@@ -493,9 +518,17 @@ def prepare_inputs(
             "scoped selection requires stream checkpoint authority",
         )
         selection_policy, selection_files = load_authority(
-            plan["checkpoint_selection"], root, policy
+            plan["checkpoint_selection"], root, policy, reconciliation=reconciliation
         )
-        source_selection = select_sources(histories, selection_policy, policy, STREAMS)
+        source_selection = select_sources(
+            histories,
+            selection_policy,
+            policy,
+            STREAMS,
+            authority_sha256=plan["checkpoint_selection"]["sha256"]
+            if reconciliation is not None
+            else None,
+        )
     registry, observations, raw_performance, base = [], [], {}, {}
     local_keys, event_ids, row_counts = set(), set(), Counter()
     for spec in plan["events"]:
@@ -587,6 +620,9 @@ def prepare_inputs(
     identity_map, identity_sha = import_reviewed_bindings(
         plan["identity"], root, list(base.values())
     )
+    if reconciliation is not None:
+        identity_map = reconciliation.binding(identity_map)
+        identity_sha = digest(jsonl_bytes(identity_map))
     cold_states = {}
     newcomer_binding = None
     if plan.get("newcomer_admission") is not None:
@@ -690,6 +726,9 @@ def prepare_inputs(
     )
     archive_descriptors = []
     archive_files = dict(selection_files)
+    if reconciliation is not None:
+        archive_files.update(reconciliation.files)
+        validate_reconciled_field(observations, reconciliation)
     if plan.get("archive_initialization") is not None:
         spec = plan["archive_initialization"]
         primary_keys = {
@@ -706,7 +745,13 @@ def prepare_inputs(
     if plan.get("stream_checkpoint") is not None:
         spec = plan["stream_checkpoint"]
         stream_descriptors = validate_stream_policy(
-            spec, root, histories, observations, STREAMS, PREVIOUS_COLUMNS
+            spec,
+            root,
+            histories,
+            observations,
+            STREAMS,
+            PREVIOUS_COLUMNS,
+            reconciliation=reconciliation,
         )
         state_coverage = validate_checkpoint_scope(
             plan["checkpoint_scope_policy"],
@@ -727,7 +772,17 @@ def prepare_inputs(
                 ]
                 if cold_states
                 else None,
+                **(
+                    {
+                        "identity_reconciliation_policy_sha256": reconciliation.contract[
+                            "identity_implementation_policy"
+                        ]["sha256"]
+                    }
+                    if reconciliation is not None
+                    else {}
+                ),
             },
+            reconciliation=reconciliation,
         )
         selected_keys = (
             {(d["sex"], d["canonical_athlete_id"]) for d in stream_descriptors}
@@ -739,10 +794,16 @@ def prepare_inputs(
             "scoped checkpoint forbids extra generic admissions",
         )
         for key in ("policy", "proposal", "evidence"):
-            archive_files["stream_checkpoint_" + key] = pinned_bytes(spec[key], root)[0]
-        archive_files["checkpoint_scope_policy"] = pinned_bytes(
-            plan["checkpoint_scope_policy"], root
-        )[0]
+            archive_files["stream_checkpoint_" + key] = (
+                reconciliation.bytes_for(spec[key], root)
+                if reconciliation is not None
+                else pinned_bytes(spec[key], root)[0]
+            )
+        archive_files["checkpoint_scope_policy"] = (
+            reconciliation.control_bytes["complete_scope_policy"]
+            if reconciliation is not None
+            else pinned_bytes(plan["checkpoint_scope_policy"], root)[0]
+        )
     states = checkpoint(
         histories,
         admission["records"],
@@ -812,6 +873,7 @@ def prepare_inputs(
         "stream_descriptors": stream_descriptors,
         "state_coverage": state_coverage,
         "checkpoint_selection": source_selection,
+        "identity_reconciliation_inputs": plan.get("identity_reconciliation"),
     }
 
 
@@ -1256,7 +1318,11 @@ def write_candidate(
             "production_selection": False,
         }
         (staging / "manifest.json").write_bytes(canonical_bytes(manifest) + b"\n")
-        validate_bundle(staging, digest((staging / "manifest.json").read_bytes()))
+        validate_bundle(
+            staging,
+            digest((staging / "manifest.json").read_bytes()),
+            reconciliation_inputs=prepared.get("identity_reconciliation_inputs"),
+        )
         require(
             sum(p.stat().st_size for p in staging.iterdir()) <= 100 * 1024 * 1024,
             "candidate exceeds 100MiB artifact budget",
@@ -1302,7 +1368,7 @@ def write_candidate(
             shutil.rmtree(staging)
 
 
-def validate_bundle(root, expected_manifest_sha256):
+def validate_bundle(root, expected_manifest_sha256, *, reconciliation_inputs=None):
     data = (root / "manifest.json").read_bytes()
     require(
         digest(data) == expected_manifest_sha256,
@@ -1376,6 +1442,18 @@ def validate_bundle(root, expected_manifest_sha256):
         digest(jsonl_bytes(rows["checkpoint"])) == m["checkpoint_sha256"],
         "checkpoint rowset changed",
     )
+    reconciliation = None
+    reconcile_members = {
+        k for k in m["files"] if k.startswith("identity_reconciliation_")
+    }
+    if reconcile_members:
+        reconciliation = Reconciliation(reconciliation_inputs, bundle=root, manifest=m)
+        require(
+            reconcile_members == set(reconciliation.roles),
+            "missing/extra reconciliation roles",
+        )
+        reconciliation.validate_binding(rows["identity_map"])
+        validate_reconciled_field(rows["observations"], reconciliation)
     saved_source_selection = None
     saved_stream_authority = None
     if any(r.get("checkpoint_representation") is not None for r in rows["checkpoint"]):
@@ -1386,6 +1464,21 @@ def validate_bundle(root, expected_manifest_sha256):
             "saved reviewed stream scope requires checkpoint selection authority",
         )
         saved_policy = parse_json(relative_file(root, spref["path"]).read_bytes())
+        if (
+            saved_policy["schema_id"]
+            == "nordicnumbers.root-alpine-stream-checkpoint-policy/v2"
+        ):
+            require(
+                reconciliation is not None
+                and "checkpoint_selection_policy" in m["files"],
+                "saved expanded stream requires reconciliation AND selector",
+            )
+            require(saved_policy == reconciliation.S, "saved expanded policy differs")
+        else:
+            require(
+                reconciliation is None,
+                "reconciliation cannot use legacy stream fallback",
+            )
         eref = m["files"]["stream_checkpoint_evidence"]
         require(
             saved_policy["evidence_sha256"] == eref["sha256"],
@@ -1399,8 +1492,15 @@ def validate_bundle(root, expected_manifest_sha256):
             len(erows) == len(saved_evidence["records"]),
             "duplicate saved stream evidence key",
         )
+        if reconciliation is not None:
+            extension = reconciliation.M["stream_evidence_extension"]
+            ek = (extension["sex"], extension["canonical_athlete_id"])
+            require(ek not in erows, "reconciliation extension overlaps base evidence")
+            erows[ek] = extension
         if "checkpoint_selection_policy" in m["files"]:
-            saved_source_selection = saved_selection(root, m, saved_policy, STREAMS)
+            saved_source_selection = saved_selection(
+                root, m, saved_policy, STREAMS, reconciliation=reconciliation
+            )
         saved_stream_authority = (erows, saved_selected_sources(root, m, saved_policy))
     if "checkpoint_selection_proof" in m["files"]:
         require(

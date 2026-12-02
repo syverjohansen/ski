@@ -36,7 +36,11 @@ class SelectionError(RepairError):
         super().__init__("checkpoint source selection blocked: " + str(diagnostics))
 
 
-def load_authority(ref, root, stream_policy, dependencies=None):
+def load_authority(ref, root, stream_policy, dependencies=None, *, reconciliation=None):
+    if reconciliation is not None:
+        from alpine_existing_primary_reconciliation import load_selector
+
+        return load_selector(ref, root, stream_policy, reconciliation, dependencies)
     require(
         ref["sha256"] == AUTHORITY_SHA256, "unapproved checkpoint selection authority"
     )
@@ -106,7 +110,7 @@ def source_ref(record, revision, sourcepath):
     }
 
 
-def select_sources(histories, policy, stream_policy, streams):
+def select_sources(histories, policy, stream_policy, streams, *, authority_sha256=None):
     """Exhaust complete scoped prefix before accepting any references.
 
     Retain compact per-order signatures, not all historical row dictionaries.
@@ -326,7 +330,7 @@ def select_sources(histories, policy, stream_policy, streams):
         raise SelectionError(diagnostics)
     proof = {
         "schema_id": "nordicnumbers.alpine-checkpoint-selection-proof/v1",
-        "authority_sha256": AUTHORITY_SHA256,
+        "authority_sha256": authority_sha256 or AUTHORITY_SHA256,
         "scoped_prefix_rows": count,
         "tie_groups": len(seen_ties),
         "records": records,
@@ -334,7 +338,9 @@ def select_sources(histories, policy, stream_policy, streams):
     return {"selected": {k: r for k, (_, r) in selected.items()}, "proof": proof}
 
 
-def saved_selection(bundle_root, manifest, stream_policy, streams):
+def saved_selection(
+    bundle_root, manifest, stream_policy, streams, *, reconciliation=None
+):
     """Recompute from actual consumed compatibility bytes, not saved claims."""
     import hashlib
     from alpine_history_stream import VerifiedCSV
@@ -352,6 +358,7 @@ def saved_selection(bundle_root, manifest, stream_policy, streams):
             }
             for name in DEPENDENCIES
         },
+        reconciliation=reconciliation,
     )
 
     def prefix(sex, label):
@@ -380,7 +387,13 @@ def saved_selection(bundle_root, manifest, stream_policy, streams):
         }
         for sex, label in (("M", "men"), ("L", "ladies"))
     }
-    selection = select_sources(histories, policy, stream_policy, streams)
+    selection = select_sources(
+        histories,
+        policy,
+        stream_policy,
+        streams,
+        authority_sha256=ref["sha256"] if reconciliation is not None else None,
+    )
     r = refs["checkpoint_selection_proof"]
     proof, _ = pinned_json({"path": r["path"], "sha256": r["sha256"]}, bundle_root)
     require(
