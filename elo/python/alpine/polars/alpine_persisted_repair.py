@@ -47,6 +47,8 @@ from alpine_stream_checkpoint import (
     validate_checkpoint_scope,
     REPRESENTATION as STREAM_REPRESENTATION,
 )
+from alpine_checkpoint_selection import load_authority, select_sources, saved_selection
+import alpine_checkpoint_selection as checkpoint_selection
 from alpine_archive_init import (
     validate_archive_authority,
     archive_state,
@@ -92,6 +94,7 @@ def source_code_sha256():
         "alpine_history_stream.py",
         "alpine_archive_init.py",
         "alpine_stream_checkpoint.py",
+        "alpine_checkpoint_selection.py",
         "alpine_repair_identity.py",
         "alpine_repair_admission.py",
         "alpine_persisted_repair.py",
@@ -200,16 +203,67 @@ def checked_ratings(values):
 
 
 def checkpoint(
-    histories, admissions, admission_sha, *, selected_keys=None, stream_descriptors=None
+    histories,
+    admissions,
+    admission_sha,
+    *,
+    selected_keys=None,
+    stream_descriptors=None,
+    source_selection=None,
 ):
     stream_by_key = {
         (d["sex"], d["canonical_athlete_id"]): d for d in (stream_descriptors or [])
     }
+    if source_selection is not None:
+        require(
+            set(source_selection["selected"]) == set(stream_by_key),
+            "selected source/stream descriptor key set differs",
+        )
+    if source_selection is not None:
+        # Validate the COMPLETE reference set before the first numeric transform,
+        # including keys in a later sex/identity iteration.
+        proofs = {
+            (d["sex"], d["canonical_athlete_id"]): d
+            for d in source_selection["proof"]["records"]
+        }
+        require(
+            len(proofs) == len(source_selection["proof"]["records"])
+            and set(proofs) == set(stream_by_key),
+            "selection proof key set differs",
+        )
+        for key, r in source_selection["selected"].items():
+            d = stream_by_key[key]
+            proof = proofs[key]
+            require(
+                proof["selected_source"] == d["selected_row"]
+                and proof["selected_raw_record_sha256"] == r["sha256"]
+                and proof["selected_source"]["csv_line"] == r["line"]
+                and proof["selected_source"]["full_row_sha256"] == object_hash(r["row"])
+                and proof["stream_references"]
+                == {
+                    stream: cell["last_accepted_prefix_stream_update"]
+                    for stream, cell in d["cells"].items()
+                },
+                "selected references differ from independently validated stream descriptor",
+            )
     result = {}
     for sex, h in histories.items():
         latest = {}
         updates = {}
-        for r in h["prefix"]:
+        selected_records = (
+            [r for k, r in source_selection["selected"].items() if k[0] == sex]
+            if source_selection is not None
+            else h["prefix"]
+        )
+        proof_by_key = (
+            {
+                (d["sex"], d["canonical_athlete_id"]): d
+                for d in source_selection["proof"]["records"]
+            }
+            if source_selection
+            else {}
+        )
+        for r in selected_records:
             row = r["row"]
             key = (sex, row["ID"])
             if selected_keys is not None and key not in selected_keys:
@@ -223,7 +277,18 @@ def checkpoint(
                 )
             if previous is None or order > previous[0]:
                 latest[key] = (order, r)
-            if row["Event"] != "Offseason":
+            if source_selection is not None:
+                proof = proof_by_key[key]
+                require(
+                    proof["selected_source"]["full_row_sha256"] == object_hash(row)
+                    and proof["selected_source"]["csv_line"] == r["line"]
+                    and proof["selected_raw_record_sha256"] == r["sha256"],
+                    "selected checkpoint proof changed before materialization",
+                )
+                for stream, ref in proof["stream_references"].items():
+                    if ref is not None:
+                        updates[(*key, stream)] = (None, ref["csv_line"])
+            elif row["Event"] != "Offseason":
                 for s in STREAMS:
                     if stream_includes(s, row["Distance"]):
                         update_key = (*key, s)
@@ -241,6 +306,17 @@ def checkpoint(
                     and stream_descriptor["selected_row"]["csv_line"] == r["line"],
                     "materialized stream checkpoint source differs",
                 )
+                if source_selection is not None:
+                    require(
+                        proof_by_key[key]["selected_source"]
+                        == stream_descriptor["selected_row"]
+                        and proof_by_key[key]["stream_references"]
+                        == {
+                            stream: cell["last_accepted_prefix_stream_update"]
+                            for stream, cell in stream_descriptor["cells"].items()
+                        },
+                        "selected references differ from independently validated stream descriptor",
+                    )
                 ratings, provenance = materialize_stream_checkpoint(stream_descriptor)
             else:
                 ratings = {
@@ -389,6 +465,12 @@ def prepare_inputs(
     """Read/validate only. Never calls rating update or K calculations."""
     selected = None
     if plan.get("stream_checkpoint") is not None:
+        require(
+            plan["stream_checkpoint"]["policy"]["sha256"]
+            != checkpoint_selection.STREAM_POLICY_SHA256
+            or plan.get("checkpoint_selection") is not None,
+            "reviewed stream scope requires checkpoint selection authority",
+        )
         policy, _ = pinned_json(plan["stream_checkpoint"]["policy"], root)
         selected = {(r["sex"], r["canonical_athlete_id"]) for r in policy["records"]}
     histories = {
@@ -403,6 +485,17 @@ def prepare_inputs(
         )
         for sex in ("M", "L")
     }
+    source_selection = None
+    selection_files = {}
+    if plan.get("checkpoint_selection") is not None:
+        require(
+            selected is not None,
+            "scoped selection requires stream checkpoint authority",
+        )
+        selection_policy, selection_files = load_authority(
+            plan["checkpoint_selection"], root, policy
+        )
+        source_selection = select_sources(histories, selection_policy, policy, STREAMS)
     registry, observations, raw_performance, base = [], [], {}, {}
     local_keys, event_ids, row_counts = set(), set(), Counter()
     for spec in plan["events"]:
@@ -596,7 +689,7 @@ def prepare_inputs(
         "state admission authority binding mismatch",
     )
     archive_descriptors = []
-    archive_files = {}
+    archive_files = dict(selection_files)
     if plan.get("archive_initialization") is not None:
         spec = plan["archive_initialization"]
         primary_keys = {
@@ -656,6 +749,7 @@ def prepare_inputs(
         plan["state_admissions"]["sha256"],
         selected_keys=selected_keys,
         stream_descriptors=stream_descriptors if initialize_stream_states else None,
+        source_selection=source_selection if initialize_stream_states else None,
     )
     stream_by_key = {
         (d["sex"], d["canonical_athlete_id"]): d for d in stream_descriptors
@@ -717,6 +811,7 @@ def prepare_inputs(
         "archive_authority_files": archive_files,
         "stream_descriptors": stream_descriptors,
         "state_coverage": state_coverage,
+        "checkpoint_selection": source_selection,
     }
 
 
@@ -887,6 +982,11 @@ def calculate_candidate(plan, prepared):
         "compatibility": csv_outputs,
         "authority_files": prepared.get("archive_authority_files", {}),
         **(
+            {"checkpoint_selection_proof": prepared["checkpoint_selection"]["proof"]}
+            if prepared.get("checkpoint_selection") is not None
+            else {}
+        ),
+        **(
             {
                 "stream_checkpoint_metadata": {
                     "schema_version": "nordicnumbers.alpine-stream-checkpoint-metadata/v1",
@@ -999,6 +1099,11 @@ def write_candidate(
             "events": len(p["registry"]),
             "rating_generation_performed": False,
             "plan_sha256": expected_plan_sha256,
+            **(
+                {"checkpoint_selection_proof": p["checkpoint_selection"]["proof"]}
+                if p.get("checkpoint_selection") is not None
+                else {}
+            ),
         }
     release, _ = pinned_json(
         {"path": str(release_receipt), "sha256": expected_release_sha256}, root
@@ -1271,9 +1376,15 @@ def validate_bundle(root, expected_manifest_sha256):
         digest(jsonl_bytes(rows["checkpoint"])) == m["checkpoint_sha256"],
         "checkpoint rowset changed",
     )
+    saved_source_selection = None
     saved_stream_authority = None
     if any(r.get("checkpoint_representation") is not None for r in rows["checkpoint"]):
         spref = m["files"]["stream_checkpoint_policy"]
+        require(
+            spref["sha256"] != checkpoint_selection.STREAM_POLICY_SHA256
+            or "checkpoint_selection_policy" in m["files"],
+            "saved reviewed stream scope requires checkpoint selection authority",
+        )
         saved_policy = parse_json(relative_file(root, spref["path"]).read_bytes())
         eref = m["files"]["stream_checkpoint_evidence"]
         require(
@@ -1288,7 +1399,14 @@ def validate_bundle(root, expected_manifest_sha256):
             len(erows) == len(saved_evidence["records"]),
             "duplicate saved stream evidence key",
         )
+        if "checkpoint_selection_policy" in m["files"]:
+            saved_source_selection = saved_selection(root, m, saved_policy, STREAMS)
         saved_stream_authority = (erows, saved_selected_sources(root, m, saved_policy))
+    if "checkpoint_selection_proof" in m["files"]:
+        require(
+            saved_source_selection is not None,
+            "selection proof lacks independently verified authority",
+        )
     state = {}
     for s in rows["checkpoint"]:
         check_stamp(s, "state_sha256")
@@ -1894,7 +2012,16 @@ def main(argv=None):
     except (RepairError, ValueError, KeyError, OSError) as error:
         print(
             json.dumps(
-                {"status": "blocked", "error": str(error), "publication_ready": False}
+                {
+                    "status": "blocked",
+                    "error": str(error),
+                    "publication_ready": False,
+                    **(
+                        {"checkpoint_selection_diagnostics": error.diagnostics}
+                        if hasattr(error, "diagnostics")
+                        else {}
+                    ),
+                }
             )
         )
         return 2
