@@ -311,3 +311,12 @@ all1976 cells with an error sentinel on the numeric materializer. No real vector
 archive/newcomer state, Elo update or bundle was created. Producer/consumer
 personal source review, coherent source integration, current input/authority
 receipts and a new resource-bound execution release still precede any real job.
+
+Saved-bundle validation reconstructs the complete mixed-cell descriptor from the
+actual pinned policy/evidence records and root-approved raw prefix record before
+materializing it. Exact typed source/origin/raw/column/transform/update proof and
+top-level metadata must match; membership in the bundle's own metadata and a
+copied policy-record hash do not provide authority. A declared blank BASE cannot
+be retagged as observed1300 even when all internal hashes and numeric ratings
+remain consistent. Root/athlete/source/experience bindings are checked separately
+from the candidate's self-consistency.

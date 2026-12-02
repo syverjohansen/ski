@@ -39,6 +39,8 @@ from alpine_repair_common import (
 from alpine_repair_identity import import_reviewed_bindings
 from alpine_stream_checkpoint import (
     validate_stream_policy,
+    saved_selected_sources,
+    bind_saved_stream_descriptor,
     materialize_stream_checkpoint,
     validate_checkpoint_scope,
     REPRESENTATION as STREAM_REPRESENTATION,
@@ -1268,6 +1270,24 @@ def validate_bundle(root, expected_manifest_sha256):
         digest(jsonl_bytes(rows["checkpoint"])) == m["checkpoint_sha256"],
         "checkpoint rowset changed",
     )
+    saved_stream_authority = None
+    if any(r.get("checkpoint_representation") is not None for r in rows["checkpoint"]):
+        spref = m["files"]["stream_checkpoint_policy"]
+        saved_policy = parse_json(relative_file(root, spref["path"]).read_bytes())
+        eref = m["files"]["stream_checkpoint_evidence"]
+        require(
+            saved_policy["evidence_sha256"] == eref["sha256"],
+            "saved stream evidence authority mismatch",
+        )
+        saved_evidence = parse_json(relative_file(root, eref["path"]).read_bytes())
+        erows = {
+            (r["sex"], r["canonical_athlete_id"]): r for r in saved_evidence["records"]
+        }
+        require(
+            len(erows) == len(saved_evidence["records"]),
+            "duplicate saved stream evidence key",
+        )
+        saved_stream_authority = (erows, saved_selected_sources(root, m, saved_policy))
     state = {}
     for s in rows["checkpoint"]:
         check_stamp(s, "state_sha256")
@@ -1396,7 +1416,42 @@ def validate_bundle(root, expected_manifest_sha256):
                 and d["policy_record_sha256"] == s["stream_checkpoint_record_sha256"],
                 "mixed stream metadata differs",
             )
-            expected_values, expected_provenance = materialize_stream_checkpoint(d)
+            evidence_records, selected_sources = saved_stream_authority
+            sk = (s["sex"], s["canonical_athlete_id"])
+            require(sk in evidence_records, "saved stream evidence record missing")
+            expected_descriptor = bind_saved_stream_descriptor(
+                d,
+                records[0],
+                evidence_records[sk],
+                policy_sha256=pref["sha256"],
+                evidence_sha256=m["files"]["stream_checkpoint_evidence"]["sha256"],
+                source_history_sha256=m["source_history_sha256"][s["sex"]],
+                source_rule_sha256=digest(
+                    Path(__file__)
+                    .with_name("alpine_results_elo_replay.py")
+                    .read_bytes()
+                ),
+                selected_source=selected_sources[sk],
+                streams=STREAMS,
+                previous=PREVIOUS_COLUMNS,
+            )
+            require(
+                s["source_row_sha256"]
+                == expected_descriptor["selected_raw_record_sha256"]
+                and s["source_row_identity"]
+                == {
+                    "history_sha256": expected_descriptor["source_history_sha256"],
+                    "line": expected_descriptor["selected_row"]["csv_line"],
+                }
+                and s["experience"]
+                == integer(
+                    expected_descriptor["source_experience"], "saved source experience"
+                ),
+                "saved checkpoint source/experience differs",
+            )
+            expected_values, expected_provenance = materialize_stream_checkpoint(
+                expected_descriptor
+            )
             require(
                 s["ratings"] == expected_values
                 and s["stream_cell_provenance"] == expected_provenance,

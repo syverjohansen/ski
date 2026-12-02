@@ -451,3 +451,180 @@ def validate_checkpoint_scope(
         "full_historical_pool_coverage": False,
         "future_uncovered_identity_policy": "reject_no_fallback",
     }
+
+
+def saved_selected_sources(bundle_root, manifest, policy):
+    """Find root-approved original rows in the unchanged compatibility prefix.
+
+    Retain only selected records, not a second full in-memory history. Root row
+    hashes identify records; source line identities stay those of the authority.
+    """
+    import csv
+
+    targets = {(p["sex"], p["canonical_athlete_id"]): p for p in policy["records"]}
+    require(
+        len(targets) == len(policy["records"]), "duplicate saved stream authority key"
+    )
+    found = {}
+    for sex, label in [("M", "men"), ("L", "ladies")]:
+        ref = manifest["files"][label + "_classified_history"]
+        path = relative_file(bundle_root, ref["path"])
+        with path.open("rb") as handle:
+            record_bytes = []
+
+            def lines():
+                for line in handle:
+                    record_bytes.append(line)
+                    yield line.decode("utf-8-sig")
+
+            reader = csv.DictReader(lines())
+            reader.fieldnames
+            record_bytes.clear()
+            for row in reader:
+                raw = b"".join(record_bytes)
+                record_bytes.clear()
+                key = (sex, row["ID"])
+                p = targets.get(key)
+                if p is None or int(row["Season"]) >= 2027:
+                    continue
+                expected = p["selected_row"]
+                if (row["Date"], int(row["Season"]), int(row["Race"])) != (
+                    expected["date"],
+                    expected["season"],
+                    expected["race"],
+                ):
+                    continue
+                require(key not in found, "ambiguous saved selected stream row")
+                require(
+                    object_hash(row) == expected["full_row_sha256"],
+                    "saved selected row differs from root authority",
+                )
+                found[key] = {"row": row, "sha256": digest(raw)}
+    require(
+        set(found) == set(targets), "saved bundle lacks root-approved stream source row"
+    )
+    return found
+
+
+def bind_saved_stream_descriptor(
+    descriptor,
+    approved,
+    evidence,
+    *,
+    policy_sha256,
+    evidence_sha256,
+    source_history_sha256,
+    source_rule_sha256,
+    selected_source,
+    streams,
+    previous,
+):
+    """Independently reconstruct every descriptor field from external authority.
+
+    A copied policy-record hash and self-consistent numeric1300 never authorize
+    changing declared empty BASE into observed finite evidence.
+    """
+    d = descriptor
+    p = approved
+    ev = evidence
+    row = selected_source["row"]
+    require(
+        (p["sex"], p["canonical_athlete_id"])
+        == (ev["sex"], ev["canonical_athlete_id"]),
+        "saved stream authority identity differs",
+    )
+    require(
+        p["identity_evidence_record_sha256"] == object_hash(ev)
+        and p["selected_row"] == ev["selected_row"]
+        and p["selected_row"]["full_row_sha256"] == object_hash(row),
+        "saved stream identity/selected evidence binding differs",
+    )
+    transform = (
+        ROLLOVER
+        if row["Event"] == "Offseason" and int(row["Season"]) == 2026
+        else DIRECT
+    )
+    require(
+        p["transform"] == transform
+        and p["preserve_original_experience_and_identity_metadata"] is True,
+        "saved stream transform/identity authority differs",
+    )
+    pc = {c["stream"]: c for c in p["cells"]}
+    ec = {c["stream"]: c for c in ev["cells"]}
+    require(
+        len(pc) == len(p["cells"]) == len(ec) == len(ev["cells"]) == len(streams)
+        and set(pc) == set(ec) == set(streams),
+        "saved stream evidence membership differs",
+    )
+    cells = {}
+    for stream in streams:
+        a = pc[stream]
+        proof = ec[stream]
+        col = previous[stream] if transform == ROLLOVER else stream
+        raw = row.get(col)
+        kind = status(raw)
+        tag = OBSERVED if kind == "finite" else DECLARED
+        require(kind in ("finite", "blank"), "invalid saved stream source scalar")
+        require(
+            a["source_cell_evidence_sha256"] == object_hash(proof)
+            and a["source_column"] == col
+            and a["source_row_sha256"] == object_hash(row),
+            "saved stream approved cell proof differs",
+        )
+        require(
+            proof["selected_cell"]
+            == {
+                **p["selected_row"],
+                "column": col,
+                "raw_value": raw,
+                "cell_status": kind,
+            },
+            "saved stream selected cell authority differs",
+        )
+        require(
+            a["approved_origin_tag"] == tag
+            and a["actual_value_or_state_generated"] is False,
+            "saved stream approved origin differs",
+        )
+        earlier = proof["earlier_finite_either_column_count"]
+        participation = proof["accepted_stream_participation_rows"]
+        last = proof["latest_accepted_stream_participation"]
+        if kind == "blank":
+            require(
+                earlier == 0 and participation == 0 and last is None,
+                "saved BASE source has prior observation",
+            )
+        cells[stream] = {
+            "origin_tag": tag,
+            "source_column": col,
+            "source_cell_evidence_sha256": object_hash(proof),
+            "source_row_sha256": object_hash(row),
+            "raw_value": raw,
+            "transform": transform,
+            "transform_applied_once": False,
+            "derived_value_status": "pending_released_transform",
+            "last_accepted_prefix_stream_update": last,
+            "earlier_finite_either_column_count": earlier,
+            "accepted_stream_participation_rows": participation,
+        }
+    expected = {
+        "sex": p["sex"],
+        "canonical_athlete_id": p["canonical_athlete_id"],
+        "representation": REPRESENTATION,
+        "policy_sha256": policy_sha256,
+        "policy_record_sha256": root_record_hash(p),
+        "evidence_sha256": evidence_sha256,
+        "identity_evidence_record_sha256": object_hash(ev),
+        "source_history_sha256": source_history_sha256,
+        "source_rule_sha256": source_rule_sha256,
+        "selected_row": p["selected_row"],
+        "selected_raw_record_sha256": selected_source["sha256"],
+        "source_experience": row["Exp"],
+        "transform": transform,
+        "cells": cells,
+    }
+    require(
+        object_hash(d) == object_hash(expected),
+        "saved stream descriptor differs from root policy and pinned evidence",
+    )
+    return expected
