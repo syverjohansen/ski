@@ -258,6 +258,83 @@ class HistoryStreamTests(unittest.TestCase):
             with self.assertRaisesRegex(RepairError, "complete CSV record"):
                 history_input(ref, root, "L")
 
+    def test_synthetic_history_heap_budget(self):
+        import tracemalloc
+
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            path = root / "synthetic.csv"
+            original = legacy_history(fixture(path))
+            row = dict(original["prefix"][0]["row"])
+            with path.open("w", newline="") as file:
+                writer = csv.DictWriter(
+                    file, fieldnames=original["fields"], lineterminator="\r\n"
+                )
+                writer.writeheader()
+                for i in range(15000):
+                    row.update(ID=str(i % 1000), Race=str(i + 1))
+                    writer.writerow(row)
+            with path.open("rb") as file:
+                ref = {
+                    "path": str(path),
+                    "sha256": hashlib.file_digest(file, "sha256").hexdigest(),
+                }
+            own_trace = not tracemalloc.is_tracing()
+            if own_trace:
+                tracemalloc.start()
+            baseline = tracemalloc.get_traced_memory()[0]
+            tracemalloc.reset_peak()
+            history = None
+            try:
+                history = history_input(
+                    ref, root, "L", selected_ids={"1"}, spool_directory=root
+                )
+                peak = tracemalloc.get_traced_memory()[1] - baseline
+                self.assertEqual(history["prefix_count"], 15000)
+                self.assertLess(
+                    peak,
+                    4 * 1024**2,
+                    "history must not retain whole-file buffers or row dictionaries",
+                )
+            finally:
+                if history is not None:
+                    history["_snapshot"].close()
+                if own_trace:
+                    tracemalloc.stop()
+
+    def test_actual_fictional_writer_never_materializes_prefix_bytes(self):
+        from test_alpine_stream_checkpoint import stream_fixture
+        from test_alpine_persisted_repair import dump
+        from alpine_persisted_repair import write_candidate
+        from alpine_history_stream import PrefixSnapshot
+
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            plan, path, output, _, _, _ = stream_fixture(root)
+            plan_sha = hashlib.sha256(path.read_bytes()).hexdigest()
+            release = dump(
+                root / "fictional-release.json",
+                {
+                    "phase": "isolated_rating_candidate",
+                    "plan_sha256": plan_sha,
+                    "source_code_sha256": plan["source_code_sha256"],
+                    "execution_released": True,
+                },
+            )
+            with patch.object(
+                PrefixSnapshot,
+                "read_bytes",
+                side_effect=AssertionError("writer must transfer the spool"),
+            ):
+                result = write_candidate(
+                    path,
+                    plan_sha,
+                    output,
+                    release_receipt=Path(release["path"]),
+                    expected_release_sha256=release["sha256"],
+                )
+            self.assertEqual(result["status"], "candidate_complete_not_published")
+
     def test_metadata_proofs_match_literal_reference_rows(self):
         from test_alpine_stream_checkpoint import stream_fixture
         from alpine_stream_checkpoint import validate_stream_policy
