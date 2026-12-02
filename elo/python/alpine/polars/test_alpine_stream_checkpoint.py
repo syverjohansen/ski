@@ -445,7 +445,7 @@ class StreamPrefixGuardTests(unittest.TestCase):
 
     def test_recomputed_earlier_finite_and_participation_cannot_be_hidden(self):
         for field, value in [("Downhill_Pelo", "1400"), ("Distance", "Downhill")]:
-            histories = copy.deepcopy(self.histories)
+            histories = copy.deepcopy({sex: {**h, "prefix": list(h["prefix"])} for sex, h in self.histories.items()})
             row = next(
                 r["row"]
                 for r in histories["L"]["prefix"]
@@ -466,7 +466,7 @@ class StreamPrefixGuardTests(unittest.TestCase):
                 )
 
     def test_ambiguous_latest_order_rejects(self):
-        histories = copy.deepcopy(self.histories)
+        histories = copy.deepcopy({sex: {**h, "prefix": list(h["prefix"])} for sex, h in self.histories.items()})
         row = max(
             (r for r in histories["L"]["prefix"] if r["row"]["ID"] == "1"), key=order
         )

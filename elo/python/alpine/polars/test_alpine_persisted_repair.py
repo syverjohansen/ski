@@ -304,10 +304,10 @@ class PersistedRepairTests(SyntheticRepairCase):
             any(t["result_status"] == "DNS1" for t in r["rating_transitions"])
         )
         for sex, data in r["compatibility"].items():
-            self.assertTrue(data.startswith(p["histories"][sex]["prefix_bytes"]))
+            self.assertTrue(bytes(data).startswith(p["histories"][sex]["prefix_bytes"]))
             suffix = [
                 x
-                for x in csv.DictReader(io.StringIO(data.decode()))
+                for x in csv.DictReader(io.StringIO(bytes(data).decode()))
                 if x["Season"] == "2027"
             ]
             self.assertEqual(len(suffix), 3)
@@ -644,7 +644,7 @@ class BundleSemanticTests(SyntheticRepairCase):
         original = p.read_bytes()
         p.write_bytes(original.replace(b",Pelo,", b",Elo,", 1))
         self.plan["histories"]["M"] = pin(p)
-        with self.assertRaisesRegex(RepairError, "duplicate history header"):
+        with self.assertRaisesRegex(RepairError, "duplicate.*header"):
             self.prepared()
         p.write_bytes(original.replace(b",1402,", b",nan,"))
         self.plan["histories"]["M"] = pin(p)

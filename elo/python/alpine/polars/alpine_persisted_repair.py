@@ -13,6 +13,7 @@ import csv
 import io
 import json
 import os
+import hashlib
 import shutil
 import tempfile
 from collections import Counter
@@ -37,6 +38,7 @@ from alpine_repair_common import (
     check_stamp,
 )
 from alpine_repair_identity import import_reviewed_bindings
+from alpine_history_stream import history_snapshot, CompatibilityProjection
 from alpine_stream_checkpoint import (
     validate_stream_policy,
     saved_selected_sources,
@@ -87,6 +89,7 @@ EVENT_FIELDS = (
 def source_code_sha256():
     names = (
         "alpine_repair_common.py",
+        "alpine_history_stream.py",
         "alpine_archive_init.py",
         "alpine_stream_checkpoint.py",
         "alpine_repair_identity.py",
@@ -128,15 +131,9 @@ def read_plan(path, expected_sha256):
     return p
 
 
-def history_input(ref, root, sex):
-    data, path = pinned_bytes(ref, root)
-    # csv.reader.line_num identifies complete records, including quoted newlines.
-    text = data.decode("utf-8-sig")
-    lines = text.splitlines(keepends=True)
-    raw_lines = data.splitlines(keepends=True)
-    reader = csv.reader(lines)
-    fields = next(reader)
-    require(len(fields) == len(set(fields)), "duplicate history header")
+def history_input(
+    ref, root, sex, *, selected_ids=None, spool_directory=None, retain_prefix=True
+):
     required = {
         "Date",
         "Season",
@@ -150,37 +147,18 @@ def history_input(ref, root, sex):
         *STREAMS,
         *PREVIOUS_COLUMNS.values(),
     }
-    require(required <= set(fields), "history schema missing required fields")
-    end = reader.line_num
-    header = b"".join(raw_lines[:end])
-    records, prefix, suffix = [], [], []
-    for values in reader:
-        start, end = end, reader.line_num
-        require(len(values) == len(fields), "history row width mismatch")
-        row = dict(zip(fields, values))
-        require(row["Sex"] == sex, "wrong-sex history row")
-        calendar(row["Date"])
-        season = integer(row["Season"], "history season", 1)
-        require(season <= SEASON, "unexpected future season outside replacement scope")
-        integer(row["Race"], "history race")
-        require(bool(row["ID"]), "empty canonical history ID")
-        raw = b"".join(raw_lines[start:end])
-        record = {"row": row, "raw": raw, "line": start + 1, "sha256": digest(raw)}
-        records.append(record)
-        (prefix if season < SEASON else suffix).append(record)
-    require(bool(prefix), "no pre-season checkpoint history")
-    prefix_bytes = header + b"".join(r["raw"] for r in prefix)
-    require(
-        prefix_bytes.endswith((b"\n", b"\r")), "prefix must end at complete CSV record"
+    return history_snapshot(
+        ref,
+        root,
+        sex,
+        required,
+        SEASON,
+        calendar,
+        integer,
+        selected_ids=selected_ids,
+        spool_directory=spool_directory,
+        retain_prefix=retain_prefix,
     )
-    return {
-        "path": path,
-        "sha256": digest(data),
-        "fields": fields,
-        "prefix": prefix,
-        "suffix": suffix,
-        "prefix_bytes": prefix_bytes,
-    }
 
 
 def event_metadata(gap):
@@ -401,11 +379,29 @@ def checkpoint(
 
 
 def prepare_inputs(
-    plan, root, *, initialize_archive_states=False, initialize_stream_states=False
+    plan,
+    root,
+    *,
+    initialize_archive_states=False,
+    initialize_stream_states=False,
+    history_spool_root=None,
 ):
     """Read/validate only. Never calls rating update or K calculations."""
+    selected = None
+    if plan.get("stream_checkpoint") is not None:
+        policy, _ = pinned_json(plan["stream_checkpoint"]["policy"], root)
+        selected = {(r["sex"], r["canonical_athlete_id"]) for r in policy["records"]}
     histories = {
-        sex: history_input(plan["histories"][sex], root, sex) for sex in ("M", "L")
+        sex: history_input(
+            plan["histories"][sex],
+            root,
+            sex,
+            selected_ids={cid for s, cid in selected if s == sex}
+            if selected is not None
+            else None,
+            spool_directory=history_spool_root,
+        )
+        for sex in ("M", "L")
     }
     registry, observations, raw_performance, base = [], [], {}, {}
     local_keys, event_ids, row_counts = set(), set(), Counter()
@@ -604,9 +600,7 @@ def prepare_inputs(
     if plan.get("archive_initialization") is not None:
         spec = plan["archive_initialization"]
         primary_keys = {
-            (sex, r["row"]["ID"])
-            for sex, h in histories.items()
-            for r in [*h["prefix"], *h["suffix"]]
+            (sex, cid) for sex, h in histories.items() for cid in h["all_ids"]
         }
         archive_descriptors = validate_archive_authority(
             spec, root, observations, identity_map, primary_keys, STREAMS
@@ -760,7 +754,7 @@ def calculate_candidate(plan, prepared):
         "by_sex": {},
     }
     for sex, h in prepared["histories"].items():
-        history = [r["row"] for r in h["prefix"]]
+        history = h["k_history"]
         suffix = [
             {"season": SEASON, "distance": r["discipline"]}
             for r in eligible
@@ -771,7 +765,7 @@ def calculate_candidate(plan, prepared):
             "factors": factors,
             "eligible_suffix_rows": len(suffix),
             "history_sha256": h["sha256"],
-            "prefix_rowset_sha256": digest(h["prefix_bytes"]),
+            "prefix_rowset_sha256": h["prefix_sha256"],
             "suffix_rowset_sha256": object_hash(suffix),
         }
     k_sha = digest(canonical_bytes(k_receipt) + b"\n")
@@ -878,7 +872,9 @@ def calculate_candidate(plan, prepared):
         s = io.StringIO(newline="")
         writer = csv.DictWriter(s, fieldnames=h["fields"], lineterminator="\n")
         writer.writerows(rows)
-        csv_outputs[sex] = h["prefix_bytes"] + s.getvalue().encode("utf-8")
+        csv_outputs[sex] = CompatibilityProjection(
+            h["_snapshot"], s.getvalue().encode("utf-8")
+        )
     return {
         "checkpoint": checkpoint_rows,
         "observations": prepared["observations"],
@@ -1053,7 +1049,11 @@ def write_candidate(
             lock.__enter__()
             admission_lock = lock
         prepared = prepare_inputs(
-            plan, root, initialize_archive_states=True, initialize_stream_states=True
+            plan,
+            root,
+            initialize_archive_states=True,
+            initialize_stream_states=True,
+            history_spool_root=staging,
         )
         if prepared["newcomer_binding"] is not None:
             binding = prepared["newcomer_binding"]
@@ -1098,11 +1098,13 @@ def write_candidate(
         for sex, label in (("M", "men"), ("L", "ladies")):
             data = result["compatibility"][sex]
             name = label + "-classified-history.csv"
-            (staging / name).write_bytes(data)
+            data.write_to(staging / name)
+            with (staging / name).open("rb") as handle:
+                file_sha = hashlib.file_digest(handle, "sha256").hexdigest()
             files[label + "_classified_history"] = {
                 "path": name,
-                "sha256": digest(data),
-                "rows": len(prepared["histories"][sex]["prefix"])
+                "sha256": file_sha,
+                "rows": prepared["histories"][sex]["prefix_count"]
                 + sum(r["sex"] == sex for r in result["classified_performance"]),
             }
         attempt.update(
@@ -1136,8 +1138,7 @@ def write_candidate(
                 sex: h["sha256"] for sex, h in prepared["histories"].items()
             },
             "prefix_bytes_sha256": {
-                sex: digest(h["prefix_bytes"])
-                for sex, h in prepared["histories"].items()
+                sex: h["prefix_sha256"] for sex, h in prepared["histories"].items()
             },
             "expected": plan["expected"],
             "files": files,
@@ -1693,9 +1694,14 @@ def validate_bundle(root, expected_manifest_sha256):
     }
     for sex, label in (("M", "men"), ("L", "ladies")):
         ref = m["files"][label + "_classified_history"]
-        h = history_input({"path": ref["path"], "sha256": ref["sha256"]}, root, sex)
+        h = history_input(
+            {"path": ref["path"], "sha256": ref["sha256"]},
+            root,
+            sex,
+            retain_prefix=False,
+        )
         require(
-            digest(h["prefix_bytes"]) == m["prefix_bytes_sha256"][sex],
+            h["prefix_sha256"] == m["prefix_bytes_sha256"][sex],
             "pre-season prefix bytes changed",
         )
         suffix_keys = set()

@@ -155,13 +155,21 @@ def validate_stream_policy(spec, root, histories, observations, streams, previou
             p["preserve_original_experience_and_identity_metadata"] is True,
             "stream identity/experience policy retagged",
         )
-        rows = [r for r in histories[sex]["prefix"] if r["row"]["ID"] == cid]
-        require(rows, "approved stream primary identity lacks prefix")
-        selected = max(rows, key=lambda r: (order(r), r["line"]))
+        prefix = histories[sex]["prefix"]
+
+        def rows():
+            return (
+                prefix.for_id(cid)
+                if hasattr(prefix, "for_id")
+                else (r for r in prefix if r["row"]["ID"] == cid)
+            )
+
+        selected = max(rows(), key=lambda r: (order(r), r["line"]), default=None)
+        require(selected is not None, "approved stream primary identity lacks prefix")
         row = selected["row"]
         selected_order = order(selected)
         require(
-            sum(order(r) == selected_order for r in rows) == 1
+            sum(order(r) == selected_order for r in rows()) == 1
             and ev["selected_row_identical_order_count"] == 1,
             "ambiguous selected checkpoint order",
         )
@@ -202,7 +210,6 @@ def validate_stream_policy(spec, root, histories, observations, streams, previou
             and len(pc) == len(p["cells"]) == len(ec) == len(ev["cells"]),
             "exact stream proof set required",
         )
-        older = [r for r in rows if order(r) < selected_order]
         cells = {}
         for stream in streams:
             col = previous[stream] if rollover else stream
@@ -226,47 +233,46 @@ def validate_stream_policy(spec, root, histories, observations, streams, previou
                 and approved["source_cell_evidence_sha256"] == object_hash(proof),
                 "stream cell root binding differs",
             )
-            same = []
-            either = []
-            for r in older:
-                for c in (stream, previous[stream]):
-                    raw_older = r["row"].get(c)
-                    st = status(raw_older)
-                    require(
-                        st in ("finite", "blank"),
-                        "malformed/nonfinite earlier stream cell",
-                    )
-                    if st == "finite":
-                        either.append((r, c))
-                        if c == col:
-                            same.append(r)
-            updates = [
-                r
-                for r in rows
-                if r["row"]["Event"] != "Offseason"
-                and (streams[stream] is None or r["row"]["Distance"] in streams[stream])
-            ]
+            same_count = either_count = update_count = 0
+            last_record = None
+            for r in rows():
+                if order(r) < selected_order:
+                    for c in (stream, previous[stream]):
+                        raw_older = r["row"].get(c)
+                        st = status(raw_older)
+                        require(
+                            st in ("finite", "blank"),
+                            "malformed/nonfinite earlier stream cell",
+                        )
+                        if st == "finite":
+                            either_count += 1
+                            same_count += c == col
+                if r["row"]["Event"] != "Offseason" and (
+                    streams[stream] is None or r["row"]["Distance"] in streams[stream]
+                ):
+                    update_count += 1
+                    if last_record is None or (order(r), r["line"]) > (
+                        order(last_record),
+                        last_record["line"],
+                    ):
+                        last_record = r
             last_update = (
-                source_record(
-                    max(updates, key=lambda r: (order(r), r["line"])),
-                    policy["accepted_revision"],
-                    sourcepath,
-                )
-                if updates
+                source_record(last_record, policy["accepted_revision"], sourcepath)
+                if last_record
                 else None
             )
             require(
-                proof["earlier_finite_same_column_count"] == len(same)
-                and proof["earlier_finite_either_column_count"] == len(either)
-                and proof["accepted_stream_participation_rows"] == len(updates)
+                proof["earlier_finite_same_column_count"] == same_count
+                and proof["earlier_finite_either_column_count"] == either_count
+                and proof["accepted_stream_participation_rows"] == update_count
                 and proof["latest_accepted_stream_participation"] == last_update
                 and proof["never_observed_stream_participation_in_primary_prefix"]
-                == (not updates),
+                == (not update_count),
                 "earlier stream proof/participation differs",
             )
             if kind == "blank":
                 require(
-                    not either and not updates,
+                    not either_count and not update_count,
                     "blank cell has earlier finite evidence or stream participation",
                 )
             tag = OBSERVED if kind == "finite" else DECLARED
@@ -286,8 +292,8 @@ def validate_stream_policy(spec, root, histories, observations, streams, previou
                 "transform_applied_once": False,
                 "derived_value_status": "pending_released_transform",
                 "last_accepted_prefix_stream_update": last_update,
-                "earlier_finite_either_column_count": len(either),
-                "accepted_stream_participation_rows": len(updates),
+                "earlier_finite_either_column_count": either_count,
+                "accepted_stream_participation_rows": update_count,
             }
         result.append(
             {
