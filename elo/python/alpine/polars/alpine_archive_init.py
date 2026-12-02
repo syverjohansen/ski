@@ -183,6 +183,12 @@ def validate_archive_authority(
             "archive evidence ref not in manifest",
         )
     require(
+        policy.get("issuer") == "root"
+        and policy.get("no_real_initialization_replay_or_publication_authorized")
+        is True,
+        "root implementation-only authority required",
+    )
+    require(
         policy["schema_id"]
         == "nordicnumbers.root-alpine-archive-prior-policy-decisions/v1"
         and policy["status"] == "R1_R2_R3_R4_approved_for_reviewed_implementation_only",

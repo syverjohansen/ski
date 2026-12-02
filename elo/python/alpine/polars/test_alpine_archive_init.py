@@ -221,6 +221,8 @@ def archive_fixture(root, only_r1=False):
     rr = pin(report)
     policy = {
         "schema_id": "nordicnumbers.root-alpine-archive-prior-policy-decisions/v1",
+        "issuer": "root",
+        "no_real_initialization_replay_or_publication_authorized": True,
         "status": "R1_R2_R3_R4_approved_for_reviewed_implementation_only",
         "issued_at": "2026-12-01T00:00:00Z",
         "accepted_evidence_revision": "test",
@@ -280,6 +282,10 @@ class ArchiveMetadataTests(unittest.TestCase):
 
     def test_policy_roles_asof_scope_prior_and_types_reject(self):
         changes = [
+            lambda s, o, b, p: p.__setitem__("issuer", "self"),
+            lambda s, o, b, p: p.__setitem__(
+                "no_real_initialization_replay_or_publication_authorized", False
+            ),
             lambda s, o, b, p: s.__setitem__("authority_as_of", "future"),
             lambda s, o, b, p: p.__setitem__("status", "approved"),
             lambda s, o, b, p: p["records"][0].__setitem__(
