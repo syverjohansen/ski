@@ -257,6 +257,11 @@ class SourceCurationTests(unittest.TestCase):
         )
         # This tests identity join only; there are no ledger rating values.
 
+    def test_shared_replay_malformed_rows_fail_with_typed_error(self):
+        for value in [None,{}, {'candidates':None},{'candidates':[None]}]:
+            with self.subTest(value=value),self.assertRaises(adapter.SourceCurationError):
+                adapter.replay_curations(self.bindings,value,{'items':[]},date(2026,12,4))
+
     def test_changed_ID_same_decision_digest_rejects(self):
         self.resolve()
         c = json.loads(self.fixture.output.read_bytes())

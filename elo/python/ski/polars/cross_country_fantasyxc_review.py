@@ -21,7 +21,7 @@ from cross_country_announced_rosters import (
 from cross_country_fantasyxc_resolve import CANDIDATES_SCHEMA, RESOLVER_VERSION
 from cross_country_fantasyxc_feed import (FantasyXCFeedError, verify_reply_graph, parse_profile, parse_thread, validate_profile_url, ITEMS_SCHEMA, REPORT_SCHEMA as FEED_REPORT_SCHEMA, MAX_FEED_BYTES, MAX_THREAD_BYTES, MAX_THREAD_REQUESTS, MAX_CAPTURE_BYTES, merge_reply_observations, unresolved_reply_terminals)
 from cross_country_results_identity import load_history, normalized_name, CanonicalAthlete
-from cross_country_source_identity_curation import (bindings as source_bindings, check_claim, match_source, METHOD as CURATED_METHOD, CONTEXT_METHOD, SourceCurationError, is_scoped_claim, replay_curations)
+from cross_country_source_identity_curation import (bindings as source_bindings, check_claim, match_source, METHOD as CURATED_METHOD, CONTEXT_METHOD, SourceCurationError, is_scoped_claim, replay_curations, validate_overlay)
 
 REVIEW_SCHEMA = "nordicnumbers.cross-country-announced-roster-review/v1"
 TEMPLATE_STATUS = "draft_review"
@@ -690,7 +690,9 @@ def validate_participation_handoff(*, feed_report_path: Path, feed_items_path: P
         if not announced.get("entries"):
             raise FantasyXCReviewError("empty announced handoff cannot qualify fantasy")
         curated = source_bindings() if logical_date == date(2026,12,4) else []
-        try: replay_curations(curated,candidates,feed,logical_date)
+        try:
+            replay_curations(curated,candidates,feed,logical_date)
+            validate_overlay(curated,candidates,announced)
         except (KeyError,SourceCurationError) as exc:
             raise FantasyXCReviewError('curated source replay: '+str(exc)) from exc
         candidate_exceptions=[row for row in candidates["review_exceptions"] if row.get("relevance")!="informational"]
