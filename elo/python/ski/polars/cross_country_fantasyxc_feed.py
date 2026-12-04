@@ -34,6 +34,7 @@ MAX_FEED_BYTES = 2 * 1024 * 1024
 MAX_THREAD_BYTES = 2 * 1024 * 1024
 MAX_THREAD_STATUSES = 100
 MAX_THREAD_REQUESTS = 20
+MAX_CAPTURE_BYTES = MAX_FEED_BYTES + MAX_THREAD_REQUESTS * MAX_THREAD_BYTES
 USER_AGENT = (
     "Mozilla/5.0 (compatible; NordicNumbers/1.0; +https://nordicnumbers.com)"
 )
@@ -591,6 +592,8 @@ def acquire_feed(
     source_url: str | None = None,
     thread_fetcher: Callable[[str], bytes] | None = None,
     prefer_profile: bool = False,
+    resolve_public_replies: bool = False,
+    public_reply_fetcher: Callable[[str], bytes] | None = None,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> dict[str, Any]:
     """Persist raw and normalized evidence; never emit reviewed roster decisions."""
@@ -618,6 +621,8 @@ def acquire_feed(
         source_url = FEED_URL
     if source_url is None:
         raise AssertionError("feed source URL was not recorded")
+    if type(payload) is not bytes or len(payload) > MAX_FEED_BYTES:
+        raise FantasyXCFeedError("feed/profile exceeds byte cap")
     if source_url.startswith(PROFILE_API_ROOT):
         validate_profile_url(source_url)
         items = parse_profile(
@@ -666,6 +671,8 @@ def acquire_feed(
             examined.add(target)
             thread_payload = thread_fetcher(target)
             thread_payloads[target] = thread_payload
+            if len(thread_payload)>MAX_THREAD_BYTES or len(payload)+sum(map(len,thread_payloads.values()))>MAX_CAPTURE_BYTES:
+                raise FantasyXCFeedError("capture source byte cap exceeded")
             parsed = parse_thread(thread_payload, seed_status_id=target,
                                   logical_date=logical_date, as_of=as_of,
                                   lookback_days=lookback_days)
@@ -681,6 +688,30 @@ def acquire_feed(
             by_status.values(),
             key=lambda item: (item["published_at"], item["status_id"]),
         )
+    reply_payloads = {}
+    reply_errors = []
+    if resolve_public_replies:
+        if not allow_network:
+            raise FantasyXCFeedError("public reply context requires --allow-network")
+        from cross_country_fantasyxc_reply_context import (fetch_reply_context, parse_reply_context, ReplyContextError)
+        get_public = public_reply_fetcher or fetch_reply_context
+        # Public context is a supplemental raw role. It never rewrites a mirror
+        # response or appends another author's text to the roster feed.
+        for target in unresolved_reply_terminals(items):
+            if len(thread_payloads)+len(reply_payloads)>=MAX_THREAD_REQUESTS:
+                raise FantasyXCFeedError("shared thread/public lookup budget exceeded")
+            raw=get_public(target)
+            if (type(raw) is not bytes or len(raw)>MAX_THREAD_BYTES or
+                    len(payload)+sum(map(len,thread_payloads.values()))+sum(map(len,reply_payloads.values()))+len(raw)>MAX_CAPTURE_BYTES):
+                raise FantasyXCFeedError("capture source byte cap exceeded")
+            reply_payloads[target]=raw
+            try:
+                proof=parse_reply_context(raw,focal_status_id=target,items=items,
+                                          logical_date=logical_date,as_of=as_of)
+                item=next(item for item in items if item['status_id']==target)
+                item['source_observed_other_reply_ids']=sorted(set(item.get('source_observed_other_reply_ids',[]))|set(proof['other_reply_ids']))
+            except ReplyContextError as exc:
+                reply_errors.append({'status_id':target,'reason':str(exc)})
     missing_links = verify_reply_graph(items)
     children = {item.get("self_reply_to_status_id") for item in items}
     incomplete_markers = [item["status_id"] for item in items
@@ -705,8 +736,16 @@ def acquire_feed(
         "url": source_url,
         "sha256": _sha256(payload),
         "threads": thread_sources,
+        "reply_contexts": [
+            {"status_id":ident,"url":f"https://x.com/FantasyXC/status/{ident}",
+             "sha256":_sha256(raw),"bytes":len(raw),"media_type":"text/html"}
+            for ident,raw in sorted(reply_payloads.items())],
         "capture_validation": {
             "profile_requested": prefer_profile,
+            "public_reply_context_requested": resolve_public_replies,
+            "reply_context_errors": reply_errors,
+            "lookup_count": len(thread_payloads)+len(reply_payloads),
+            "source_bytes": len(payload)+sum(map(len,thread_payloads.values()))+sum(map(len,reply_payloads.values())),
             "missing_self_parent_links": missing_links,
             "incomplete_continuation_status_ids": incomplete_markers,
             "unresolved_reply_terminal_status_ids": unresolved_reply_terminals(items),
@@ -729,6 +768,8 @@ def acquire_feed(
             output_dir / "threads" / f"fantasyxc-thread-{status_id}.json",
             thread_payload,
         )
+    for status_id,raw in reply_payloads.items():
+        _atomic_write(output_dir/"reply-contexts"/f"fantasyxc-public-{status_id}.html",raw)
     _atomic_write(items_path, items_bytes)
     report = {
         "schema_version": REPORT_SCHEMA,
@@ -762,6 +803,7 @@ def main() -> int:
     parser.add_argument("--report", required=True, type=Path)
     parser.add_argument("--allow-network", action="store_true")
     parser.add_argument("--prefer-profile", action="store_true")
+    parser.add_argument("--resolve-public-replies", action="store_true", help="Bounded native nonself coverage only; never third-party roster claims")
     args = parser.parse_args()
     report = acquire_feed(
         logical_date=args.logical_date,
@@ -771,6 +813,7 @@ def main() -> int:
         lookback_days=args.lookback_days,
         allow_network=args.allow_network,
         prefer_profile=args.prefer_profile,
+        resolve_public_replies=args.resolve_public_replies,
     )
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0
