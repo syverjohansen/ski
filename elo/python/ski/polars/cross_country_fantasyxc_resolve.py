@@ -384,8 +384,13 @@ def closed_national_selections(items, events, athletes, resolve_line, relevant_s
         'Germany': ('german', ('GER', 'Germany')),
         'Czechia': ('czech', ('CZE', 'Czechia', 'Czech Republic')),
     }
-    complete_cues = ('consists of', 'selection for', 'following athletes',
-                     'these are the', 'colours in', 'competing this weekend')
+    complete_cues = ('consists of', 'is as follows', 'following athletes',
+                     'these are the', 'full roster', 'complete selection',
+                     'complete roster', 'final selection', 'entire team')
+    partial_pattern = re.compile(
+        r'\b(?:so far|partial|provisional|preliminary|incomplete|not complete|'
+        r'not final|more to follow|more names to come|first names)\b',re.I)
+
     groups = {}
     for item in items:
         if item['status_id'] not in relevant_status_ids:
@@ -396,14 +401,22 @@ def closed_national_selections(items, events, athletes, resolve_line, relevant_s
     latest = {}
     for group in groups.values():
         group = sorted(group, key=lambda x: (_timestamp(x['published_at'],label='selection time'),x['status_id']))
+        # A partial qualifier in any captured continuation defeats closure;
+        # parent-only completeness cannot override a later unfinished-list cue.
+        if any(partial_pattern.search(' '.join(html_lines(str(
+                item.get('description_html',''))))) for item in group):
+            continue
         snapshots = []
         current = None
         for item in group:
-            lines = html_lines(str(item.get('description_html','')))
+            lines = [part for line in html_lines(str(item.get('description_html','')))
+                     for part in _split_pure_name_list(line)]
             heading = ' '.join(lines).casefold()
             country = [name for name,(word,_aliases) in countries.items()
                        if re.search(r'\b'+word+r'\b',heading)
-                       and any(cue in heading for cue in complete_cues)]
+                       and (any(cue in heading for cue in complete_cues)
+                            or re.search(r'\bdefending the .+ colours in .+ are\b',heading)
+                            or re.search(r'\bcompeting this weekend .+ are\b',heading))]
             if country and not any(re.search(r'\b'+word+r'\b',heading) for word in
                                    ('partial','provisional','preliminary','some')):
                 if len(country) != 1:
@@ -441,6 +454,11 @@ def closed_national_selections(items, events, athletes, resolve_line, relevant_s
                     if len(matches) != 1 or matches[0][0] != sex:
                         raise FantasyXCResolveError('unresolved member of complete national selection')
                     _sex, athlete, _method = matches[0]
+                    if (not isinstance(athlete.nation,str) or
+                        athlete.nation.strip().casefold() not in {
+                            alias.casefold() for alias in countries[country][1]}):
+                        raise FantasyXCResolveError(
+                            'member country contradicts complete national selection')
                     scope = scopes[sex]
                     scope['members'].add(athlete.athlete_id)
                     alias = (native_aliases or {}).get((sex,athlete.athlete_id))

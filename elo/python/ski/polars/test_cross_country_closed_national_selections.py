@@ -11,7 +11,7 @@ from types import SimpleNamespace
 # of optional history readers and transport dependencies.
 source = Path(__file__).with_name('cross_country_fantasyxc_resolve.py')
 tree = ast.parse(source.read_bytes())
-names = {'_LineParser','html_lines','_looks_name_like','_timestamp',
+names = {'_LineParser','html_lines','_looks_name_like','_split_pure_name_list','_timestamp',
          'closed_national_selections','apply_closed_selection_exclusions','FantasyXCResolveError'}
 constants = {'POSITIVE_CUES','NEGATIVE_CUES','INJURY_CUES'}
 nodes = [n for n in tree.body if getattr(n,'name',None) in names or
@@ -67,6 +67,22 @@ class ClosedNationalSelections(unittest.TestCase):
         x=item('Defending the Swedish colours in Trondheim are:\nWomen:\nAlice Example')
         rows=rule([x],self.events,self.people,resolve,{'10'},{('L','1'):'fis:99'})
         self.assertEqual([r['canonical_athlete_id']for r in rows],['2'])
+
+    def test_so_far_header_or_continuation_never_closes(self):
+        for items in [
+            [item('Swedish selection for Trondheim so far:\nWomen:\nAlice Example')],
+            [item('Defending the Swedish colours in Trondheim are:\nWomen:\nAlice Example'),
+             item('That is the selection so far. More names to come.','11')],
+        ]:
+            with self.subTest(items=items):self.assertEqual(self.run_rule(items),[])
+
+    def test_supported_comma_list_preserves_all_named_members(self):
+        self.assertEqual(self.run_rule([item(
+            'Defending the Swedish colours in Trondheim are:\nWomen: Alice Example, Beth Example')]),[])
+
+    def test_wrong_country_member_blocks_without_false_survivor(self):
+        with self.assertRaisesRegex(Error,'member country contradicts'):
+            self.run_rule([item('Defending the Swedish colours in Trondheim are:\nWomen:\nAlice Example\nDana Example')])
 
     def test_unverified_source_cannot_close(self):
         self.assertEqual(self.run_rule([item('Defending the Swedish colours in Trondheim are:\nWomen:\nAlice Example',root=None)]),[])
