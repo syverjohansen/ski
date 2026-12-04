@@ -181,6 +181,54 @@ class WeekendInputFixture:
 
 
 class CrossCountryWeekendInputTests(unittest.TestCase):
+    def reference_only_alias_bundle(self, root, *, canonical_name="Archive Only Person",
+                                    canonical_id="99", include_references=True):
+        data = WeekendInputFixture(root)
+        write_csv(data.schedule, WEEKENDS_COLUMNS, [race(sex="M", race_id="52085")])
+        fields = ["Date", "Season", "Race", "ID", "Skier", "Nation"]
+        men_reference = data.sources / "all_men_scrape.csv"
+        ladies_reference = data.sources / "all_ladies_scrape.csv"
+        write_csv(men_reference, fields, [{"Date":"2021-12-21", "Season":"2022",
+            "Race":"1", "ID":"99", "Skier":"Archive Only Person", "Nation":"Finland"}])
+        write_csv(ladies_reference, fields, [])
+        with data.aliases.open(newline="", encoding="utf-8") as handle:
+            alias_fields = csv.DictReader(handle).fieldnames
+        write_csv(data.aliases, alias_fields, [{"sex":"M", "fis_competitor_id":"9001",
+            "fis_code":"999999", "fis_name":"PERSON Archive Only",
+            "canonical_id":canonical_id, "canonical_name":canonical_name}])
+        source_paths = [data.men, data.ladies, data.aliases, men_reference, ladies_reference]
+        before = {path: path.read_bytes() for path in source_paths}
+        optional = ({"men_identity_history":men_reference,
+                     "ladies_identity_history":ladies_reference} if include_references else {})
+        result = build_weekend_inputs(schedule=data.schedule, men_chrono=data.men,
+            ladies_chrono=data.ladies, aliases_path=data.aliases,
+            group_date=date(2026,11,27), output_dir=root/"bundle",
+            fetcher=lambda _url: FIXTURE.read_bytes(), **optional)
+        self.assertEqual(before, {path:path.read_bytes() for path in source_paths})
+        return result, root/"bundle"
+
+    def test_explicit_reference_names_validate_unrelated_reference_only_alias(self):
+        # Models the hosted failure: a globally reviewed alias is absent from
+        # accepted World Cup performance history, but present in its explicit
+        # identity reference. It must not block unrelated official field rows.
+        with tempfile.TemporaryDirectory() as directory:
+            result, bundle = self.reference_only_alias_bundle(Path(directory))
+            self.assertEqual(result["status"], "candidate")
+            with (bundle/"men_startlist.csv").open(newline="", encoding="utf-8") as handle:
+                rows = list(csv.DictReader(handle))
+            self.assertEqual({r["canonical_athlete_id"] for r in rows}, {"11","12","13"})
+            self.assertNotIn("99", {r["canonical_athlete_id"] for r in rows})
+
+    def test_reference_alias_still_rejects_wrong_name_or_unknown_id(self):
+        for kwargs, message in [({"canonical_name":"Unbound Other Person"}, "canonical name"),
+                                ({"canonical_id":"100"}, "unknown canonical athlete"),
+                                ({"include_references":False}, "unknown canonical athlete")]:
+            with self.subTest(kwargs=kwargs), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                with self.assertRaisesRegex(Exception, message):
+                    self.reference_only_alias_bundle(root, **kwargs)
+                self.assertFalse((root/"bundle/men_startlist.csv").exists())
+
     def test_parses_official_fis_rows(self) -> None:
         athletes = parse_official_startlist(FIXTURE.read_bytes())
         self.assertEqual(len(athletes), 3)

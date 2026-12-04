@@ -469,12 +469,18 @@ def build_weekend_inputs(
         men_chrono, ladies_chrono
     )
     athletes = dict(accepted_athletes)
+    # Alias metadata must use the same explicitly supplied identity scope as
+    # athletes. Keep the accepted name index and performance histories separate:
+    # reference-only names validate aliases, never create training/history rows.
+    alias_names_by_id = {key: set(names) for key, names in names_by_id.items()}
     if men_identity_history is not None and ladies_identity_history is not None:
-        full_history, _full_index, _full_names = load_history(
+        full_history, _full_index, full_names = load_history(
             men_identity_history, ladies_identity_history
         )
         athletes = {**full_history, **accepted_athletes}
-    aliases = load_aliases(aliases_path, athletes, names_by_id)
+        for key, names in full_names.items():
+            alias_names_by_id.setdefault(key, set()).update(names)
+    aliases = load_aliases(aliases_path, athletes, alias_names_by_id)
     announced_selections = {}
     announced_sha = ""
     exact_confirmed_by_sex: dict[str, set[str]] = defaultdict(set)
