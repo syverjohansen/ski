@@ -21,7 +21,7 @@ from cross_country_announced_rosters import (
 from cross_country_fantasyxc_resolve import CANDIDATES_SCHEMA, RESOLVER_VERSION
 from cross_country_fantasyxc_feed import (FantasyXCFeedError, verify_reply_graph, parse_profile, parse_thread, validate_profile_url, ITEMS_SCHEMA, REPORT_SCHEMA as FEED_REPORT_SCHEMA, MAX_FEED_BYTES, MAX_THREAD_BYTES, MAX_THREAD_REQUESTS, MAX_CAPTURE_BYTES, merge_reply_observations, unresolved_reply_terminals)
 from cross_country_results_identity import load_history, normalized_name, CanonicalAthlete
-from cross_country_source_identity_curation import (bindings as source_bindings, check_claim, match_source, METHOD as CURATED_METHOD, CONTEXT_METHOD, SourceCurationError, is_scoped_claim, replay_curations, validate_overlay)
+from cross_country_source_identity_curation import (bindings as source_bindings, check_claim, match_source, METHOD as CURATED_METHOD, CONTEXT_METHOD, SourceCurationError, is_scoped_claim, replay_curations, validate_overlay, SOURCE_INSPECTION_SCHEMA, inspection_markers, validate_inspection_markers)
 
 REVIEW_SCHEMA = "nordicnumbers.cross-country-announced-roster-review/v1"
 TEMPLATE_STATUS = "draft_review"
@@ -32,6 +32,7 @@ AUTOMATIC_IDENTITY_METHODS = frozenset(
         "exact_canonical_name_tokens",
         "exact_full_history_name_tokens",
         "reviewed_source_alias",
+        "closed_national_selection",
         CURATED_METHOD, CONTEXT_METHOD,
     }
 )
@@ -371,6 +372,7 @@ def auto_promote_candidates(
     men_identity_history: Path,
     ladies_identity_history: Path,
     prediction_ledger: Path | None = None,
+    participation_only: bool = False,
     logical_date: date,
     output_path: Path,
 ) -> dict[str, Any]:
@@ -382,6 +384,10 @@ def auto_promote_candidates(
     historical/quota fallback.
     """
 
+    if type(participation_only) is not bool:
+        raise FantasyXCReviewError('participation_only must be a boolean')
+    if participation_only and prediction_ledger is not None:
+        raise FantasyXCReviewError('inspection does not read prediction-ledger/rating inputs')
     sources = (
         candidates_path,
         men_chrono,
@@ -403,6 +409,7 @@ def auto_promote_candidates(
     prediction_identities = _prediction_identity_index(prediction_ledger)
 
     entries: list[dict[str, Any]] = []
+    eligibility_holds = []
     unresolved: list[dict[str, Any]] = [
         {"kind": "review_exception", **row}
         for row in candidates["review_exceptions"]
@@ -439,7 +446,7 @@ def auto_promote_candidates(
             candidate.get("confidence") != "high"
             or identity_method not in AUTOMATIC_IDENTITY_METHODS
             or known_athlete is None
-            or (prediction_ready_athlete is None and ledger_identity is None)
+            or (not participation_only and prediction_ready_athlete is None and ledger_identity is None)
         ):
             unresolved.append(
                 {
@@ -491,13 +498,19 @@ def auto_promote_candidates(
             native = binding['identity']
             entry.update(prediction_athlete_id='fis:'+native['fis_competitor_id'],
                          fis_competitor_id=native['fis_competitor_id'],fis_code=native['fis_code'])
-        if prediction_ready_athlete is None:
+        if participation_only:
+            entry['prediction_readiness']={'supplied_chronology_identity_member':prediction_ready_athlete is not None,
+                                          'features':None,'ledger':None,'actual_history_0_8':None}
+            if prediction_ready_athlete is None:
+                eligibility_holds.append({'sex':key[0],'canonical_athlete_id':key[1],
+                    'reason':'no_supplied_prediction_chronology_identity_or_ledger_checked','features':None})
+        elif prediction_ready_athlete is None:
             entry.update(ledger_identity or {})
             entry["rating_eligibility"] = "private_prediction_elo"
         entries.append(entry)
     output = {
-        "schema_version": AUTOMATED_SCHEMA_VERSION,
-        "status": "automated",
+        "schema_version": SOURCE_INSPECTION_SCHEMA if participation_only else AUTOMATED_SCHEMA_VERSION,
+        "status": "source_inspection" if participation_only else "automated",
         "logical_date": logical_date.isoformat(),
         "publication": {"status": "disabled"},
         "automation": {
@@ -520,6 +533,9 @@ def auto_promote_candidates(
         ),
         "unresolved": unresolved,
     }
+    if participation_only:
+        output.update(inspection_markers())
+        output['eligibility_holds']=eligibility_holds
     output_bytes = _json_bytes(output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=output_path.parent, delete=False) as handle:
@@ -532,6 +548,7 @@ def auto_promote_candidates(
             temporary,
             logical_date=logical_date,
             athletes=athletes,
+            participation_only=participation_only,
         )
         os.replace(temporary, output_path)
     finally:
@@ -542,7 +559,7 @@ def auto_promote_candidates(
 def validate_participation_handoff(*, feed_report_path: Path, feed_items_path: Path,
         candidates_path: Path, announced_path: Path, schedule_path: Path,
         logical_date: date, as_of: date, not_before: str, output_path: Path,
-        now=lambda: datetime.now(UTC)) -> dict[str, Any]:
+        participation_only: bool = False, now=lambda: datetime.now(UTC)) -> dict[str, Any]:
     """Block public fantasy when current-run evidence cannot support its masks.
 
     This validates a dependency, not worldwide roster completeness. Countries or
@@ -561,6 +578,7 @@ def validate_participation_handoff(*, feed_report_path: Path, feed_items_path: P
         input_hashes["candidates"]=_sha256(candidate_raw)
         announced,announced_raw=_read_object(announced_path,label="announced roster")
         input_hashes["announced_roster"]=_sha256(announced_raw)
+        validate_inspection_markers(announced,participation_only)
         schedule_raw=schedule_path.read_bytes()
         input_hashes["schedule"]=_sha256(schedule_raw)
         start=datetime.fromisoformat(not_before.replace("Z","+00:00"))
@@ -680,8 +698,8 @@ def validate_participation_handoff(*, feed_report_path: Path, feed_items_path: P
             raise FantasyXCReviewError("reply coverage receipt differs from consumed source")
         if set(unresolved) & set(candidates["relevant_status_ids"]):
             raise FantasyXCReviewError("target-relevant reply-bearing terminal is unresolved")
-        if (announced.get("schema_version")!=AUTOMATED_SCHEMA_VERSION
-                or announced.get("status")!="automated"
+        if (announced.get("schema_version")!=(SOURCE_INSPECTION_SCHEMA if participation_only else AUTOMATED_SCHEMA_VERSION)
+                or announced.get("status")!=("source_inspection" if participation_only else "automated")
                 or announced.get("logical_date")!=logical_date.isoformat()
                 or announced.get("publication")!={"status":"disabled"}
                 or announced.get("automation",{}).get("candidate_sha256")!=_sha256(candidate_raw)
@@ -726,6 +744,11 @@ def validate_participation_handoff(*, feed_report_path: Path, feed_items_path: P
              "public_fantasy_blocked":bool(reasons),"reasons":reasons,"facts":facts,
              "inputs":input_hashes,
              "publication":{"status":"disabled"}}
+    if participation_only:
+        receipt.update(inspection_markers())
+        receipt['status']='blocked' if reasons else 'validated_source_identity_inspection'
+        receipt['public_fantasy_blocked']=True
+        receipt['eligibility_holds']=announced.get('eligibility_holds',[]) if 'announced' in locals() else []
     _atomic_write(output_path,_json_bytes(receipt))
     if reasons:
         raise FantasyXCReviewError("participation dependency blocked: "+"; ".join(reasons))
@@ -753,6 +776,7 @@ def main() -> int:
     automatic.add_argument("--men-identity-history", required=True, type=Path)
     automatic.add_argument("--ladies-identity-history", required=True, type=Path)
     automatic.add_argument("--prediction-ledger", type=Path)
+    automatic.add_argument("--participation-only", action="store_true")
     automatic.add_argument("--logical-date", required=True, type=date.fromisoformat)
     automatic.add_argument("--output", required=True, type=Path)
     validate = subparsers.add_parser("validate-handoff")
@@ -761,13 +785,14 @@ def main() -> int:
     validate.add_argument("--logical-date",required=True,type=date.fromisoformat)
     validate.add_argument("--as-of",required=True,type=date.fromisoformat)
     validate.add_argument("--not-before",required=True)
+    validate.add_argument("--participation-only",action="store_true")
     args = parser.parse_args()
     if args.command == "validate-handoff":
         result = validate_participation_handoff(feed_report_path=args.feed_report,
             feed_items_path=args.feed_items,candidates_path=args.candidates,
             announced_path=args.announced,schedule_path=args.schedule,
             logical_date=args.logical_date,as_of=args.as_of,not_before=args.not_before,
-            output_path=args.output)
+            output_path=args.output,participation_only=args.participation_only)
     elif args.command == "template":
         result = create_review_template(
             candidates_path=args.candidates,
@@ -791,6 +816,7 @@ def main() -> int:
             men_identity_history=args.men_identity_history,
             ladies_identity_history=args.ladies_identity_history,
             prediction_ledger=args.prediction_ledger,
+            participation_only=args.participation_only,
             logical_date=args.logical_date,
             output_path=args.output,
         )

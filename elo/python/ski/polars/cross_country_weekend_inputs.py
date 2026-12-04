@@ -29,6 +29,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
 from urllib.request import Request, urlopen
 
+from cross_country_source_identity_curation import (bindings as source_identity_bindings, inspection_markers, decode_identity_document, validate_inspection_markers)
 from cross_country_announced_rosters import (
     AnnouncedRosterError,
     AnnouncedSelection,
@@ -413,10 +414,12 @@ def build_weekend_inputs(
     fetcher: Callable[[str], bytes] = fetch_html,
     prediction_shadow: bool = False,
     announced_rosters_path: Path | None = None,
+    participation_only: bool = False,
     quota_contract_path: Path | None = None,
     men_identity_history: Path | None = None,
     ladies_identity_history: Path | None = None,
 ) -> dict[str, object]:
+    if type(participation_only) is not bool:raise WeekendInputError('participation_only must be a boolean')
     if (men_identity_history is None) != (ladies_identity_history is None):
         raise WeekendInputError(
             "men and ladies identity history must be supplied together"
@@ -450,6 +453,7 @@ def build_weekend_inputs(
         "excluded_specialized_races": excluded_specialized,
         "team_event_weekend": team_event_weekend,
     }
+    if participation_only:report.update(inspection_markers())
     if quota_contract is not None:
         report["quota_contract"] = {
             "version": quota_contract.contract_version,
@@ -481,19 +485,30 @@ def build_weekend_inputs(
         for key, names in full_names.items():
             alias_names_by_id.setdefault(key, set()).update(names)
     aliases = load_aliases(aliases_path, athletes, alias_names_by_id)
+    if participation_only:
+        for binding in source_identity_bindings():
+            sex=binding['record']['source_claim']['sex_context']['value'];ident=binding['identity']['canonical_athlete_id']
+            metadata=CanonicalAthlete(ident,binding['canonical_name'],binding['canonical_nation'])
+            if (sex,ident) in athletes and athletes[(sex,ident)]!=metadata:
+                raise WeekendInputError('source-inspection identity contradicts existing metadata')
+            athletes[(sex,ident)]=metadata
     announced_selections = {}
     announced_sha = ""
     exact_confirmed_by_sex: dict[str, set[str]] = defaultdict(set)
     if announced_rosters_path is not None:
         try:
+            announced_raw=announced_rosters_path.read_bytes()
+            announced_document=decode_identity_document(announced_raw)
+            validate_inspection_markers(announced_document,participation_only)
+            if participation_only:report['eligibility_holds']=announced_document.get('eligibility_holds',[])
             announced_selections = load_announced_rosters(
                 announced_rosters_path,
                 logical_date=group_date,
-                athletes=athletes,
+                athletes=athletes,participation_only=participation_only,payload=announced_raw,
             )
         except AnnouncedRosterError as exc:
             raise WeekendInputError(str(exc)) from exc
-        announced_sha = _sha256(announced_rosters_path.read_bytes())
+        announced_sha = _sha256(announced_raw)
         for (entry_sex, entry_race, athlete_id), selection in (
             announced_selections.items()
         ):
@@ -695,6 +710,7 @@ def parse_args() -> argparse.Namespace:
         type=Path,
         help="Reviewed JSON overlay of confirmed/excluded weekend athletes",
     )
+    parser.add_argument("--participation-only",action="store_true")
     parser.add_argument(
         "--prediction-shadow",
         action="store_true",
@@ -724,6 +740,7 @@ def main() -> int:
         output_dir=args.output_dir,
         prediction_shadow=args.prediction_shadow,
         announced_rosters_path=args.announced_rosters,
+        participation_only=args.participation_only,
         quota_contract_path=args.quota_contract,
         men_identity_history=args.men_identity_history,
         ladies_identity_history=args.ladies_identity_history,

@@ -18,6 +18,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from cross_country_results_identity import CanonicalAthlete
+from cross_country_source_identity_curation import (SOURCE_INSPECTION_SCHEMA, validate_inspection_announcement, decode_identity_document)
 
 SCHEMA_VERSION = "nordicnumbers.cross-country-announced-rosters/v1"
 AUTOMATED_SCHEMA_VERSION = "nordicnumbers.cross-country-announced-rosters/v2"
@@ -63,12 +64,15 @@ def load_announced_rosters(
     *,
     logical_date: date,
     athletes: dict[tuple[str, str], CanonicalAthlete],
+    participation_only: bool = False,
+    payload: bytes | None = None,
 ) -> dict[tuple[str, str, str], AnnouncedSelection]:
     """Return selections keyed by ``(sex, race_id|*, canonical_athlete_id)``."""
 
     try:
-        document: Any = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        document: Any = decode_identity_document(path.read_bytes() if payload is None else payload)
+        validate_inspection_announcement(document,participation_only)
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
         raise AnnouncedRosterError(
             f"cannot read announced roster evidence: {exc}"
         ) from exc
@@ -76,18 +80,18 @@ def load_announced_rosters(
         raise AnnouncedRosterError("announced roster evidence must be a JSON object")
     schema = document.get("schema_version")
     status = document.get("status")
-    if schema not in {SCHEMA_VERSION, AUTOMATED_SCHEMA_VERSION}:
+    if schema not in {SCHEMA_VERSION, AUTOMATED_SCHEMA_VERSION, SOURCE_INSPECTION_SCHEMA}:
         raise AnnouncedRosterError("unsupported announced roster schema")
     if document.get("logical_date") != logical_date.isoformat():
         raise AnnouncedRosterError("announced roster logical date does not match")
     if document.get("publication") != {"status": "disabled"}:
         raise AnnouncedRosterError("announced roster publication must remain disabled")
-    expected_status = "reviewed" if schema == SCHEMA_VERSION else "automated"
+    expected_status = "source_inspection" if schema == SOURCE_INSPECTION_SCHEMA else ("reviewed" if schema == SCHEMA_VERSION else "automated")
     if status != expected_status:
         raise AnnouncedRosterError(
             f"announced roster {schema} status must be {expected_status}"
         )
-    if schema == AUTOMATED_SCHEMA_VERSION:
+    if schema in {AUTOMATED_SCHEMA_VERSION,SOURCE_INSPECTION_SCHEMA}:
         automation = document.get("automation")
         unresolved = document.get("unresolved")
         if not isinstance(automation, dict) or not automation.get("policy_version"):
@@ -140,7 +144,7 @@ def load_announced_rosters(
         fis_code = str(entry.get("fis_code", "")).strip()
         supplied_identity = (prediction_id, competitor_id, fis_code)
         if any(supplied_identity):
-            if schema != AUTOMATED_SCHEMA_VERSION or not all(supplied_identity):
+            if schema not in {AUTOMATED_SCHEMA_VERSION,SOURCE_INSPECTION_SCHEMA} or not all(supplied_identity):
                 raise AnnouncedRosterError(
                     f"{label} has an incomplete or unsupported prediction identity"
                 )
