@@ -19,7 +19,7 @@ from cross_country_announced_rosters import (
     load_announced_rosters,
 )
 from cross_country_fantasyxc_resolve import CANDIDATES_SCHEMA, RESOLVER_VERSION
-from cross_country_fantasyxc_feed import (FantasyXCFeedError, verify_reply_graph, parse_profile, parse_thread, validate_profile_url, ITEMS_SCHEMA, REPORT_SCHEMA as FEED_REPORT_SCHEMA, MAX_FEED_BYTES, MAX_THREAD_BYTES, MAX_THREAD_REQUESTS, merge_reply_observations, unresolved_reply_terminals)
+from cross_country_fantasyxc_feed import (FantasyXCFeedError, verify_reply_graph, parse_profile, parse_thread, validate_profile_url, ITEMS_SCHEMA, REPORT_SCHEMA as FEED_REPORT_SCHEMA, MAX_FEED_BYTES, MAX_THREAD_BYTES, MAX_THREAD_REQUESTS, MAX_CAPTURE_BYTES, merge_reply_observations, unresolved_reply_terminals)
 from cross_country_results_identity import load_history, normalized_name
 
 REVIEW_SCHEMA = "nordicnumbers.cross-country-announced-roster-review/v1"
@@ -576,8 +576,10 @@ def validate_participation_handoff(*, feed_report_path: Path, feed_items_path: P
         original_items=parse_profile(profile_raw,logical_date=logical_date,as_of=as_of,lookback_days=14)
         replay={item["status_id"]:item for item in original_items}
         threads=feed["source"]["threads"]
-        if len(threads)>MAX_THREAD_REQUESTS:
+        reply_contexts=feed["source"].get("reply_contexts",[])
+        if type(reply_contexts) is not list or len(threads)+len(reply_contexts)>MAX_THREAD_REQUESTS:
             raise FantasyXCReviewError("thread count exceeds bounded capture contract")
+        source_bytes=len(profile_raw)
         for thread in threads:
             status_id=thread["status_id"]
             if not isinstance(status_id,str) or not status_id.isdigit():
@@ -587,9 +589,43 @@ def validate_participation_handoff(*, feed_report_path: Path, feed_items_path: P
                 raw=handle.read(MAX_THREAD_BYTES+1)
             if len(raw)>MAX_THREAD_BYTES or _sha256(raw)!=thread["sha256"]:
                 raise FantasyXCReviewError("raw thread byte binding mismatch")
+            source_bytes+=len(raw)
+            if source_bytes>MAX_CAPTURE_BYTES:
+                raise FantasyXCReviewError("capture source byte cap exceeded")
             input_hashes["thread:"+status_id]=_sha256(raw)
             for item in parse_thread(raw,seed_status_id=status_id,logical_date=logical_date,as_of=as_of,lookback_days=14):
                 replay[item["status_id"]]=merge_reply_observations(replay.get(item["status_id"]), item)
+        unrelated_context_holds=[]
+        if reply_contexts:
+            if capture.get("public_reply_context_requested") is not True:
+                raise FantasyXCReviewError("public reply context was not explicitly requested")
+            from cross_country_fantasyxc_reply_context import parse_reply_context, ReplyContextError, status_url
+            seen_contexts=set()
+            for context in reply_contexts:
+                if type(context) is not dict or set(context)!={"status_id","url","sha256","bytes","media_type"}:
+                    raise FantasyXCReviewError("unknown public reply context role")
+                ident=context["status_id"]
+                if type(ident) is not str or not __import__('re').fullmatch(r'[0-9]+',ident) or ident in seen_contexts:
+                    raise FantasyXCReviewError("invalid/duplicate public reply context ID")
+                seen_contexts.add(ident)
+                if context["url"]!=status_url(ident) or context["media_type"]!="text/html" or type(context["bytes"]) is not int:
+                    raise FantasyXCReviewError("public reply context URL/media/size mismatch")
+                path=feed_items_path.parent/"reply-contexts"/f"fantasyxc-public-{ident}.html"
+                with path.open('rb') as handle:raw=handle.read(MAX_THREAD_BYTES+1)
+                source_bytes+=len(raw)
+                if len(raw)>MAX_THREAD_BYTES or source_bytes>MAX_CAPTURE_BYTES or len(raw)!=context['bytes'] or _sha256(raw)!=context['sha256']:
+                    raise FantasyXCReviewError("public reply context byte binding/cap mismatch")
+                input_hashes['reply_context:'+ident]=_sha256(raw)
+                try:proof=parse_reply_context(raw,focal_status_id=ident,items=list(replay.values()),logical_date=logical_date,as_of=as_of)
+                except ReplyContextError as exc:
+                    if ident in candidates["relevant_status_ids"]:
+                        raise FantasyXCReviewError("public reply context replay: "+str(exc)) from exc
+                    unrelated_context_holds.append({'status_id':ident,'reason':str(exc),'roster_claim_adopted':False})
+                    continue
+                item=replay[ident]
+                item['source_observed_other_reply_ids']=sorted(set(item.get('source_observed_other_reply_ids',[]))|set(proof['other_reply_ids']))
+        if ('lookup_count' in capture and capture['lookup_count']!=len(threads)+len(reply_contexts)) or ('source_bytes' in capture and capture['source_bytes']!=source_bytes):
+            raise FantasyXCReviewError("capture budget receipt mismatch")
         verify_reply_graph(list(replay.values()))
         semantic_fields=("status_id","source_url","published_at","title","description_html",
                          "self_reply_to_status_id","source_reply_count","source_observed_other_reply_ids","verified_thread_root_id")
@@ -639,7 +675,8 @@ def validate_participation_handoff(*, feed_report_path: Path, feed_items_path: P
             bucket=country.setdefault(key,{"event_specific_entries":0,"weekend_only_entries":0,"excluded_entries":0})
             bucket["excluded_entries" if row["status"]=="excluded" else
                    "weekend_only_entries" if row["race_ids"]==["*"] else "event_specific_entries"]+=1
-        facts={"captured_at":feed_report["retrieved_at"],"source_kind":feed["source"]["kind"],
+        facts={"captured_at":feed_report["retrieved_at"],
+               "unrelated_reply_context_holds":unrelated_context_holds,"source_kind":feed["source"]["kind"],
                "countries":country,"accepted_entries":len(announced["entries"]),
                "informational_items":len(announced["unresolved"]),
                "unknown_country_or_person_means_absent":False,
