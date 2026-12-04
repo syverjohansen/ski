@@ -31,6 +31,7 @@ class ParticipationHandoffTests(unittest.TestCase):
    self.identities[name]=ident
    history[row['sex']].append({'ID':ident,'Skier':canonical,'Nation':'Norway','Date':'2026-11-29','Season':'2027','Race':'1'})
   history['M'].append({'ID':'fixture-unknown','Skier':'Unannounced Outsider','Nation':'Norway','Date':'2026-11-29','Season':'2027','Race':'1'})
+  history['M'].append({'ID':'fixture-uncovered','Skier':'Uncovered Outsider','Nation':'Switzerland','Date':'2026-11-29','Season':'2027','Race':'1'})
   self.men=self.root/'men.csv';self.ladies=self.root/'ladies.csv';fields=['ID','Skier','Nation','Date','Season','Race']
   write(self.men,fields,history['M']);write(self.ladies,fields,history['L']);self.schedule=self.root/'weekends.csv';self.event={};rows=[]
   for sex,ids in [('M',('52093','52095','52099')),('L',('52092','52094','52098'))]:
@@ -61,7 +62,9 @@ class ParticipationHandoffTests(unittest.TestCase):
     self.assertEqual(bool(matching and matching[-1]['status']=='confirmed'),source['announced_event_states'][token],(name,token,claims))
   for name,count in [('Erik Valnes',2),('Martin Løwstrøm Nyenget',2),('Andreas Fjorden Ree',2),('Johannes Høsflot Klæbo',3),('Lars Heggen',3),('Harald Østberg Amundsen',3),('Astrid Øyre Slind',0),('Hedda Østberg Amundsen',2)]:
    claims=by_name[self.identities[name]];self.assertEqual(sum(len(x['race_ids']) for x in claims if x['status']=='confirmed'),count,name)
-  self.assertNotIn('fixture-unknown',by_name);self.assertFalse(gate['facts']['unknown_country_or_person_means_absent'])
+  self.assertEqual({r for x in by_name['fixture-unknown'] for r in x['race_ids']},{'52093','52095','52099'})
+  self.assertTrue(all(x['status']=='excluded' for x in by_name['fixture-unknown']))
+  self.assertNotIn('fixture-uncovered',by_name);self.assertFalse(gate['facts']['unknown_country_or_person_means_absent'])
  def test_missing_parent_cycle_and_incomplete_thread_reject(self):
   incomplete=copy.deepcopy(self.thread);incomplete['thread']=incomplete['thread'][1:]
   with self.assertRaises(FantasyXCFeedError):self.acquire(thread=incomplete)
@@ -93,10 +96,11 @@ class ParticipationHandoffTests(unittest.TestCase):
   raw=self.feed.parent/'fantasyxc-profile.json';raw.write_bytes(raw.read_bytes()+b' ')
   with self.assertRaisesRegex(FantasyXCReviewError,'raw profile'):self.validate()
 
- def test_known_omission_removed_unknown_person_retained(self):
+ def test_covered_nonmember_removed_uncovered_person_retained(self):
   self.acquire();self.resolve();aliases=self.root/'aliases.csv';write(aliases,['sex','fis_competitor_id','fis_code','fis_name','canonical_id','canonical_name'],[]);bundle=self.work/'bundle'
   build_weekend_inputs(schedule=self.schedule,men_chrono=self.men,ladies_chrono=self.ladies,aliases_path=aliases,announced_rosters_path=self.overlay,group_date=self.day,output_dir=bundle,fetcher=lambda _:b'<html>No official list</html>')
   with (bundle/'men_startlist.csv').open() as f:rows=list(csv.DictReader(f))
   self.assertEqual({r['race_id'] for r in rows if r['canonical_athlete_id']==self.identities['Erik Valnes']},{'52093','52095'})
-  self.assertEqual({r['race_id'] for r in rows if r['canonical_athlete_id']=='fixture-unknown'},{'52093','52095','52099'})
+  self.assertFalse(any(r['canonical_athlete_id']=='fixture-unknown'for r in rows))
+  self.assertEqual({r['race_id'] for r in rows if r['canonical_athlete_id']=='fixture-uncovered'},{'52093','52095','52099'})
 if __name__=='__main__':unittest.main()

@@ -125,17 +125,21 @@ class SourceCurationTests(unittest.TestCase):
 
     def resolve(self):
         f = self.fixture
-        resolve_feed(
-            feed_items=f.feed,
-            men_chrono=f.men,
-            ladies_chrono=f.ladies,
-            men_identity_history=f.full_men,
-            ladies_identity_history=f.full_ladies,
-            schedule=f.schedule,
-            logical_date=f.logical_date,
-            output_path=f.output,
-            report_path=f.report,
-        )
+        # These are seven-identity adapter tests with deliberately incomplete
+        # national catalogs. National membership closure has its own full-list
+        # tests; isolate it here rather than weakening the production guard.
+        with patch('cross_country_fantasyxc_resolve.closed_national_selections',return_value=[]):
+            resolve_feed(
+                feed_items=f.feed,
+                men_chrono=f.men,
+                ladies_chrono=f.ladies,
+                men_identity_history=f.full_men,
+                ladies_identity_history=f.full_ladies,
+                schedule=f.schedule,
+                logical_date=f.logical_date,
+                output_path=f.output,
+                report_path=f.report,
+            )
         return json.loads(f.output.read_bytes())
 
     def promote(self, ledger=None):
