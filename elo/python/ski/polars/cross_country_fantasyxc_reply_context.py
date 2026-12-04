@@ -182,6 +182,7 @@ def parse_reply_context(
         )
         timeline = document["data"]["threaded_conversation_with_injections_v2"]
         require(timeline["id"] == TIMELINE_ID, "wrong conversation timeline")
+        require(set(timeline) == {"id", "instructions"}, "unknown timeline fields")
         instructions = timeline["instructions"]
         require(
             type(instructions) is list and instructions,
@@ -195,6 +196,15 @@ def parse_reply_context(
         require(
             all(i.get("__typename") in allowed for i in instructions),
             "unknown pagination instruction",
+        )
+        instruction_fields = {
+            "TimelineClearCache": {"__typename"},
+            "TimelineAddEntries": {"__typename", "entries"},
+            "TimelineTerminateTimeline": {"__typename", "direction"},
+        }
+        require(
+            all(set(i) == instruction_fields[i["__typename"]] for i in instructions),
+            "unknown timeline instruction fields",
         )
         terminations = [
             i.get("direction")
@@ -212,6 +222,25 @@ def parse_reply_context(
         nodes = list(_walk(timeline))
         for node in nodes:
             kind = str(node.get("__typename", ""))
+            pagination_keys = {
+                "pageinfo",
+                "pagination",
+                "continuation",
+                "continuationtoken",
+                "hasnextpage",
+                "haspreviouspage",
+                "nextpage",
+                "previouspage",
+                "hasmore",
+                "hasmoreitems",
+                "nexttoken",
+            }
+            normalized_keys = {re.sub(r"[^a-z0-9]", "", str(k).lower()) for k in node}
+            require(
+                not normalized_keys & pagination_keys
+                and not any("continuation" in k for k in normalized_keys),
+                "unknown nested pagination fields",
+            )
             require(
                 "cursor" not in kind.lower()
                 and not any("cursor" in str(k).lower() for k in node),
@@ -231,12 +260,47 @@ def parse_reply_context(
             len(known) == len(items) and focal_status_id in known,
             "unknown/duplicate source focal",
         )
+        seen_native_ids = set()
         for node in nodes:
-            if not {"rest_id", "core", "details"} <= set(node):
+            encoded_tweet = False
+            if type(node.get("id")) is str:
+                try:
+                    encoded_tweet = (
+                        base64.b64decode(node["id"], validate=True)
+                        .decode("ascii")
+                        .startswith("Tweet:")
+                    )
+                except (ValueError, UnicodeError):
+                    pass
+            native_tweet = (
+                node.get("__typename") == "Tweet"
+                or "__isTweetResult" in node
+                or encoded_tweet
+            )
+            if not native_tweet:
+                require(
+                    not {"rest_id", "core", "details"} <= set(node),
+                    "unknown native post shape",
+                )
                 continue
-            require(node.get("__typename") == "Tweet", "unknown native post shape")
-            ident = node["rest_id"]
-            require(ident not in records, "duplicate/conflicting native post ID")
+            ident = node.get("rest_id")
+            require(
+                type(ident) is str and re.fullmatch(r"[0-9]+", ident),
+                "malformed native Tweet identity",
+            )
+            require(
+                ident not in seen_native_ids, "duplicate/conflicting native post ID"
+            )
+            seen_native_ids.add(ident)
+            require(
+                {"rest_id", "id", "core", "details", "counts"} <= set(node),
+                "malformed required native Tweet record",
+            )
+            require(
+                node.get("__typename") == "Tweet"
+                and node.get("__isTweetResult", "Tweet") == "Tweet",
+                "unknown native post shape",
+            )
             _native_id(node.get("id"), "Tweet", ident)
             user = node["core"]["user_results"]["result"]
             require(user.get("__typename") == "User", "unknown native author shape")

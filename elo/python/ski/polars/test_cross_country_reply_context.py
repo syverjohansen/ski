@@ -390,6 +390,58 @@ class ReplyContextTests(unittest.TestCase):
         with self.assertRaises(ReplyContextError):
             self.parse(b"x" * (MAX_PUBLIC_CONTEXT_BYTES + 1))
 
+    def test_partial_native_records_and_unknown_pagination_block_full_handoff(self):
+        def duplicate(d):
+            entry = copy.deepcopy(
+                d["data"]["threaded_conversation_with_injections_v2"]["instructions"][
+                    1
+                ]["entries"][0]
+            )
+            node = next(
+                n for n in native_nodes(entry) if n.get("__typename") == "Tweet"
+            )
+            del node["details"]
+            d["data"]["threaded_conversation_with_injections_v2"]["instructions"][1][
+                "entries"
+            ].append(entry)
+
+        def incomplete(d):
+            entry = copy.deepcopy(
+                d["data"]["threaded_conversation_with_injections_v2"]["instructions"][
+                    1
+                ]["entries"][0]
+            )
+            node = next(
+                n for n in native_nodes(entry) if n.get("__typename") == "Tweet"
+            )
+            del node["details"]
+            node.update(
+                rest_id="8888888888888888888",
+                id=base64.b64encode(b"Tweet:8888888888888888888").decode(),
+            )
+            entry["entry_id"] = "tweet-8888888888888888888"
+            d["data"]["threaded_conversation_with_injections_v2"]["instructions"][1][
+                "entries"
+            ].append(entry)
+
+        def paging(d):
+            d["data"]["threaded_conversation_with_injections_v2"]["page_info"] = {
+                "has_next_page": True,
+                "continuation_token": "unseen",
+            }
+
+        for change, reason in [
+            (duplicate, "duplicate/conflicting"),
+            (incomplete, "malformed required native Tweet"),
+            (paging, "unknown timeline"),
+        ]:
+            with self.subTest(change=change):
+                h = self.fixture()
+                self.acquire(h, rewrite(self.raw, change))
+                h.resolve()
+                with self.assertRaisesRegex(FantasyXCReviewError, reason):
+                    h.validate()
+
     def test_unrelated_incomplete_context_remains_unknown_not_a_global_roster_gate(
         self,
     ):
