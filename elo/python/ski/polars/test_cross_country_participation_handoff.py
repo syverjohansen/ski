@@ -1,5 +1,6 @@
 """Source-wording regressions with explicitly fictional identity histories."""
 import copy,csv,json,tempfile,unittest
+from unittest.mock import patch
 from datetime import date,datetime,timezone
 from pathlib import Path
 from cross_country_fantasyxc_feed import acquire_feed,FantasyXCFeedError,PROFILE_API_ROOT,verify_reply_graph
@@ -13,6 +14,13 @@ def write(path,fields,rows):
   w=csv.DictWriter(f,fieldnames=fields);w.writeheader();w.writerows(rows)
 class ParticipationHandoffTests(unittest.TestCase):
  def setUp(self):
+  # This fixture deliberately assigns fixture-* identities to real source
+  # words. Exercise generic participation semantics, not the reviewed real-ID
+  # curation table. The separate source-curation suite covers that adapter.
+  curation=patch('cross_country_fantasyxc_resolve.source_bindings',return_value=[])
+  curation.start();self.addCleanup(curation.stop)
+  review_curation=patch('cross_country_fantasyxc_review.source_bindings',return_value=[])
+  review_curation.start();self.addCleanup(review_curation.stop)
   self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup);self.work=Path(self.tmp.name);self.root=self.work/'inputs';self.root.mkdir();self.day=date(2026,12,4)
   self.clock=lambda:datetime(2026,12,4,0,0,tzinfo=timezone.utc)
   self.thread=json.loads((FIX/'thread.json').read_text());self.profile=json.loads((FIX/'partial-profile.json').read_text());self.expect=json.loads((FIX/'expectations.json').read_text())['participants']

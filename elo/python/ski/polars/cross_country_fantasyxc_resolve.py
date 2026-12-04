@@ -20,13 +20,14 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
+from cross_country_source_identity_curation import (bindings as source_bindings, match_source, SourceCurationError)
 from cross_country_fantasyxc_feed import ITEMS_SCHEMA
 from cross_country_results_identity import CanonicalAthlete, load_history, normalized_name
 from cross_country_weekend_inputs import select_normal_weekend, validate_startlist_url
 
 CANDIDATES_SCHEMA = "nordicnumbers.cross-country-announced-roster-candidates/v1"
 REPORT_SCHEMA = "nordicnumbers.cross-country-announced-roster-resolution-report/v1"
-RESOLVER_VERSION = "fantasyxc-resolver-v9"
+RESOLVER_VERSION = "fantasyxc-resolver-v10"
 # Exact, operator-reviewed spelling differences in FantasyXC evidence. These
 # are deliberately narrow aliases, not fuzzy matching.
 REVIEWED_NAME_ALIASES = {
@@ -413,6 +414,24 @@ def resolve_feed(
         if item.get("verified_thread_root_id") and _mentions_venue(
             " ".join([str(item.get("title","")),str(item.get("description_html",""))]), venues)}
     relevant_status_ids = set()
+    curated = source_bindings() if logical_date == date(2026,12,4) else []
+    curated_proofs = {}
+
+    def matches_for(line, sex, item):
+        try:
+            bound = match_source(curated, item=item, by_status=by_status, line=line,
+                                 sex=sex, logical_date=logical_date, athletes=athletes)
+        except SourceCurationError as exc:
+            raise FantasyXCResolveError(str(exc)) from exc
+        if bound is None:
+            return _candidate_athletes(line,sex,athletes,chronology_keys)
+        match_sex, identity, method, proof = bound
+        athlete = CanonicalAthlete(**identity)
+        expected = {('L','52092'),('L','52094'),('L','52098'),('M','52093'),('M','52095'),('M','52099')}
+        if set((event.sex,event.race_id) for event in events) != expected or 'Trondheim' not in venues:
+            raise FantasyXCResolveError('curated identity outside exact target event scope')
+        curated_proofs[(item['status_id'],match_sex,athlete.athlete_id)] = proof
+        return [(match_sex,athlete,method)]
 
     for item_index, item in enumerate(items, start=1):
         label = f"feed item {item_index}"
@@ -430,7 +449,7 @@ def resolve_feed(
         combined = " ".join([str(item.get("title", "")), *lines]).lower()
         positive_context = any(cue in combined for cue in POSITIVE_CUES)
         exact_athlete_present = any(
-            _candidate_athletes(line, None, athletes, chronology_keys)
+            matches_for(line, None, item)
             for line in lines
         )
         explicitly_anchored = _mentions_venue(combined, venues)
@@ -455,6 +474,12 @@ def resolve_feed(
                                        and _candidate_athletes(line,None,athletes,chronology_keys))
                                    for line in lines):
             positive_context = True
+        # These exact source-post/person bindings include their reviewed roster
+        # parent context. A verified source-root continuation need not repeat
+        # its parent's Men/Women heading or annotate every entrant.
+        if verified_anchor and any(
+                proof_key[0] == item['status_id'] for proof_key in curated_proofs):
+            positive_context = True
         # A continuation is already guarded by an exact known athlete, a
         # recent positive roster post, and the 15-minute thread window. It may
         # begin with an abbreviation or another unresolved name, so do not
@@ -464,7 +489,7 @@ def resolve_feed(
             for line in lines
         )
         continuation_exact_lines = sum(
-            bool(_candidate_athletes(line, None, athletes, chronology_keys))
+            bool(matches_for(line, None, item))
             for line in lines
         )
         if inherited_anchor and (
@@ -478,14 +503,14 @@ def resolve_feed(
         first_line_is_exact_annotated_athlete = bool(
             lines
             and len(
-                _candidate_athletes(lines[0], None, athletes, chronology_keys)
+                matches_for(lines[0], None, item)
             ) == 1
             and re.search(r"\([^()]+\)", lines[0])
         )
         first_line_is_exact_name_only = bool(
             lines
             and len(
-                _candidate_athletes(lines[0], None, athletes, chronology_keys)
+                matches_for(lines[0], None, item)
             ) == 1
             and _looks_name_like(lines[0])
         )
@@ -511,9 +536,7 @@ def resolve_feed(
                 line = section.group(2).strip()
                 if not line:
                     continue
-            matches = _candidate_athletes(
-                line, active_sex, athletes, chronology_keys
-            )
+            matches = matches_for(line, active_sex, item)
             if len(matches) > 1:
                 lower = line.lower()
                 names = {
@@ -633,6 +656,9 @@ def resolve_feed(
                         "identity_match_method": match_method,
                         "confidence": "high",
                     }
+                    proof = curated_proofs.get((item['status_id'],match_sex,athlete.athlete_id))
+                    if proof is not None:
+                        candidate['source_identity_curation'] = proof
                     # Chronological iteration retains the latest evidence for
                     # this exact claim, including a repeated same-status update.
                     proposed[key] = candidate
