@@ -20,7 +20,8 @@ from cross_country_announced_rosters import (
 )
 from cross_country_fantasyxc_resolve import CANDIDATES_SCHEMA, RESOLVER_VERSION
 from cross_country_fantasyxc_feed import (FantasyXCFeedError, verify_reply_graph, parse_profile, parse_thread, validate_profile_url, ITEMS_SCHEMA, REPORT_SCHEMA as FEED_REPORT_SCHEMA, MAX_FEED_BYTES, MAX_THREAD_BYTES, MAX_THREAD_REQUESTS, MAX_CAPTURE_BYTES, merge_reply_observations, unresolved_reply_terminals)
-from cross_country_results_identity import load_history, normalized_name
+from cross_country_results_identity import load_history, normalized_name, CanonicalAthlete
+from cross_country_source_identity_curation import (bindings as source_bindings, check_claim, match_source, METHOD as CURATED_METHOD, CONTEXT_METHOD, SourceCurationError, is_scoped_claim, replay_curations, validate_overlay)
 
 REVIEW_SCHEMA = "nordicnumbers.cross-country-announced-roster-review/v1"
 TEMPLATE_STATUS = "draft_review"
@@ -31,6 +32,7 @@ AUTOMATIC_IDENTITY_METHODS = frozenset(
         "exact_canonical_name_tokens",
         "exact_full_history_name_tokens",
         "reviewed_source_alias",
+        CURATED_METHOD, CONTEXT_METHOD,
     }
 )
 
@@ -405,9 +407,21 @@ def auto_promote_candidates(
         {"kind": "review_exception", **row}
         for row in candidates["review_exceptions"]
     ]
+    curated = source_bindings() if logical_date == date(2026,12,4) else []
     for candidate in candidates["candidates"]:
+        binding = None
+        if candidate.get('identity_match_method') in {CURATED_METHOD,CONTEXT_METHOD} or is_scoped_claim(curated,candidate):
+            try: binding = check_claim(curated,candidate)
+            except SourceCurationError as exc: raise FantasyXCReviewError(str(exc)) from exc
         key = (candidate.get("sex"), candidate.get("canonical_athlete_id"))
         known_athlete = athletes.get(key)
+        if binding is not None:
+            identity_only = CanonicalAthlete(key[1],binding['canonical_name'],binding['canonical_nation'])
+            if known_athlete is not None and known_athlete != identity_only:
+                raise FantasyXCReviewError('current history metadata contradicts scoped identity')
+            known_athlete = known_athlete or identity_only
+            # Identity registry expansion only; chronology membership is unchanged.
+            athletes[key] = known_athlete
         prediction_ready_athlete = chronology.get(key)
         identity_method = candidate.get("identity_match_method")
         ledger_identity = None
@@ -415,6 +429,12 @@ def auto_promote_candidates(
             ledger_identity = prediction_identities.get(
                 (str(key[0]), normalized_name(known_athlete.name))
             )
+        if binding is not None and ledger_identity is not None:
+            native = binding['identity']
+            expected_native = {'prediction_athlete_id':'fis:'+native['fis_competitor_id'],
+                               'fis_competitor_id':native['fis_competitor_id'],'fis_code':native['fis_code']}
+            if ledger_identity != expected_native:
+                raise FantasyXCReviewError('curated native identity conflicts with prediction ledger')
         if (
             candidate.get("confidence") != "high"
             or identity_method not in AUTOMATIC_IDENTITY_METHODS
@@ -440,7 +460,12 @@ def auto_promote_candidates(
                     "evidence_text": candidate.get("evidence_text", ""),
                     "identity_match_method": identity_method or "",
                     "confidence": candidate.get("confidence", ""),
+                    "source_identity_curation": candidate.get('source_identity_curation'),
+                    "identity_resolved": binding is not None,
+                    "prediction_readiness": "HOLD_missing_supplied_chronology_or_validated_ledger" if binding is not None else None,
                     "reason": (
+                        "resolved source identity lacks supplied prediction chronology or validated ledger route"
+                        if binding is not None and prediction_ready_athlete is None and ledger_identity is None else
                         "candidate is not present in accepted prediction history"
                         if known_athlete is not None
                         and prediction_ready_athlete is None
@@ -461,6 +486,11 @@ def auto_promote_candidates(
                 "observed_at": candidate["observed_at"],
                 "identity_match_method": identity_method,
             }
+        if binding is not None:
+            entry['source_identity_curation'] = candidate['source_identity_curation']
+            native = binding['identity']
+            entry.update(prediction_athlete_id='fis:'+native['fis_competitor_id'],
+                         fis_competitor_id=native['fis_competitor_id'],fis_code=native['fis_code'])
         if prediction_ready_athlete is None:
             entry.update(ledger_identity or {})
             entry["rating_eligibility"] = "private_prediction_elo"
@@ -659,6 +689,12 @@ def validate_participation_handoff(*, feed_report_path: Path, feed_items_path: P
             raise FantasyXCReviewError("announced handoff byte/version binding mismatch")
         if not announced.get("entries"):
             raise FantasyXCReviewError("empty announced handoff cannot qualify fantasy")
+        curated = source_bindings() if logical_date == date(2026,12,4) else []
+        try:
+            replay_curations(curated,candidates,feed,logical_date)
+            validate_overlay(curated,candidates,announced)
+        except (KeyError,SourceCurationError) as exc:
+            raise FantasyXCReviewError('curated source replay: '+str(exc)) from exc
         candidate_exceptions=[row for row in candidates["review_exceptions"] if row.get("relevance")!="informational"]
         def signature(row,status):
             return (row["sex"],row["canonical_athlete_id"],row[status],tuple(row["race_ids"]),row["source_url"],row["observed_at"])
