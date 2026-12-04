@@ -32,6 +32,7 @@ AUTOMATIC_IDENTITY_METHODS = frozenset(
         "exact_canonical_name_tokens",
         "exact_full_history_name_tokens",
         "reviewed_source_alias",
+        "closed_national_selection",
         CURATED_METHOD, CONTEXT_METHOD,
     }
 )

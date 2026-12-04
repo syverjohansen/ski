@@ -27,7 +27,7 @@ from cross_country_weekend_inputs import select_normal_weekend, validate_startli
 
 CANDIDATES_SCHEMA = "nordicnumbers.cross-country-announced-roster-candidates/v1"
 REPORT_SCHEMA = "nordicnumbers.cross-country-announced-roster-resolution-report/v1"
-RESOLVER_VERSION = "fantasyxc-resolver-v10"
+RESOLVER_VERSION = "fantasyxc-resolver-v11"
 # Exact, operator-reviewed spelling differences in FantasyXC evidence. These
 # are deliberately narrow aliases, not fuzzy matching.
 REVIEWED_NAME_ALIASES = {
@@ -368,6 +368,128 @@ def _split_pure_name_list(line: str) -> list[str]:
     return parts
 
 
+def closed_national_selections(items, events, athletes, resolve_line, relevant_status_ids, native_aliases=None):
+    """Derive exclusions only from complete, verified country/sex selections.
+
+    This does not infer individual event participation for named members. A
+    later explicit claim can supersede the exclusion and official startlists
+    retain their existing precedence in the input builder.
+    """
+    countries = {
+        'Norway': ('norwegian', ('NOR', 'Norway')),
+        'Sweden': ('swedish', ('SWE', 'Sweden')),
+        'Finland': ('finland', ('FIN', 'Finland')),
+        'Italy': ('italians', ('ITA', 'Italy')),
+        'France': ('french', ('FRA', 'France')),
+        'Germany': ('german', ('GER', 'Germany')),
+        'Czechia': ('czech', ('CZE', 'Czechia', 'Czech Republic')),
+    }
+    complete_cues = ('consists of', 'selection for', 'following athletes',
+                     'these are the', 'colours in', 'competing this weekend')
+    groups = {}
+    for item in items:
+        if item['status_id'] not in relevant_status_ids:
+            continue
+        root = item.get('verified_thread_root_id')
+        if root:
+            groups.setdefault(root, []).append(item)
+    latest = {}
+    for group in groups.values():
+        group = sorted(group, key=lambda x: (_timestamp(x['published_at'],label='selection time'),x['status_id']))
+        snapshots = []
+        current = None
+        for item in group:
+            lines = html_lines(str(item.get('description_html','')))
+            heading = ' '.join(lines).casefold()
+            country = [name for name,(word,_aliases) in countries.items()
+                       if re.search(r'\b'+word+r'\b',heading)
+                       and any(cue in heading for cue in complete_cues)]
+            if country and not any(re.search(r'\b'+word+r'\b',heading) for word in
+                                   ('partial','provisional','preliminary','some')):
+                if len(country) != 1:
+                    raise FantasyXCResolveError('ambiguous complete national selection')
+                current = [country[0], []]
+                snapshots.append(current)
+            if current is not None:
+                current[1].append((item,lines))
+        for country, records in snapshots:
+            sex = None
+            scopes = {}
+            pending = False
+            for item, lines in records:
+                for line in lines:
+                    section = re.fullmatch(r'(men|women|ladies)\s*:\s*(.*)',line,re.I)
+                    if section:
+                        if pending:
+                            raise FantasyXCResolveError('incomplete national selection continuation')
+                        sex = 'M' if section.group(1).lower()=='men' else 'L'
+                        scopes.setdefault(sex,{'members':set(),'names':[],'items':[]})
+                        line = section.group(2).strip()
+                        if not line:
+                            continue
+                    if line.strip() == '(...)':
+                        if sex is not None:
+                            pending = True
+                        continue
+                    stripped = re.sub(r'\([^)]*\)','',line).strip(' .:-')
+                    words = re.findall(r"[^\W\d_]+(?:[’'-][^\W\d_]+)*",stripped,re.UNICODE)
+                    name_line = (2 <= len(words) <= 7 and all(
+                        word[0].isupper() or word in {'de','di','van','von'} for word in words))
+                    if sex is None or not name_line or stripped.casefold().startswith('source'):
+                        continue
+                    matches = resolve_line(line,sex,item)
+                    if len(matches) != 1 or matches[0][0] != sex:
+                        raise FantasyXCResolveError('unresolved member of complete national selection')
+                    _sex, athlete, _method = matches[0]
+                    scope = scopes[sex]
+                    scope['members'].add(athlete.athlete_id)
+                    alias = (native_aliases or {}).get((sex,athlete.athlete_id))
+                    if alias:
+                        scope['members'].add(alias)
+                    scope['names'].append(line)
+                    scope['items'].append(item)
+                    pending = False
+            if pending:
+                raise FantasyXCResolveError('incomplete national selection continuation')
+            for sex, scope in scopes.items():
+                if not scope['members']:
+                    raise FantasyXCResolveError('empty complete national selection: '+country+' '+sex)
+                stamp = max(_timestamp(item['published_at'],label='selection time') for item in scope['items'])
+                key = country, sex
+                if key in latest and stamp == latest[key][0] and scope['members'] != latest[key][1]['members']:
+                    raise FantasyXCResolveError('conflicting complete national selections')
+                if key not in latest or stamp > latest[key][0]:
+                    latest[key] = stamp, scope
+    result = []
+    for (country,sex), (_stamp,scope) in sorted(latest.items()):
+        source_item = max(scope['items'],key=lambda x: (_timestamp(x['published_at'],label='selection time'),x['status_id']))
+        for (athlete_sex, athlete_id), athlete in sorted(athletes.items()):
+            if athlete_sex != sex or athlete.nation not in countries[country][1] or athlete_id in scope['members']:
+                continue
+            result.append({
+                'sex':sex,'canonical_athlete_id':athlete_id,'canonical_name':athlete.name,
+                'suggested_status':'excluded',
+                'race_ids':[event.race_id for event in events if event.sex==sex],
+                'source_url':source_item['source_url'],'observed_at':source_item['published_at'],
+                'evidence_text':'Complete '+country+' '+sex+' selection: '+ '; '.join(scope['names']),
+                'identity_match_method':'closed_national_selection','confidence':'high',
+            })
+    return result
+
+
+def apply_closed_selection_exclusions(proposed, exclusions):
+    """Latest exact event or wildcard claim wins over an older closed list."""
+    for exclusion in exclusions:
+        for race_id in exclusion['race_ids']:
+            key = (exclusion['sex'],exclusion['canonical_athlete_id'],race_id)
+            later = [row for old_key,row in proposed.items()
+                     if old_key[:2]==key[:2] and old_key[2] in {'*',race_id}
+                     and _timestamp(row['observed_at'],label='claim time') >=
+                         _timestamp(exclusion['observed_at'],label='selection time')]
+            if not later:
+                proposed[key] = {**exclusion,'race_ids':[race_id]}
+
+
 def resolve_feed(
     *,
     feed_items: Path,
@@ -492,7 +614,7 @@ def resolve_feed(
             bool(matches_for(line, None, item))
             for line in lines
         )
-        if inherited_anchor and (
+        if (inherited_anchor or verified_anchor) and (
             continuation_has_section or continuation_exact_lines >= 2
         ):
             positive_context = True
@@ -662,6 +784,13 @@ def resolve_feed(
                     # Chronological iteration retains the latest evidence for
                     # this exact claim, including a repeated same-status update.
                     proposed[key] = candidate
+
+    # Complete national selections close only their covered country/sex scope.
+    # Use the unchanged prediction chronology universe, never allocate identities.
+    apply_closed_selection_exclusions(proposed, closed_national_selections(
+        items, events, chronology_athletes, matches_for, relevant_status_ids,
+        {(sex,aid):'fis:'+proof['identity']['fis_competitor_id']
+         for (_status,sex,aid),proof in curated_proofs.items()}))
 
     # A later wildcard statement governs older per-event claims; a later
     # event-specific claim can override that wildcard for only its own event.
