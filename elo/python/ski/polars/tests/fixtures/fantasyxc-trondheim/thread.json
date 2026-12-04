@@ -1,0 +1,102 @@
+{
+  "code": 200,
+  "thread": [
+    {
+      "type": "status",
+      "id": "2127855293489123621",
+      "url": "https://x.com/FantasyXC/status/2127855293489123621",
+      "text": "This weekend racing takes place in Trondheim at Granåsen arena. The last time we were here, the past World Championships, Johannes Høsflot Klæbo scored a clean sweep across the board. Will he repeat the feat this time, or will he be challenged by his fellows like he was in Ruka?",
+      "created_timestamp": 1796155210,
+      "replying_to": null,
+      "replies": 1,
+      "author": {
+        "screen_name": "FantasyXC"
+      }
+    },
+    {
+      "type": "status",
+      "id": "2127857183954215024",
+      "url": "https://x.com/FantasyXC/status/2127857183954215024",
+      "text": "These are the Norwegian 🇳🇴 contenders:\nMen:\nJohannes Høsflot Klæbo (10K+s+20K)\nMartin Løwstrøm Nyenget (10K+20K)\nAndreas Fjorden Ree (10K+20K)\nLars Heggen (10K+s+20K)\nMattis Stenshagen (10K+20K)\nEmil Iversen (10K+20K)\nEven Solem Michelsen (10K+s)\n(...)",
+      "created_timestamp": 1796155660,
+      "replying_to": {
+        "screen_name": "FantasyXC",
+        "status": "2127855293489123621",
+        "url": "https://x.com/FantasyXC/status/2127855293489123621",
+        "profile_url": "https://x.com/FantasyXC"
+      },
+      "replies": 1,
+      "author": {
+        "screen_name": "FantasyXC"
+      }
+    },
+    {
+      "type": "status",
+      "id": "2127857845014266278",
+      "url": "https://x.com/FantasyXC/status/2127857845014266278",
+      "text": "Lars Agnar Hjelmeset (10K+20K) \nHarald Østberg Amundsen (10K+s+20K) \nErik Valnes (10K+s) \nOskar Opstad Vike (s) \nAnsgar Evensen (s) \nFilip Skari (s) \nEven Northug (s)\nKarsten Andre Vestad (s+20K)\nKasper Andersson Herland (20K)",
+      "created_timestamp": 1796155818,
+      "replying_to": {
+        "screen_name": "FantasyXC",
+        "status": "2127857183954215024",
+        "url": "https://x.com/FantasyXC/status/2127857183954215024",
+        "profile_url": "https://x.com/FantasyXC"
+      },
+      "replies": 1,
+      "author": {
+        "screen_name": "FantasyXC"
+      }
+    },
+    {
+      "type": "status",
+      "id": "2127859246058402000",
+      "url": "https://x.com/FantasyXC/status/2127859246058402000",
+      "text": "Women:\nHeidi Weng (10K+20K)\nKristin Austgulen Fosnæs (10K+20K)\nAstrid Øyre Slind (10K+20K)\nEva Ingebrigtsen (10K+20K)      \nKaroline Grøtting (10K+20K) \nJulie Bjervig Drivenes (10K+s+20K)\nTiril Udnes Weng (10K+s+20K)\nMilla Grosberghaugen Andreassen (10K+s)\n(...)",
+      "created_timestamp": 1796156152,
+      "replying_to": {
+        "screen_name": "FantasyXC",
+        "status": "2127857845014266278",
+        "url": "https://x.com/FantasyXC/status/2127857845014266278",
+        "profile_url": "https://x.com/FantasyXC"
+      },
+      "replies": 1,
+      "author": {
+        "screen_name": "FantasyXC"
+      }
+    },
+    {
+      "type": "status",
+      "id": "2127859506743030046",
+      "url": "https://x.com/FantasyXC/status/2127859506743030046",
+      "text": "Lotta Udnes Weng (10K+s+20K) \nNora Sanness (10K+20K)\nHelene Ekrheim Haugen (s) \nHedda Østberg Amundsen (s) \nIngrid Bergane Aabrekk (s) \nKristine Stavås Skistad (s) \nNora Christine Hansen (s) \nElena Rise Johnsen (s)\nLea Stabæk Wenaas (20K)\n\nSource: https://www.langrenn.com/langrenn-allround/har-levd-som-en-munk-na-skal-han-til-verdenscupen-i-trondheim/",
+      "created_timestamp": 1796156214,
+      "replying_to": {
+        "screen_name": "FantasyXC",
+        "status": "2127859246058402000",
+        "url": "https://x.com/FantasyXC/status/2127859246058402000",
+        "profile_url": "https://x.com/FantasyXC"
+      },
+      "replies": 1,
+      "author": {
+        "screen_name": "FantasyXC"
+      }
+    },
+    {
+      "type": "status",
+      "id": "2127860904175755525",
+      "url": "https://x.com/FantasyXC/status/2127860904175755525",
+      "text": "There are still some question marks regarding the status of Astrid Øyre Slind. She was planning to test her injured foot today, but the test has been postponed until tomorrow, Wednesday. \nSource: https://www.langrenn.com/langrenn-allround/na-slind-kan-miste-verdenscupen-i-trondheim/",
+      "created_timestamp": 1796156547,
+      "replying_to": {
+        "screen_name": "FantasyXC",
+        "status": "2127859506743030046",
+        "url": "https://x.com/FantasyXC/status/2127859506743030046",
+        "profile_url": "https://x.com/FantasyXC"
+      },
+      "replies": 0,
+      "author": {
+        "screen_name": "FantasyXC"
+      }
+    }
+  ]
+}

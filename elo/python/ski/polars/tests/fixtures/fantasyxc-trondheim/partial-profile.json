@@ -1,0 +1,46 @@
+{
+  "code": 200,
+  "results": [
+    {
+      "type": "status",
+      "id": "2127855293489123621",
+      "url": "https://x.com/FantasyXC/status/2127855293489123621",
+      "text": "This weekend racing takes place in Trondheim at Granåsen arena. The last time we were here, the past World Championships, Johannes Høsflot Klæbo scored a clean sweep across the board. Will he repeat the feat this time, or will he be challenged by his fellows like he was in Ruka?",
+      "created_timestamp": 1796155210,
+      "replying_to": null,
+      "replies": 1,
+      "author": {
+        "screen_name": "FantasyXC"
+      }
+    },
+    {
+      "type": "status",
+      "id": "2127859506743030046",
+      "url": "https://x.com/FantasyXC/status/2127859506743030046",
+      "text": "Lotta Udnes Weng (10K+s+20K) \nNora Sanness (10K+20K)\nHelene Ekrheim Haugen (s) \nHedda Østberg Amundsen (s) \nIngrid Bergane Aabrekk (s) \nKristine Stavås Skistad (s) \nNora Christine Hansen (s) \nElena Rise Johnsen (s)\nLea Stabæk Wenaas (20K)\n\nSource: https://www.langrenn.com/langrenn-allround/har-levd-som-en-munk-na-skal-han-til-verdenscupen-i-trondheim/",
+      "created_timestamp": 1796156214,
+      "replying_to": {
+        "screen_name": "FantasyXC",
+        "status": "2127859246058402000",
+        "url": "https://x.com/FantasyXC/status/2127859246058402000",
+        "profile_url": "https://x.com/FantasyXC"
+      },
+      "replies": 1,
+      "author": {
+        "screen_name": "FantasyXC"
+      }
+    },
+    {
+      "type": "status",
+      "id": "2128492182156071290",
+      "url": "https://x.com/FantasyXC/status/2128492182156071290",
+      "text": "Athlete alert❗️\nAstrid Øyre Slind 🇳🇴turns down racing in Trondheim, as her akilles injury still doesn't allow her to ski with force. To not jeopardize the rest of the season, she is pulling out.\nReplacing her in the 10K is Hedda Østberg Amundsen. \nSource: https://share.google/tsBCQjoG2tmToQCvx",
+      "created_timestamp": 1796307056,
+      "replying_to": null,
+      "replies": 0,
+      "author": {
+        "screen_name": "FantasyXC"
+      }
+    }
+  ]
+}

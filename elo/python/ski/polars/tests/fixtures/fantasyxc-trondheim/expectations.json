@@ -1,0 +1,1088 @@
+{
+  "status": "source_evidence_pending_review_not_consumer_ready",
+  "weekend_dates": [
+    "2026-12-04",
+    "2026-12-05",
+    "2026-12-06"
+  ],
+  "original_selection_thread_ids": [
+    "2127855293489123621",
+    "2127857183954215024",
+    "2127857845014266278",
+    "2127859246058402000",
+    "2127859506743030046",
+    "2127860904175755525"
+  ],
+  "coverage": {
+    "men_named": 16,
+    "women_named": 17,
+    "four_roster_posts_present": true,
+    "chain_contiguous": true,
+    "complete_global_timeline": false,
+    "complete_official_startlist": false,
+    "negative_masks_allowed_only_for_explicitly_named_qualified_people": true,
+    "unknown_people_default": null,
+    "unknown_nationality_roster_default": null
+  },
+  "later_withdrawal_replacement_status": "2128492182156071290",
+  "participants": [
+    {
+      "source_name_literal": "Johannes Høsflot Klæbo",
+      "sex": "M",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "10K+s+20K",
+      "original_announced_events": [
+        "10K",
+        "s",
+        "20K"
+      ],
+      "latest_source_qualified_events": [
+        "10K",
+        "s",
+        "20K"
+      ],
+      "source_status_ids": [
+        "2127857183954215024"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127857183954215024"
+      ],
+      "source_published_at": "Tue Dec 01 20:07:40 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": true,
+        "s": true,
+        "20K": true
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Martin Løwstrøm Nyenget",
+      "sex": "M",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "10K+20K",
+      "original_announced_events": [
+        "10K",
+        "20K"
+      ],
+      "latest_source_qualified_events": [
+        "10K",
+        "20K"
+      ],
+      "source_status_ids": [
+        "2127857183954215024"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127857183954215024"
+      ],
+      "source_published_at": "Tue Dec 01 20:07:40 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": true,
+        "s": false,
+        "20K": true
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Andreas Fjorden Ree",
+      "sex": "M",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "10K+20K",
+      "original_announced_events": [
+        "10K",
+        "20K"
+      ],
+      "latest_source_qualified_events": [
+        "10K",
+        "20K"
+      ],
+      "source_status_ids": [
+        "2127857183954215024"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127857183954215024"
+      ],
+      "source_published_at": "Tue Dec 01 20:07:40 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": true,
+        "s": false,
+        "20K": true
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Lars Heggen",
+      "sex": "M",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "10K+s+20K",
+      "original_announced_events": [
+        "10K",
+        "s",
+        "20K"
+      ],
+      "latest_source_qualified_events": [
+        "10K",
+        "s",
+        "20K"
+      ],
+      "source_status_ids": [
+        "2127857183954215024"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127857183954215024"
+      ],
+      "source_published_at": "Tue Dec 01 20:07:40 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": true,
+        "s": true,
+        "20K": true
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Mattis Stenshagen",
+      "sex": "M",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "10K+20K",
+      "original_announced_events": [
+        "10K",
+        "20K"
+      ],
+      "latest_source_qualified_events": [
+        "10K",
+        "20K"
+      ],
+      "source_status_ids": [
+        "2127857183954215024"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127857183954215024"
+      ],
+      "source_published_at": "Tue Dec 01 20:07:40 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": true,
+        "s": false,
+        "20K": true
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Emil Iversen",
+      "sex": "M",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "10K+20K",
+      "original_announced_events": [
+        "10K",
+        "20K"
+      ],
+      "latest_source_qualified_events": [
+        "10K",
+        "20K"
+      ],
+      "source_status_ids": [
+        "2127857183954215024"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127857183954215024"
+      ],
+      "source_published_at": "Tue Dec 01 20:07:40 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": true,
+        "s": false,
+        "20K": true
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Even Solem Michelsen",
+      "sex": "M",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "10K+s",
+      "original_announced_events": [
+        "10K",
+        "s"
+      ],
+      "latest_source_qualified_events": [
+        "10K",
+        "s"
+      ],
+      "source_status_ids": [
+        "2127857183954215024"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127857183954215024"
+      ],
+      "source_published_at": "Tue Dec 01 20:07:40 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": true,
+        "s": true,
+        "20K": false
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Lars Agnar Hjelmeset",
+      "sex": "M",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "10K+20K",
+      "original_announced_events": [
+        "10K",
+        "20K"
+      ],
+      "latest_source_qualified_events": [
+        "10K",
+        "20K"
+      ],
+      "source_status_ids": [
+        "2127857845014266278"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127857845014266278"
+      ],
+      "source_published_at": "Tue Dec 01 20:10:18 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": true,
+        "s": false,
+        "20K": true
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Harald Østberg Amundsen",
+      "sex": "M",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "10K+s+20K",
+      "original_announced_events": [
+        "10K",
+        "s",
+        "20K"
+      ],
+      "latest_source_qualified_events": [
+        "10K",
+        "s",
+        "20K"
+      ],
+      "source_status_ids": [
+        "2127857845014266278"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127857845014266278"
+      ],
+      "source_published_at": "Tue Dec 01 20:10:18 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": true,
+        "s": true,
+        "20K": true
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Erik Valnes",
+      "sex": "M",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "10K+s",
+      "original_announced_events": [
+        "10K",
+        "s"
+      ],
+      "latest_source_qualified_events": [
+        "10K",
+        "s"
+      ],
+      "source_status_ids": [
+        "2127857845014266278"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127857845014266278"
+      ],
+      "source_published_at": "Tue Dec 01 20:10:18 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": true,
+        "s": true,
+        "20K": false
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Oskar Opstad Vike",
+      "sex": "M",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "s",
+      "original_announced_events": [
+        "s"
+      ],
+      "latest_source_qualified_events": [
+        "s"
+      ],
+      "source_status_ids": [
+        "2127857845014266278"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127857845014266278"
+      ],
+      "source_published_at": "Tue Dec 01 20:10:18 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": false,
+        "s": true,
+        "20K": false
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Ansgar Evensen",
+      "sex": "M",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "s",
+      "original_announced_events": [
+        "s"
+      ],
+      "latest_source_qualified_events": [
+        "s"
+      ],
+      "source_status_ids": [
+        "2127857845014266278"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127857845014266278"
+      ],
+      "source_published_at": "Tue Dec 01 20:10:18 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": false,
+        "s": true,
+        "20K": false
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Filip Skari",
+      "sex": "M",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "s",
+      "original_announced_events": [
+        "s"
+      ],
+      "latest_source_qualified_events": [
+        "s"
+      ],
+      "source_status_ids": [
+        "2127857845014266278"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127857845014266278"
+      ],
+      "source_published_at": "Tue Dec 01 20:10:18 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": false,
+        "s": true,
+        "20K": false
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Even Northug",
+      "sex": "M",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "s",
+      "original_announced_events": [
+        "s"
+      ],
+      "latest_source_qualified_events": [
+        "s"
+      ],
+      "source_status_ids": [
+        "2127857845014266278"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127857845014266278"
+      ],
+      "source_published_at": "Tue Dec 01 20:10:18 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": false,
+        "s": true,
+        "20K": false
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Karsten Andre Vestad",
+      "sex": "M",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "s+20K",
+      "original_announced_events": [
+        "s",
+        "20K"
+      ],
+      "latest_source_qualified_events": [
+        "s",
+        "20K"
+      ],
+      "source_status_ids": [
+        "2127857845014266278"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127857845014266278"
+      ],
+      "source_published_at": "Tue Dec 01 20:10:18 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": false,
+        "s": true,
+        "20K": true
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Kasper Andersson Herland",
+      "sex": "M",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "20K",
+      "original_announced_events": [
+        "20K"
+      ],
+      "latest_source_qualified_events": [
+        "20K"
+      ],
+      "source_status_ids": [
+        "2127857845014266278"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127857845014266278"
+      ],
+      "source_published_at": "Tue Dec 01 20:10:18 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": false,
+        "s": false,
+        "20K": true
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Heidi Weng",
+      "sex": "L",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "10K+20K",
+      "original_announced_events": [
+        "10K",
+        "20K"
+      ],
+      "latest_source_qualified_events": [
+        "10K",
+        "20K"
+      ],
+      "source_status_ids": [
+        "2127859246058402000"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127859246058402000"
+      ],
+      "source_published_at": "Tue Dec 01 20:15:52 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": true,
+        "s": false,
+        "20K": true
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Kristin Austgulen Fosnæs",
+      "sex": "L",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "10K+20K",
+      "original_announced_events": [
+        "10K",
+        "20K"
+      ],
+      "latest_source_qualified_events": [
+        "10K",
+        "20K"
+      ],
+      "source_status_ids": [
+        "2127859246058402000"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127859246058402000"
+      ],
+      "source_published_at": "Tue Dec 01 20:15:52 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": true,
+        "s": false,
+        "20K": true
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Astrid Øyre Slind",
+      "sex": "L",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "10K+20K",
+      "original_announced_events": [
+        "10K",
+        "20K"
+      ],
+      "latest_source_qualified_events": [],
+      "source_status_ids": [
+        "2127859246058402000"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127859246058402000"
+      ],
+      "source_published_at": "Tue Dec 01 20:15:52 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": false,
+        "s": false,
+        "20K": false
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": [
+        {
+          "status_id": "2128492182156071290",
+          "url": "https://x.com/FantasyXC/status/2128492182156071290",
+          "published_at": "Thu Dec 03 14:10:56 +0000 2026",
+          "effect": "explicit_withdrawal_from_Trondheim_weekend",
+          "complete_text": "Athlete alert❗️\nAstrid Øyre Slind 🇳🇴turns down racing in Trondheim, as her akilles injury still doesn't allow her to ski with force. To not jeopardize the rest of the season, she is pulling out.\nReplacing her in the 10K is Hedda Østberg Amundsen. \nSource: https://share.google/tsBCQjoG2tmToQCvx"
+        }
+      ]
+    },
+    {
+      "source_name_literal": "Eva Ingebrigtsen",
+      "sex": "L",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "10K+20K",
+      "original_announced_events": [
+        "10K",
+        "20K"
+      ],
+      "latest_source_qualified_events": [
+        "10K",
+        "20K"
+      ],
+      "source_status_ids": [
+        "2127859246058402000"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127859246058402000"
+      ],
+      "source_published_at": "Tue Dec 01 20:15:52 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": true,
+        "s": false,
+        "20K": true
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Karoline Grøtting",
+      "sex": "L",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "10K+20K",
+      "original_announced_events": [
+        "10K",
+        "20K"
+      ],
+      "latest_source_qualified_events": [
+        "10K",
+        "20K"
+      ],
+      "source_status_ids": [
+        "2127859246058402000"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127859246058402000"
+      ],
+      "source_published_at": "Tue Dec 01 20:15:52 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": true,
+        "s": false,
+        "20K": true
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Julie Bjervig Drivenes",
+      "sex": "L",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "10K+s+20K",
+      "original_announced_events": [
+        "10K",
+        "s",
+        "20K"
+      ],
+      "latest_source_qualified_events": [
+        "10K",
+        "s",
+        "20K"
+      ],
+      "source_status_ids": [
+        "2127859246058402000"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127859246058402000"
+      ],
+      "source_published_at": "Tue Dec 01 20:15:52 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": true,
+        "s": true,
+        "20K": true
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Tiril Udnes Weng",
+      "sex": "L",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "10K+s+20K",
+      "original_announced_events": [
+        "10K",
+        "s",
+        "20K"
+      ],
+      "latest_source_qualified_events": [
+        "10K",
+        "s",
+        "20K"
+      ],
+      "source_status_ids": [
+        "2127859246058402000"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127859246058402000"
+      ],
+      "source_published_at": "Tue Dec 01 20:15:52 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": true,
+        "s": true,
+        "20K": true
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Milla Grosberghaugen Andreassen",
+      "sex": "L",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "10K+s",
+      "original_announced_events": [
+        "10K",
+        "s"
+      ],
+      "latest_source_qualified_events": [
+        "10K",
+        "s"
+      ],
+      "source_status_ids": [
+        "2127859246058402000"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127859246058402000"
+      ],
+      "source_published_at": "Tue Dec 01 20:15:52 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": true,
+        "s": true,
+        "20K": false
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Lotta Udnes Weng",
+      "sex": "L",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "10K+s+20K",
+      "original_announced_events": [
+        "10K",
+        "s",
+        "20K"
+      ],
+      "latest_source_qualified_events": [
+        "10K",
+        "s",
+        "20K"
+      ],
+      "source_status_ids": [
+        "2127859506743030046"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127859506743030046"
+      ],
+      "source_published_at": "Tue Dec 01 20:16:54 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": true,
+        "s": true,
+        "20K": true
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Nora Sanness",
+      "sex": "L",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "10K+20K",
+      "original_announced_events": [
+        "10K",
+        "20K"
+      ],
+      "latest_source_qualified_events": [
+        "10K",
+        "20K"
+      ],
+      "source_status_ids": [
+        "2127859506743030046"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127859506743030046"
+      ],
+      "source_published_at": "Tue Dec 01 20:16:54 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": true,
+        "s": false,
+        "20K": true
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Helene Ekrheim Haugen",
+      "sex": "L",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "s",
+      "original_announced_events": [
+        "s"
+      ],
+      "latest_source_qualified_events": [
+        "s"
+      ],
+      "source_status_ids": [
+        "2127859506743030046"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127859506743030046"
+      ],
+      "source_published_at": "Tue Dec 01 20:16:54 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": false,
+        "s": true,
+        "20K": false
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Hedda Østberg Amundsen",
+      "sex": "L",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "s",
+      "original_announced_events": [
+        "s"
+      ],
+      "latest_source_qualified_events": [
+        "10K",
+        "s"
+      ],
+      "source_status_ids": [
+        "2127859506743030046"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127859506743030046"
+      ],
+      "source_published_at": "Tue Dec 01 20:16:54 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": true,
+        "s": true,
+        "20K": false
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": [
+        {
+          "status_id": "2128492182156071290",
+          "url": "https://x.com/FantasyXC/status/2128492182156071290",
+          "published_at": "Thu Dec 03 14:10:56 +0000 2026",
+          "effect": "10K_replacement_added_to_original_sprint_selection",
+          "complete_text": "Athlete alert❗️\nAstrid Øyre Slind 🇳🇴turns down racing in Trondheim, as her akilles injury still doesn't allow her to ski with force. To not jeopardize the rest of the season, she is pulling out.\nReplacing her in the 10K is Hedda Østberg Amundsen. \nSource: https://share.google/tsBCQjoG2tmToQCvx"
+        }
+      ]
+    },
+    {
+      "source_name_literal": "Ingrid Bergane Aabrekk",
+      "sex": "L",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "s",
+      "original_announced_events": [
+        "s"
+      ],
+      "latest_source_qualified_events": [
+        "s"
+      ],
+      "source_status_ids": [
+        "2127859506743030046"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127859506743030046"
+      ],
+      "source_published_at": "Tue Dec 01 20:16:54 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": false,
+        "s": true,
+        "20K": false
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Kristine Stavås Skistad",
+      "sex": "L",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "s",
+      "original_announced_events": [
+        "s"
+      ],
+      "latest_source_qualified_events": [
+        "s"
+      ],
+      "source_status_ids": [
+        "2127859506743030046"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127859506743030046"
+      ],
+      "source_published_at": "Tue Dec 01 20:16:54 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": false,
+        "s": true,
+        "20K": false
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Nora Christine Hansen",
+      "sex": "L",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "s",
+      "original_announced_events": [
+        "s"
+      ],
+      "latest_source_qualified_events": [
+        "s"
+      ],
+      "source_status_ids": [
+        "2127859506743030046"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127859506743030046"
+      ],
+      "source_published_at": "Tue Dec 01 20:16:54 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": false,
+        "s": true,
+        "20K": false
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Elena Rise Johnsen",
+      "sex": "L",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "s",
+      "original_announced_events": [
+        "s"
+      ],
+      "latest_source_qualified_events": [
+        "s"
+      ],
+      "source_status_ids": [
+        "2127859506743030046"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127859506743030046"
+      ],
+      "source_published_at": "Tue Dec 01 20:16:54 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": false,
+        "s": true,
+        "20K": false
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    },
+    {
+      "source_name_literal": "Lea Stabæk Wenaas",
+      "sex": "L",
+      "nation_literal": "Norway",
+      "original_qualifier_literal": "20K",
+      "original_announced_events": [
+        "20K"
+      ],
+      "latest_source_qualified_events": [
+        "20K"
+      ],
+      "source_status_ids": [
+        "2127859506743030046"
+      ],
+      "source_urls": [
+        "https://x.com/FantasyXC/status/2127859506743030046"
+      ],
+      "source_published_at": "Tue Dec 01 20:16:54 +0000 2026",
+      "source_kind": "FantasyXC_reported_selection_not_official_startlist",
+      "person_event_qualifier_coverage": "closed_explicit_parenthesized_subset_of_10K_s_20K",
+      "canonical_id": null,
+      "identity_resolution_status": "not_attempted",
+      "announced_event_states": {
+        "10K": false,
+        "s": false,
+        "20K": true
+      },
+      "negative_state_means": "excluded_from_this_named_person_announced_event_subset_only; not official DNS or universal absence",
+      "later_updates": []
+    }
+  ]
+}

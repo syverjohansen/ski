@@ -9,7 +9,7 @@ import hashlib
 import json
 import os
 import tempfile
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +19,7 @@ from cross_country_announced_rosters import (
     load_announced_rosters,
 )
 from cross_country_fantasyxc_resolve import CANDIDATES_SCHEMA, RESOLVER_VERSION
+from cross_country_fantasyxc_feed import (FantasyXCFeedError, verify_reply_graph, parse_profile, parse_thread, validate_profile_url, ITEMS_SCHEMA, REPORT_SCHEMA as FEED_REPORT_SCHEMA, MAX_FEED_BYTES, MAX_THREAD_BYTES, MAX_THREAD_REQUESTS)
 from cross_country_results_identity import load_history, normalized_name
 
 REVIEW_SCHEMA = "nordicnumbers.cross-country-announced-roster-review/v1"
@@ -508,6 +509,151 @@ def auto_promote_candidates(
     return output
 
 
+def validate_participation_handoff(*, feed_report_path: Path, feed_items_path: Path,
+        candidates_path: Path, announced_path: Path, schedule_path: Path,
+        logical_date: date, as_of: date, not_before: str, output_path: Path,
+        now=lambda: datetime.now(UTC)) -> dict[str, Any]:
+    """Block public fantasy when current-run evidence cannot support its masks.
+
+    This validates a dependency, not worldwide roster completeness. Countries or
+    people with no source claim remain unknown; they are never inferred absent.
+    No model or publication action occurs. Every blocked receipt is retained.
+    """
+    sources=(feed_report_path,feed_items_path,candidates_path,announced_path,schedule_path)
+    output_path=_validate_output(output_path,sources)
+    reasons=[];facts={};input_hashes={}
+    try:
+        feed_report,report_raw=_read_object(feed_report_path,label="feed report")
+        input_hashes["feed_report"]=_sha256(report_raw)
+        feed,feed_raw=_read_object(feed_items_path,label="feed items")
+        input_hashes["feed_items"]=_sha256(feed_raw)
+        candidates,candidate_raw=_candidate_document(candidates_path,logical_date=logical_date)
+        input_hashes["candidates"]=_sha256(candidate_raw)
+        announced,announced_raw=_read_object(announced_path,label="announced roster")
+        input_hashes["announced_roster"]=_sha256(announced_raw)
+        schedule_raw=schedule_path.read_bytes()
+        input_hashes["schedule"]=_sha256(schedule_raw)
+        start=datetime.fromisoformat(not_before.replace("Z","+00:00"))
+        captured=datetime.fromisoformat(feed_report["retrieved_at"].replace("Z","+00:00"))
+        current=now()
+        if start.tzinfo is None or captured.tzinfo is None or current.tzinfo is None:
+            raise FantasyXCReviewError("freshness timestamps need timezones")
+        if not start <= captured <= current:
+            raise FantasyXCReviewError("not a fresh current-run acquisition")
+        if (current-captured).total_seconds()>24*60*60:
+            raise FantasyXCReviewError("acquisition exceeds the freshness ceiling")
+        if feed["logical_date"]!=logical_date.isoformat() or feed_report["logical_date"]!=logical_date.isoformat():
+            raise FantasyXCReviewError("acquisition logical date mismatch")
+        if feed["as_of"]!=as_of.isoformat() or feed_report["as_of"]!=as_of.isoformat():
+            raise FantasyXCReviewError("stale as-of evidence")
+        if (feed["status"]!="candidate_review" or feed_report["status"]!="candidate_review"
+                or feed["publication"]!={"status":"disabled"}):
+            raise FantasyXCReviewError("invalid acquisition result")
+        if feed_report["outputs"][feed_items_path.name]["sha256"]!=_sha256(feed_raw):
+            raise FantasyXCReviewError("feed output byte binding mismatch")
+        if feed_report["source"]!=feed["source"] or candidates["source"]["sha256"]!=_sha256(feed_raw):
+            raise FantasyXCReviewError("candidate/source byte binding mismatch")
+        if candidates["schedule_sha256"]!=_sha256(schedule_raw):
+            raise FantasyXCReviewError("candidate schedule byte binding mismatch")
+        if feed.get("schema_version")!=ITEMS_SCHEMA or feed_report.get("schema_version")!=FEED_REPORT_SCHEMA:
+            raise FantasyXCReviewError("unrecognized acquisition schema")
+        validate_profile_url(feed["source"]["url"])
+        capture=feed["source"]["capture_validation"]
+        if feed["source"]["kind"]!="profile_v2" or capture["profile_requested"] is not True:
+            raise FantasyXCReviewError("complete profile acquisition required, not a legacy cached feed")
+        if capture["missing_self_parent_links"] or capture["incomplete_continuation_status_ids"]:
+            raise FantasyXCReviewError("observed self-reply acquisition is incomplete")
+        if not feed["items"] or not candidates.get("relevant_status_ids"):
+            raise FantasyXCReviewError("no target-weekend source evidence")
+        # Replay only bounded public-source parsing from the exact consumed raw
+        # snapshots. No history/identity/model loader or network is invoked.
+        raw_path=feed_items_path.parent/"fantasyxc-profile.json"
+        with raw_path.open("rb") as handle:
+            profile_raw=handle.read(MAX_FEED_BYTES+1)
+        if len(profile_raw)>MAX_FEED_BYTES or _sha256(profile_raw)!=feed["source"]["sha256"]:
+            raise FantasyXCReviewError("raw profile byte binding mismatch")
+        input_hashes["raw_profile"]=_sha256(profile_raw)
+        original_items=parse_profile(profile_raw,logical_date=logical_date,as_of=as_of,lookback_days=14)
+        replay={item["status_id"]:item for item in original_items}
+        threads=feed["source"]["threads"]
+        if len(threads)>MAX_THREAD_REQUESTS:
+            raise FantasyXCReviewError("thread count exceeds bounded capture contract")
+        for thread in threads:
+            status_id=thread["status_id"]
+            if not isinstance(status_id,str) or not status_id.isdigit():
+                raise FantasyXCReviewError("invalid captured thread role")
+            raw_path=feed_items_path.parent/"threads"/f"fantasyxc-thread-{status_id}.json"
+            with raw_path.open("rb") as handle:
+                raw=handle.read(MAX_THREAD_BYTES+1)
+            if len(raw)>MAX_THREAD_BYTES or _sha256(raw)!=thread["sha256"]:
+                raise FantasyXCReviewError("raw thread byte binding mismatch")
+            input_hashes["thread:"+status_id]=_sha256(raw)
+            for item in parse_thread(raw,seed_status_id=status_id,logical_date=logical_date,as_of=as_of,lookback_days=14):
+                replay[item["status_id"]]=item
+        verify_reply_graph(list(replay.values()))
+        semantic_fields=("status_id","source_url","published_at","title","description_html",
+                         "self_reply_to_status_id","source_reply_count","verified_thread_root_id")
+        if len(feed["items"])!=len(replay) or any(
+                item["status_id"] not in replay or any(item.get(key)!=replay[item["status_id"]].get(key)
+                    for key in semantic_fields) for item in feed["items"]):
+            raise FantasyXCReviewError("normalized source differs from consumed raw profile/threads")
+        # Recompute graph closure from normalized source fields. A claimed
+        # capture flag cannot substitute for the actual observed relationships.
+        graph=[dict(item) for item in feed["items"]]
+        if verify_reply_graph(graph):
+            raise FantasyXCReviewError("unclosed observed source parents")
+        roots={item["status_id"]:item.get("verified_thread_root_id") for item in graph}
+        for item in feed["items"]:
+            if item.get("verified_thread_root_id")!=roots[item["status_id"]]:
+                raise FantasyXCReviewError("forged source thread context")
+        children={item.get("self_reply_to_status_id") for item in graph}
+        if any("(...)" in f"{item['title']} {item['description_html']}" and item["status_id"] not in children for item in graph):
+            raise FantasyXCReviewError("unclosed continuation marker")
+        if (announced.get("schema_version")!=AUTOMATED_SCHEMA_VERSION
+                or announced.get("status")!="automated"
+                or announced.get("logical_date")!=logical_date.isoformat()
+                or announced.get("publication")!={"status":"disabled"}
+                or announced.get("automation",{}).get("candidate_sha256")!=_sha256(candidate_raw)
+                or announced.get("automation",{}).get("resolver_version")!=RESOLVER_VERSION):
+            raise FantasyXCReviewError("announced handoff byte/version binding mismatch")
+        if not announced.get("entries"):
+            raise FantasyXCReviewError("empty announced handoff cannot qualify fantasy")
+        candidate_exceptions=[row for row in candidates["review_exceptions"] if row.get("relevance")!="informational"]
+        def signature(row,status):
+            return (row["sex"],row["canonical_athlete_id"],row[status],tuple(row["race_ids"]),row["source_url"],row["observed_at"])
+        expected=[signature(row,"suggested_status") for row in candidates["candidates"]]
+        supplied=[signature(row,"status") for row in announced["entries"]]
+        if len(set(supplied))!=len(supplied) or set(expected)!=set(supplied):
+            raise FantasyXCReviewError("announced claims differ from the complete candidate handoff")
+        blocking=candidate_exceptions+[row for row in announced["unresolved"] if row.get("relevance")!="informational"]
+        if blocking:
+            raise FantasyXCReviewError("unresolved target-weekend roster evidence")
+        country={}
+        for row in announced["entries"]:
+            key=row["canonical_nation"]+"/"+row["sex"]
+            bucket=country.setdefault(key,{"event_specific_entries":0,"weekend_only_entries":0,"excluded_entries":0})
+            bucket["excluded_entries" if row["status"]=="excluded" else
+                   "weekend_only_entries" if row["race_ids"]==["*"] else "event_specific_entries"]+=1
+        facts={"captured_at":feed_report["retrieved_at"],"source_kind":feed["source"]["kind"],
+               "countries":country,"accepted_entries":len(announced["entries"]),
+               "informational_items":len(announced["unresolved"]),
+               "unknown_country_or_person_means_absent":False,
+               "all_countries_or_all_athletes_confirmed":False,
+               "freshness_basis":"current-run producer clock and consumed source hashes, not independent timing certification"}
+    except (OSError,ValueError,KeyError,TypeError,FantasyXCReviewError,FantasyXCFeedError) as exc:
+        reasons.append(str(exc))
+    receipt={"schema_version":"nordicnumbers.cross-country-participation-dependency/v1",
+             "logical_date":logical_date.isoformat(),"as_of":as_of.isoformat(),
+             "status":"blocked" if reasons else "validated_current_run_evidence",
+             "public_fantasy_blocked":bool(reasons),"reasons":reasons,"facts":facts,
+             "inputs":input_hashes,
+             "publication":{"status":"disabled"}}
+    _atomic_write(output_path,_json_bytes(receipt))
+    if reasons:
+        raise FantasyXCReviewError("participation dependency blocked: "+"; ".join(reasons))
+    return receipt
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -531,8 +677,20 @@ def main() -> int:
     automatic.add_argument("--prediction-ledger", type=Path)
     automatic.add_argument("--logical-date", required=True, type=date.fromisoformat)
     automatic.add_argument("--output", required=True, type=Path)
+    validate = subparsers.add_parser("validate-handoff")
+    for flag in ("feed-report","feed-items","candidates","announced","schedule","output"):
+        validate.add_argument("--"+flag,required=True,type=Path)
+    validate.add_argument("--logical-date",required=True,type=date.fromisoformat)
+    validate.add_argument("--as-of",required=True,type=date.fromisoformat)
+    validate.add_argument("--not-before",required=True)
     args = parser.parse_args()
-    if args.command == "template":
+    if args.command == "validate-handoff":
+        result = validate_participation_handoff(feed_report_path=args.feed_report,
+            feed_items_path=args.feed_items,candidates_path=args.candidates,
+            announced_path=args.announced,schedule_path=args.schedule,
+            logical_date=args.logical_date,as_of=args.as_of,not_before=args.not_before,
+            output_path=args.output)
+    elif args.command == "template":
         result = create_review_template(
             candidates_path=args.candidates,
             logical_date=args.logical_date,

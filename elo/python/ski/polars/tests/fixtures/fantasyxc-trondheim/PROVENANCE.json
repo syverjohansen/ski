@@ -1,0 +1,11 @@
+{
+  "source_packet": "audit/xc-trondheim-announced-rosters-20261203-ui/MANIFEST.json",
+  "source_packet_sha256": "4c7264e158490e4690b414545d442f14d891ecb6ca08b3902e7f1a5cca3dd65b",
+  "source_adoption": false,
+  "fixture_use": "source-wording regression only; explicitly fictional history IDs, no live mappings/eligibility",
+  "source_subjects": {
+    "raw/trondheim-intro-thread.json": "02bec098d273d1fd18c11d98310ace586d89525b692bf40c0aa9e8a7096f07af",
+    "raw/fantasyxc-profile.json": "9e8821a02919561b0f1cc58123d819351fe9df25a98d41a1a5164bc8178655d9",
+    "norway-announced-event-rosters.json": "772a744348f837937aedcbadff09c579c280060ed6c1e37638c7a7a61e366139"
+  }
+}

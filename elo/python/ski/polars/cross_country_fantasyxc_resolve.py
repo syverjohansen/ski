@@ -26,7 +26,7 @@ from cross_country_weekend_inputs import select_normal_weekend, validate_startli
 
 CANDIDATES_SCHEMA = "nordicnumbers.cross-country-announced-roster-candidates/v1"
 REPORT_SCHEMA = "nordicnumbers.cross-country-announced-roster-resolution-report/v1"
-RESOLVER_VERSION = "fantasyxc-resolver-v7"
+RESOLVER_VERSION = "fantasyxc-resolver-v8"
 # Exact, operator-reviewed spelling differences in FantasyXC evidence. These
 # are deliberately narrow aliases, not fuzzy matching.
 REVIEWED_NAME_ALIASES = {
@@ -81,6 +81,10 @@ POSITIVE_CUES = (
     "selected",
     "race ready",
     "comeback",
+    "contenders",
+    "competing this weekend",
+    "selection for",
+    "colours in",
 )
 NEGATIVE_CUES = (
     "will not",
@@ -90,6 +94,11 @@ NEGATIVE_CUES = (
     "not travel",
     "out of",
     "out sick",
+    "turns down racing",
+    "pulling out",
+    "withdraws",
+    "withdrawn",
+    "sits this weekend out",
     "as part of the coaching staff",
 )
 INJURY_CUES = ("injury", "injured", "rehab", "rehabilitat", "recover")
@@ -398,6 +407,12 @@ def resolve_feed(
     exceptions: list[dict[str, Any]] = []
     ignored_items: list[dict[str, str]] = []
     last_positive: datetime | None = None
+    profile_graph = feed.get("source", {}).get("kind") == "profile_v2"
+    by_status = {item["status_id"]:item for item in items}
+    anchored_roots = {item.get("verified_thread_root_id") for item in items
+        if item.get("verified_thread_root_id") and _mentions_venue(
+            " ".join([str(item.get("title","")),str(item.get("description_html",""))]), venues)}
+    relevant_status_ids = set()
 
     for item_index, item in enumerate(items, start=1):
         label = f"feed item {item_index}"
@@ -419,12 +434,13 @@ def resolve_feed(
             for line in lines
         )
         explicitly_anchored = _mentions_venue(combined, venues)
+        verified_anchor = bool(item.get("verified_thread_root_id") in anchored_roots)
         inherited_anchor = bool(
-            exact_athlete_present
+            not profile_graph and exact_athlete_present
             and last_positive is not None
             and published - last_positive <= timedelta(minutes=15)
         )
-        if not explicitly_anchored and not inherited_anchor:
+        if not explicitly_anchored and not inherited_anchor and not verified_anchor:
             ignored_items.append(
                 {
                     "source_url": source_url,
@@ -433,6 +449,12 @@ def resolve_feed(
                 }
             )
             continue
+        relevant_status_ids.add(item["status_id"])
+        if verified_anchor and any(re.fullmatch(r"(?:men|women|ladies)\s*:\s*.*",line,re.I)
+                                   or (re.search(r"\([^()]+\)",line)
+                                       and _candidate_athletes(line,None,athletes,chronology_keys))
+                                   for line in lines):
+            positive_context = True
         # A continuation is already guarded by an exact known athlete, a
         # recent positive roster post, and the 15-minute thread window. It may
         # begin with an abbreviation or another unresolved name, so do not
@@ -474,6 +496,7 @@ def resolve_feed(
                 or first_line_is_exact_annotated_athlete
                 or first_line_is_exact_name_only
             )
+            and not profile_graph
             and last_positive is not None
             and published - last_positive <= timedelta(minutes=15)
         ):
@@ -549,11 +572,13 @@ def resolve_feed(
                         "canonical_athlete_id": athlete.athlete_id,
                     })
                     continue
-                elif positive_context or any(cue in lower for cue in POSITIVE_CUES):
+                elif (positive_context or any(cue in lower for cue in POSITIVE_CUES)
+                      or re.search(r"\breplacing\b.*\bin the (?:\d+(?:\.\d+)?k|sprint)\b",lower)):
                     status = "confirmed"
                 else:
                     exceptions.append({
                         "reason": "athlete mention has no explicit roster decision",
+                        "relevance": "informational",
                         "source_url": source_url,
                         "published_at": item["published_at"],
                         "evidence_text": line,
@@ -565,9 +590,9 @@ def resolve_feed(
                 override_annotation = REVIEWED_RACE_ANNOTATION_OVERRIDES.get(
                     (source_url, match_sex, normalized_name(athlete.name))
                 )
-                race_ids, race_error = _race_ids(
-                    override_annotation or line, match_sex, events
-                )
+                replacement = re.search(r"\breplacing\b.*\bin the (\d+(?:\.\d+)?k|sprint)\b",lower)
+                annotation = override_annotation or (f"({replacement.group(1)})" if replacement else line)
+                race_ids, race_error = _race_ids(annotation, match_sex, events)
                 if race_error:
                     exceptions.append({
                         "reason": race_error,
@@ -592,20 +617,19 @@ def resolve_feed(
                         "identity_match_method": match_method,
                         "confidence": "high",
                     }
-                    existing = proposed.get(key)
-                    if existing and existing["suggested_status"] != status:
-                        # Items are processed chronologically. A later explicit
-                        # in/out decision supersedes the earlier one.
-                        proposed[key] = candidate
-                    elif not existing:
-                        proposed[key] = candidate
+                    # Chronological iteration retains the latest evidence for
+                    # this exact claim, including a repeated same-status update.
+                    proposed[key] = candidate
 
-    # A later explicit decision for the athlete controls status across all
-    # event-specific and wildcard claims. Informational injury prose is not an
-    # explicit withdrawal and therefore cannot overturn an announced roster.
-    for key, candidate in list(proposed.items()):
-        athlete_key = (candidate["sex"], candidate["canonical_athlete_id"])
-        if candidate["suggested_status"] != latest_explicit_status[athlete_key]:
+    # A later wildcard statement governs older per-event claims; a later
+    # event-specific claim can override that wildcard for only its own event.
+    wildcard = {(sex,aid):row for (sex,aid,race),row in proposed.items() if race=="*"}
+    for key,candidate in list(proposed.items()):
+        if key[2] == "*":
+            continue
+        general = wildcard.get(key[:2])
+        if general and general["suggested_status"] != candidate["suggested_status"] and \
+                general["observed_at"] >= candidate["observed_at"]:
             del proposed[key]
     decided_athletes = set(latest_explicit_status)
     exceptions = [
@@ -661,9 +685,11 @@ def resolve_feed(
         "weekend_context": {"venues": list(venues)},
         "publication": {"status": "disabled"},
         "source": {"path": str(feed_items), "sha256": _sha256(feed_bytes)},
+        "schedule_sha256": _sha256(schedule.read_bytes()),
         "candidates": candidates,
         "review_exceptions": exceptions,
         "ignored_items": ignored_items,
+        "relevant_status_ids": sorted(relevant_status_ids),
     }
     output_bytes = _json_bytes(document)
     _atomic_write(output_path, output_bytes)
