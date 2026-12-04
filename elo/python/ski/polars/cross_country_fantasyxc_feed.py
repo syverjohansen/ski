@@ -384,6 +384,22 @@ def parse_thread(
     if len(statuses) > MAX_THREAD_STATUSES:
         raise FantasyXCFeedError("FantasyXC thread contains too many statuses")
 
+    # Direct other-author reply witnesses are retained only as coverage metadata.
+    # A reply count is not proof of a self continuation, nor proof that an
+    # unexpanded terminal response is complete. Count only observed native links.
+    other_replies: dict[str, set[str]] = {}
+    for reply in statuses:
+        if not isinstance(reply, dict) or reply.get("type") != "status":
+            continue
+        author = reply.get("author")
+        parent = reply.get("replying_to")
+        ident = str(reply.get("id", ""))
+        if (isinstance(author, dict) and author.get("screen_name")
+                and author["screen_name"] != "FantasyXC"
+                and isinstance(parent, dict) and parent.get("screen_name") == "FantasyXC"
+                and re.fullmatch(r"\d+", str(parent.get("status", "")))
+                and re.fullmatch(r"\d+", ident)):
+            other_replies.setdefault(str(parent["status"]), set()).add(ident)
     lower_bound = logical_date - timedelta(days=lookback_days)
     normalized: list[dict[str, str]] = []
     seen: set[str] = set()
@@ -445,6 +461,7 @@ def parse_thread(
                 "thread_root_id": seed_status_id,
                 "self_reply_to_status_id": parent,
                 "source_reply_count": reply_count,
+                "source_observed_other_reply_ids": sorted(other_replies.get(status_id, set())),
             }
         )
     if seed_status_id not in seen:
@@ -530,6 +547,38 @@ def verify_reply_graph(items):
     return missing
 
 
+def merge_reply_observations(prior: dict | None, item: dict) -> dict:
+    """Union only native reply witnesses present in the consumed snapshots."""
+    if prior is None:
+        return item
+    merged = dict(item)
+    merged["source_reply_count"] = max(prior.get("source_reply_count", 0), item.get("source_reply_count", 0))
+    merged["source_observed_other_reply_ids"] = sorted(set(prior.get("source_observed_other_reply_ids", [])) |
+                                                       set(item.get("source_observed_other_reply_ids", [])))
+    return merged
+
+
+def unresolved_reply_terminals(items: list[dict]) -> list[str]:
+    """Reply-bearing pages need actual child or other-author coverage witnesses.
+
+    Includes terminal leaves and partially observed branches: one self reply
+    cannot certify that every remaining counted reply is from another author.
+
+    This does not turn comments or missing people into a participation decision.
+    The handoff blocks only unresolved leaves in target-relevant source context.
+    """
+    direct_self_replies: dict[str, set[str]] = {}
+    for item in items:
+        parent = item.get("self_reply_to_status_id")
+        if parent:
+            direct_self_replies.setdefault(parent, set()).add(item["status_id"])
+    return sorted(item["status_id"] for item in items
+                  if item.get("source_reply_count", 0) > len(
+                      direct_self_replies.get(item["status_id"], set()) |
+                      set(item.get("source_observed_other_reply_ids", []))))
+
+
+
 def acquire_feed(
     *,
     logical_date: date,
@@ -599,13 +648,15 @@ def acquire_feed(
         while True:
             target = None
             covered = set(by_status)
+            unresolved = set(unresolved_reply_terminals(list(by_status.values())))
+            children = {row.get("self_reply_to_status_id") for row in by_status.values()}
             for item in sorted(by_status.values(), key=lambda row:(row["published_at"],row["status_id"])):
                 parent = item.get("self_reply_to_status_id", "")
                 if parent and parent not in covered and parent not in examined:
                     target = parent
                     break
-                if ("(...)" in f"{item['title']} {item['description_html']}"
-                    or item.get("source_reply_count",0)>0) and item["status_id"] not in examined:
+                if (("(...)" in f"{item['title']} {item['description_html']}" and item["status_id"] not in children)
+                    or item["status_id"] in unresolved) and item["status_id"] not in examined:
                     target = item["status_id"]
                     break
             if target is None:
@@ -623,10 +674,9 @@ def acquire_feed(
                 if prior and source_kind == "profile_v2" and (prior["description_html"] != thread_item["description_html"]
                               or prior["published_at"] != thread_item["published_at"]):
                     raise FantasyXCFeedError("profile/thread content conflict for same status")
-                by_status[thread_item["status_id"]] = thread_item
-            # A returned self-reply is not a separate request to repeat; known
-            # links and continuations are checked below from the merged graph.
-            examined.update(item["status_id"] for item in parsed)
+                by_status[thread_item["status_id"]] = merge_reply_observations(prior, thread_item)
+            # Only the requested page is examined. A returned unresolved leaf
+            # must receive its own bounded request before we can seal capture.
         items = sorted(
             by_status.values(),
             key=lambda item: (item["published_at"], item["status_id"]),
@@ -659,6 +709,7 @@ def acquire_feed(
             "profile_requested": prefer_profile,
             "missing_self_parent_links": missing_links,
             "incomplete_continuation_status_ids": incomplete_markers,
+            "unresolved_reply_terminal_status_ids": unresolved_reply_terminals(items),
             "scope": "observed source self-reply links only, not all-world roster completeness",
         },
     }

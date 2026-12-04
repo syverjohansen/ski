@@ -21,6 +21,12 @@ class CrossCountryFantasyXCEvaluationTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
         self.output = self.root / "evaluation.json"
+        # These reports are synthetic examples for the current resolver. Keep
+        # the retained production policy and its historical evidence untouched.
+        policy = json.loads(POLICY.read_text(encoding="utf-8"))
+        policy["resolver_version"] = RESOLVER_VERSION
+        self.policy = self.root / "synthetic-current-resolver-policy.json"
+        self.policy.write_text(json.dumps(policy), encoding="utf-8")
 
     def tearDown(self) -> None:
         self.temporary.cleanup()
@@ -71,7 +77,7 @@ class CrossCountryFantasyXCEvaluationTests(unittest.TestCase):
         reports = tuple(self._report(index) for index in range(5))
         evaluation = evaluate_backtests(
             report_paths=reports,
-            policy_path=POLICY,
+            policy_path=self.policy,
             output_path=self.output,
         )
 
@@ -95,7 +101,7 @@ class CrossCountryFantasyXCEvaluationTests(unittest.TestCase):
         )
         evaluation = evaluate_backtests(
             report_paths=reports,
-            policy_path=POLICY,
+            policy_path=self.policy,
             output_path=self.output,
         )
         self.assertFalse(evaluation["evidence_gate_passed"])
@@ -113,6 +119,16 @@ class CrossCountryFantasyXCEvaluationTests(unittest.TestCase):
         with self.assertRaisesRegex(FantasyXCEvaluationError, "duplicate"):
             evaluate_backtests(
                 report_paths=reports,
+                policy_path=self.policy,
+                output_path=self.output,
+            )
+
+    def test_historical_policy_rejects_current_resolver_reports(self) -> None:
+        historical = json.loads(POLICY.read_text(encoding="utf-8"))
+        self.assertNotEqual(historical["resolver_version"], RESOLVER_VERSION)
+        with self.assertRaisesRegex(FantasyXCEvaluationError, "mixed resolver"):
+            evaluate_backtests(
+                report_paths=(self._report(1),),
                 policy_path=POLICY,
                 output_path=self.output,
             )
@@ -125,7 +141,7 @@ class CrossCountryFantasyXCEvaluationTests(unittest.TestCase):
         with self.assertRaisesRegex(FantasyXCEvaluationError, "mixed resolver"):
             evaluate_backtests(
                 report_paths=reports,
-                policy_path=POLICY,
+                policy_path=self.policy,
                 output_path=self.output,
             )
 
