@@ -33,6 +33,7 @@ ITEMS_SCHEMA = "nordicnumbers.cross-country-fantasyxc-feed-items/v1"
 MAX_FEED_BYTES = 2 * 1024 * 1024
 MAX_THREAD_BYTES = 2 * 1024 * 1024
 MAX_THREAD_STATUSES = 100
+MAX_THREAD_REQUESTS = 20
 USER_AGENT = (
     "Mozilla/5.0 (compatible; NordicNumbers/1.0; +https://nordicnumbers.com)"
 )
@@ -422,6 +423,15 @@ def parse_thread(
             raise FantasyXCFeedError(
                 f"FantasyXC thread status {index} has no text"
             )
+        replying = status.get("replying_to")
+        parent = ""
+        if isinstance(replying, dict) and replying.get("screen_name") == "FantasyXC":
+            parent = str(replying.get("status", ""))
+            if not re.fullmatch(r"\d+", parent) or parent == status_id:
+                raise FantasyXCFeedError("invalid self-reply parent")
+        reply_count = status.get("replies", 0)
+        if type(reply_count) is not int or reply_count < 0:
+            raise FantasyXCFeedError("invalid reply count")
         lines = text.splitlines()
         normalized.append(
             {
@@ -433,6 +443,8 @@ def parse_thread(
                 + "<br />".join(escape(line) for line in lines)
                 + "</p>",
                 "thread_root_id": seed_status_id,
+                "self_reply_to_status_id": parent,
+                "source_reply_count": reply_count,
             }
         )
     if seed_status_id not in seen:
@@ -482,13 +494,40 @@ def parse_profile(
     if not statuses:
         return []
     seed_status_id = str(statuses[0].get("id", ""))
-    return parse_thread(
+    normalized = parse_thread(
         synthetic,
         seed_status_id=seed_status_id,
         logical_date=logical_date,
         as_of=as_of,
         lookback_days=lookback_days,
     )
+    # parse_thread's request seed is not a timeline-wide common parent.
+    for item in normalized:
+        item.pop("thread_root_id", None)
+    return normalized
+
+
+def verify_reply_graph(items):
+    """Bind context only through observed same-author parent IDs, never time proximity."""
+    by_id = {item["status_id"]: item for item in items}
+    missing = []
+    for item in items:
+        current = item["status_id"]
+        seen = set()
+        while True:
+            if current in seen:
+                raise FantasyXCFeedError("cyclic FantasyXC self-reply graph")
+            seen.add(current)
+            parent = by_id[current].get("self_reply_to_status_id", "")
+            if not parent:
+                item["verified_thread_root_id"] = current
+                break
+            if parent not in by_id:
+                item.pop("verified_thread_root_id", None)
+                missing.append({"status_id":item["status_id"],"missing_parent":parent})
+                break
+            current = parent
+    return missing
 
 
 def acquire_feed(
@@ -502,6 +541,7 @@ def acquire_feed(
     payload: bytes | None = None,
     source_url: str | None = None,
     thread_fetcher: Callable[[str], bytes] | None = None,
+    prefer_profile: bool = False,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> dict[str, Any]:
     """Persist raw and normalized evidence; never emit reviewed roster decisions."""
@@ -510,7 +550,10 @@ def acquire_feed(
         if not allow_network:
             raise FantasyXCFeedError("network acquisition requires --allow-network")
         try:
-            payload, source_url = fetch_feed_with_fallback()
+            if prefer_profile:
+                payload, source_url = fetch_profile(logical_date=logical_date, lookback_days=lookback_days)
+            else:
+                payload, source_url = fetch_feed_with_fallback()
         except FantasyXCFeedError as feed_error:
             try:
                 payload, source_url = fetch_profile(
@@ -549,27 +592,50 @@ def acquire_feed(
         if thread_fetcher is None:
             thread_fetcher = fetch_thread
         by_status = {item["status_id"]: item for item in items}
-        for item in list(items):
-            # FantasyXC marks posts that continue in a self-reply thread with
-            # this literal marker. Expanding only those posts keeps requests
-            # bounded while retaining every roster page.
-            if "(...)" not in f"{item['title']} {item['description_html']}":
-                continue
-            seed_status_id = item["status_id"]
-            thread_payload = thread_fetcher(seed_status_id)
-            thread_payloads[seed_status_id] = thread_payload
-            for thread_item in parse_thread(
-                thread_payload,
-                seed_status_id=seed_status_id,
-                logical_date=logical_date,
-                as_of=as_of,
-                lookback_days=lookback_days,
-            ):
-                by_status.setdefault(thread_item["status_id"], thread_item)
+        # Expand roots with replies, missing self-parents and explicit continuations.
+        # Every request and raw response remains retained. Missing links are not
+        # interpreted as athlete absence, and a failed required request propagates.
+        examined = set()
+        while True:
+            target = None
+            covered = set(by_status)
+            for item in sorted(by_status.values(), key=lambda row:(row["published_at"],row["status_id"])):
+                parent = item.get("self_reply_to_status_id", "")
+                if parent and parent not in covered and parent not in examined:
+                    target = parent
+                    break
+                if ("(...)" in f"{item['title']} {item['description_html']}"
+                    or item.get("source_reply_count",0)>0) and item["status_id"] not in examined:
+                    target = item["status_id"]
+                    break
+            if target is None:
+                break
+            if len(thread_payloads) >= MAX_THREAD_REQUESTS:
+                raise FantasyXCFeedError("FantasyXC thread request budget exceeded")
+            examined.add(target)
+            thread_payload = thread_fetcher(target)
+            thread_payloads[target] = thread_payload
+            parsed = parse_thread(thread_payload, seed_status_id=target,
+                                  logical_date=logical_date, as_of=as_of,
+                                  lookback_days=lookback_days)
+            for thread_item in parsed:
+                prior = by_status.get(thread_item["status_id"])
+                if prior and source_kind == "profile_v2" and (prior["description_html"] != thread_item["description_html"]
+                              or prior["published_at"] != thread_item["published_at"]):
+                    raise FantasyXCFeedError("profile/thread content conflict for same status")
+                by_status[thread_item["status_id"]] = thread_item
+            # A returned self-reply is not a separate request to repeat; known
+            # links and continuations are checked below from the merged graph.
+            examined.update(item["status_id"] for item in parsed)
         items = sorted(
             by_status.values(),
             key=lambda item: (item["published_at"], item["status_id"]),
         )
+    missing_links = verify_reply_graph(items)
+    children = {item.get("self_reply_to_status_id") for item in items}
+    incomplete_markers = [item["status_id"] for item in items
+        if "(...)" in f"{item['title']} {item['description_html']}"
+        and item["status_id"] not in children]
     output_dir = output_dir.expanduser().resolve()
     report_path = report_path.expanduser().resolve()
     raw_path = output_dir / (
@@ -589,6 +655,12 @@ def acquire_feed(
         "url": source_url,
         "sha256": _sha256(payload),
         "threads": thread_sources,
+        "capture_validation": {
+            "profile_requested": prefer_profile,
+            "missing_self_parent_links": missing_links,
+            "incomplete_continuation_status_ids": incomplete_markers,
+            "scope": "observed source self-reply links only, not all-world roster completeness",
+        },
     }
     items_document = {
         "schema_version": ITEMS_SCHEMA,
@@ -638,6 +710,7 @@ def main() -> int:
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--report", required=True, type=Path)
     parser.add_argument("--allow-network", action="store_true")
+    parser.add_argument("--prefer-profile", action="store_true")
     args = parser.parse_args()
     report = acquire_feed(
         logical_date=args.logical_date,
@@ -646,6 +719,7 @@ def main() -> int:
         report_path=args.report,
         lookback_days=args.lookback_days,
         allow_network=args.allow_network,
+        prefer_profile=args.prefer_profile,
     )
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0
