@@ -18,7 +18,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from cross_country_results_identity import CanonicalAthlete
-from cross_country_source_identity_curation import (SOURCE_INSPECTION_SCHEMA, validate_inspection_markers, decode_identity_document)
+from cross_country_source_identity_curation import (SOURCE_INSPECTION_SCHEMA, validate_inspection_announcement, decode_identity_document)
 
 SCHEMA_VERSION = "nordicnumbers.cross-country-announced-rosters/v1"
 AUTOMATED_SCHEMA_VERSION = "nordicnumbers.cross-country-announced-rosters/v2"
@@ -71,7 +71,7 @@ def load_announced_rosters(
 
     try:
         document: Any = decode_identity_document(path.read_bytes() if payload is None else payload)
-        validate_inspection_markers(document,participation_only)
+        validate_inspection_announcement(document,participation_only)
     except (OSError, UnicodeDecodeError, ValueError) as exc:
         raise AnnouncedRosterError(
             f"cannot read announced roster evidence: {exc}"
