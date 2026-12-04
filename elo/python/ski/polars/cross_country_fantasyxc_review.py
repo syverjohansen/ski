@@ -19,7 +19,7 @@ from cross_country_announced_rosters import (
     load_announced_rosters,
 )
 from cross_country_fantasyxc_resolve import CANDIDATES_SCHEMA, RESOLVER_VERSION
-from cross_country_fantasyxc_feed import (FantasyXCFeedError, verify_reply_graph, parse_profile, parse_thread, validate_profile_url, ITEMS_SCHEMA, REPORT_SCHEMA as FEED_REPORT_SCHEMA, MAX_FEED_BYTES, MAX_THREAD_BYTES, MAX_THREAD_REQUESTS)
+from cross_country_fantasyxc_feed import (FantasyXCFeedError, verify_reply_graph, parse_profile, parse_thread, validate_profile_url, ITEMS_SCHEMA, REPORT_SCHEMA as FEED_REPORT_SCHEMA, MAX_FEED_BYTES, MAX_THREAD_BYTES, MAX_THREAD_REQUESTS, merge_reply_observations, unresolved_reply_terminals)
 from cross_country_results_identity import load_history, normalized_name
 
 REVIEW_SCHEMA = "nordicnumbers.cross-country-announced-roster-review/v1"
@@ -589,10 +589,10 @@ def validate_participation_handoff(*, feed_report_path: Path, feed_items_path: P
                 raise FantasyXCReviewError("raw thread byte binding mismatch")
             input_hashes["thread:"+status_id]=_sha256(raw)
             for item in parse_thread(raw,seed_status_id=status_id,logical_date=logical_date,as_of=as_of,lookback_days=14):
-                replay[item["status_id"]]=item
+                replay[item["status_id"]]=merge_reply_observations(replay.get(item["status_id"]), item)
         verify_reply_graph(list(replay.values()))
         semantic_fields=("status_id","source_url","published_at","title","description_html",
-                         "self_reply_to_status_id","source_reply_count","verified_thread_root_id")
+                         "self_reply_to_status_id","source_reply_count","source_observed_other_reply_ids","verified_thread_root_id")
         if len(feed["items"])!=len(replay) or any(
                 item["status_id"] not in replay or any(item.get(key)!=replay[item["status_id"]].get(key)
                     for key in semantic_fields) for item in feed["items"]):
@@ -609,6 +609,11 @@ def validate_participation_handoff(*, feed_report_path: Path, feed_items_path: P
         children={item.get("self_reply_to_status_id") for item in graph}
         if any("(...)" in f"{item['title']} {item['description_html']}" and item["status_id"] not in children for item in graph):
             raise FantasyXCReviewError("unclosed continuation marker")
+        unresolved = unresolved_reply_terminals(graph)
+        if capture.get("unresolved_reply_terminal_status_ids") != unresolved:
+            raise FantasyXCReviewError("reply coverage receipt differs from consumed source")
+        if set(unresolved) & set(candidates["relevant_status_ids"]):
+            raise FantasyXCReviewError("target-relevant reply-bearing terminal is unresolved")
         if (announced.get("schema_version")!=AUTOMATED_SCHEMA_VERSION
                 or announced.get("status")!="automated"
                 or announced.get("logical_date")!=logical_date.isoformat()

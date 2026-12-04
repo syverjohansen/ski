@@ -26,7 +26,7 @@ from cross_country_weekend_inputs import select_normal_weekend, validate_startli
 
 CANDIDATES_SCHEMA = "nordicnumbers.cross-country-announced-roster-candidates/v1"
 REPORT_SCHEMA = "nordicnumbers.cross-country-announced-roster-resolution-report/v1"
-RESOLVER_VERSION = "fantasyxc-resolver-v8"
+RESOLVER_VERSION = "fantasyxc-resolver-v9"
 # Exact, operator-reviewed spelling differences in FantasyXC evidence. These
 # are deliberately narrow aliases, not fuzzy matching.
 REVIEWED_NAME_ALIASES = {
@@ -603,13 +603,29 @@ def resolve_feed(
                         "canonical_athlete_id": athlete.athlete_id,
                     })
                     continue
-                for race_id in race_ids:
+                # A parenthesized selection is a complete named event subset,
+                # unlike explicit additive wording (e.g. replacing Slind in 10K).
+                # Retire the previous subset AND record omitted events as zeros;
+                # source absence for other people/countries remains unknown.
+                additive = bool(replacement or re.search(r"\b(?:also|adds?|added|addition|additionally)\b", lower))
+                closed_subset = (status == "confirmed" and race_ids != ["*"]
+                                 and bool(re.findall(r"\(([^()]*)\)", annotation)) and not additive)
+                omitted = []
+                if closed_subset:
+                    had_prior_claim = any(key[:2] == (match_sex, athlete.athlete_id) for key in proposed)
+                    for old_key in list(proposed):
+                        if old_key[:2] == (match_sex, athlete.athlete_id):
+                            del proposed[old_key]
+                    if had_prior_claim:
+                        omitted = [event.race_id for event in events if event.sex == match_sex and event.race_id not in race_ids]
+                for race_id in [*race_ids, *omitted]:
+                    claim_status = "excluded" if race_id in omitted else status
                     key = (match_sex, athlete.athlete_id, race_id)
                     candidate = {
                         "sex": match_sex,
                         "canonical_athlete_id": athlete.athlete_id,
                         "canonical_name": athlete.name,
-                        "suggested_status": status,
+                        "suggested_status": claim_status,
                         "race_ids": [race_id],
                         "source_url": source_url,
                         "observed_at": item["published_at"],

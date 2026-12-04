@@ -287,9 +287,9 @@ class CrossCountryFantasyXCFeedTests(unittest.TestCase):
             document = json.loads(
                 (root / "evidence/fantasyxc-feed-items.json").read_text()
             )
-            self.assertEqual(["200"], requested)
+            self.assertEqual(["200", "202"], requested)
             self.assertEqual(3, report["item_count"])
-            self.assertEqual(1, report["thread_count"])
+            self.assertEqual(2, report["thread_count"])
             self.assertEqual(
                 ["200", "201", "202"],
                 [row["status_id"] for row in document["items"]],
