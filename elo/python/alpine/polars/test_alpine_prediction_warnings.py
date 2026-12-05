@@ -166,6 +166,25 @@ class Warnings(unittest.TestCase):
                 )["status"],
             )
 
+    def test_actual_producer_requires_exact_single_discipline(self):
+        cases = [('Slalom','Slalom',True),('Giant Slalom','Giant Slalom',True),
+                 ('Super G','Super G',True),('Downhill','Downhill',True),
+                 ('Slalom','Giant Slalom',False),('Giant Slalom','Slalom',False),
+                 ('Unknown','Unknown',False),('Slalom','Parallel Slalom',False),
+                 ('Slalom','Slalom / Giant Slalom',False)]
+        for expected, label, valid in cases:
+            with self.subTest(expected=expected, label=label), tempfile.TemporaryDirectory() as t:
+                root=Path(t); args=inputs(root)
+                schedule=pd.read_csv(args['races_path']);schedule['Distance']=expected
+                schedule.to_csv(args['races_path'],index=False)
+                html=source(['Alpha One','Bravo Two','Charlie Three','Delta Four','Unknown Five']).replace("Ladies' Slalom",f"Ladies' {label}")
+                if valid:
+                    report=build_replay_atomic(**args,fetch_fn=lambda _:html)
+                    self.assertEqual(4, report['races'][0]['modeled_athletes'])
+                else:
+                    with self.assertRaisesRegex(ReplayError, 'date/sex/discipline'):
+                        build_replay_atomic(**args,fetch_fn=lambda _:html)
+
     def test_ambiguous_is_omitted_not_guessed(self):
         with tempfile.TemporaryDirectory() as t:
             args = inputs(

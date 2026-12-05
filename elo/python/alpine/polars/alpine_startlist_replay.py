@@ -458,6 +458,19 @@ def fetch_html(race_id: str) -> str:
     return response.text
 
 
+def exact_alpine_discipline(value, *, source_label=False):
+    text = str(value).casefold()
+    names = {"slalom": "SL", "giantslalom": "GS", "superg": "SG", "downhill": "DH",
+             "sl": "SL", "gs": "GS", "sg": "SG", "dh": "DH"}
+    if not source_label:
+        return names.get(re.sub(r"[^a-z]", "", text))
+    if re.search(r"\b(?:parallel|combined|combination|cross)\b", text):
+        return None
+    matches = re.findall(r"\b(?:giant[\s-]*slalom|super[\s-]*g|downhill|slalom)\b", text)
+    codes = {names[re.sub(r"[^a-z]", "", match)] for match in matches}
+    return next(iter(codes)) if len(codes) == 1 else None
+
+
 def validate_prediction_source(
     html: str, race: pd.Series, participants: list[dict]
 ) -> None:
@@ -474,11 +487,13 @@ def validate_prediction_source(
     label = selected[0].get_text(" ", strip=True)
     day = parse_logical_date(str(race["Date"])).strftime("%d.%m.%Y")
     sex_label = ("Men's",) if race["Sex"] == "M" else ("Women's", "Ladies'")
-    letters = lambda value: re.sub(r"[^a-z]", "", str(value).casefold())
+    expected_discipline = exact_alpine_discipline(race["Distance"])
+    source_discipline = exact_alpine_discipline(label, source_label=True)
     if (
         day not in label
         or not any(x in label for x in sex_label)
-        or letters(race["Distance"]) not in letters(label)
+        or expected_discipline is None
+        or expected_discipline != source_discipline
     ):
         raise ReplayError("official source date/sex/discipline does not match schedule")
     body = soup.select_one("#events-info-results")
