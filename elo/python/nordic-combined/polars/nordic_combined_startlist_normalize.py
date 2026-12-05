@@ -82,6 +82,14 @@ def _atomic(path: Path, text: str) -> None:
     temporary.replace(path)
 
 
+def _atomic_bytes(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
+        handle.write(data)
+        temporary = Path(handle.name)
+    temporary.replace(path)
+
+
 def _csv(rows: list[dict[str, object]], fields: Iterable[str]) -> str:
     output = io.StringIO(newline="")
     writer = csv.DictWriter(output, fieldnames=list(fields), lineterminator="\n")
@@ -218,7 +226,7 @@ def _resolve(
         for name in names[(sex, athlete_id)] | {athlete.name}:
             transliterations[(sex, _fis_transliteration_name(name))].add(athlete_id)
     mapped: list[dict[str, object]] = []
-    unresolved: dict[str, dict[str, object]] = {}
+    unresolved: dict[tuple[str, str], dict[str, object]] = {}
     methods: dict[str, int] = defaultdict(int)
     identities: dict[str, tuple[str, str]] = {}
     for row in rows:
@@ -255,7 +263,7 @@ def _resolve(
                     athlete = candidates[0]
                     method = "unique_fis_transliteration"
         if athlete is None:
-            unresolved[fis_id] = {
+            unresolved[(event_sex, fis_id)] = {
                 "event_sex": event_sex, "fis_competitor_id": fis_id,
                 "fis_code": row["fis_code"], "fis_name": row["name"],
                 "fis_nation": row["nation"],
@@ -395,17 +403,20 @@ def normalize_startlists(
         men_roster, ladies_roster, aliases_path,
     )
     output_dir = _validate_output(output_dir, sources)
-    acquisition = json.loads(acquisition_report.read_text(encoding="utf-8"))
+    acquisition_bytes = acquisition_report.read_bytes()
+    acquisition = json.loads(acquisition_bytes)
     if acquisition.get("schema_version") != "nordicnumbers.nordic-combined-startlist-acquisition/v1":
         raise StartlistNormalizationError("unsupported acquisition report schema")
     if acquisition.get("logical_date") != logical_date.isoformat():
         raise StartlistNormalizationError("acquisition logical date does not match")
     if acquisition.get("status") != "ready" or not acquisition.get("prediction_eligible"):
         raise StartlistNormalizationError("acquisition is not prediction eligible")
-    digest = hashlib.sha256(acquired_startlists.read_bytes()).hexdigest()
+    acquired_bytes = acquired_startlists.read_bytes()
+    digest = hashlib.sha256(acquired_bytes).hexdigest()
     if acquisition.get("startlists_sha256") != digest:
         raise StartlistNormalizationError("acquired startlist checksum does not match report")
-    fields, rows = _read(acquired_startlists)
+    reader = csv.DictReader(io.StringIO(acquired_bytes.decode("utf-8-sig"), newline=""))
+    fields, rows = list(reader.fieldnames or ()), list(reader)
     required = {
         "logical_date", "sex", "event_kind", "race", "city", "country", "distance",
         "race_type", "source_order", "team_name", "team_nation", "member_order",
@@ -485,8 +496,19 @@ def normalize_startlists(
             "race_count": len({str(row["race"]) for row in category_rows}),
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
         }
+    proof_bytes = {
+        "acquired": ("source-evidence/acquired-startlists.csv", acquired_bytes),
+        "acquisition": ("source-evidence/acquisition-report.json", acquisition_bytes),
+        "mapped": ("mapped_startlists.csv", _csv(mapped, mapped_fields).encode("utf-8")),
+        "unresolved": ("unresolved_identities.csv", _csv(unresolved, UNRESOLVED_FIELDS).encode("utf-8")),
+    }
+    source_evidence = {}
+    for role, (filename, data) in proof_bytes.items():
+        _atomic_bytes(output_dir / filename, data)
+        source_evidence[role] = {"file": filename, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
     report: dict[str, object] = {
-        "schema_version": "nordicnumbers.nordic-combined-startlist-normalization/v1",
+        "schema_version": "nordicnumbers.nordic-combined-startlist-normalization/v2",
+        "source_evidence": source_evidence,
         "logical_date": logical_date.isoformat(), "input_sha256": digest,
         "entrant_rows": len(rows), "mapped_rows": len(mapped), "usable_rows": len(usable),
         "unresolved_identities": len(unresolved), "match_methods": dict(sorted(methods.items())),

@@ -257,3 +257,29 @@ def test_acquisition_failure_still_blocks(tmp_path):
     inputs["acquisition_report"].write_text(json.dumps(report))
     with pytest.raises(StartlistNormalizationError, match="not prediction eligible"):
         normalize_startlists(**inputs, logical_date=LOGICAL_DATE, output_dir=tmp_path / "normalized")
+
+
+def test_official_bytes_are_consumed_once_and_retained_exactly(tmp_path, monkeypatch):
+    inputs = prepared(tmp_path, [entrant(1, "M", "individual", 1)])
+    source = inputs["acquired_startlists"]
+    # BOM and CRLF are retained as source bytes, not reconstructed CSV text.
+    original = b"\xef\xbb\xbf" + source.read_bytes().replace(b"\n", b"\r\n")
+    source.write_bytes(original)
+    document = json.loads(inputs["acquisition_report"].read_text())
+    document["startlists_sha256"] = hashlib.sha256(original).hexdigest()
+    inputs["acquisition_report"].write_text(json.dumps(document))
+    read_bytes = Path.read_bytes
+    reads = []
+    def read(path):
+        data = read_bytes(path)
+        if path == source:
+            reads.append(path)
+            source.write_bytes(b"changed after snapshot\n")
+        return data
+    with monkeypatch.context() as patcher:
+        patcher.setattr(Path, "read_bytes", read)
+        report = normalize_startlists(**inputs, logical_date=LOGICAL_DATE, output_dir=tmp_path / "normalized")
+    assert len(reads) == 1
+    proof = report["source_evidence"]["acquired"]
+    assert (tmp_path / "normalized" / proof["file"]).read_bytes() == original
+    assert proof["sha256"] == hashlib.sha256(original).hexdigest()
