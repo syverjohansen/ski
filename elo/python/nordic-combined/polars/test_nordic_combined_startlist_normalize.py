@@ -212,3 +212,74 @@ def test_reviewed_aliases_cover_live_lahti_identity_drift() -> None:
         "271378": ("M", "2407", "Lubin Martin"),
         "293187": ("M", "2516", "Markus Maaninka"),
     }
+
+
+def test_eighty_of_eighty_one_resolved_proceeds_with_official_denominator(tmp_path):
+    rows = [entrant(i, "M", "individual", 1) for i in range(1, 82)]
+    inputs = prepared(tmp_path, rows)
+    histories = [history(i, f"ATHLETE {i}", "M", 1400) for i in range(1, 81)]
+    for key in ("men_history", "men_roster"):
+        write_csv(inputs[key], HISTORY_FIELDS, histories)
+    report = normalize_startlists(**inputs, logical_date=LOGICAL_DATE, output_dir=tmp_path / "normalized")
+    assert report["status"] == "ready_with_warnings"
+    assert report["prediction_eligible"] is True
+    assert (report["entrant_rows"], report["mapped_rows"], report["usable_rows"]) == (81, 80, 80)
+    assert report["coverage"][0]["coverage_ratio"] == 80 / 81
+    assert report["omissions"] == [{
+        "type": "unresolved_identity", "sex": "M", "event_kind": "individual", "race": "1",
+        "fis_competitor_id": "1081", "fis_code": "7081", "fis_name": "ATHLETE 81",
+        "prediction_status": "unknown", "omitted_from_prediction": True,
+    }]
+    candidate = tmp_path / "normalized/candidates/startlist_races_men.csv"
+    with candidate.open() as handle:
+        modeled = list(csv.DictReader(handle))
+    assert len(modeled) == 80
+    assert "81" not in {r["ID"] for r in modeled}
+    assert all(r["In_Startlist"] == "True" for r in modeled)
+
+
+def test_incomplete_team_is_omitted_whole_without_blocking_individual(tmp_path):
+    rows = [entrant(1, "M", "individual", 1)]
+    rows += [entrant(i, "M", "team_sprint", 2, team="NOR", order=j)
+             for j, i in enumerate((2, 999), 1)]
+    inputs = prepared(tmp_path, rows)
+    report = normalize_startlists(**inputs, logical_date=LOGICAL_DATE, output_dir=tmp_path / "normalized")
+    assert report["prediction_eligible"] is True
+    assert set(report["outputs"]) == {"men"}
+    assert {r["type"] for r in report["omissions"]} == {"unresolved_identity", "incomplete_team"}
+    assert report["coverage"][1]["modeled_rows"] == 0
+
+
+def test_acquisition_failure_still_blocks(tmp_path):
+    inputs = prepared(tmp_path, [entrant(1, "M", "individual", 1)])
+    report = json.loads(inputs["acquisition_report"].read_text())
+    report["prediction_eligible"] = False
+    inputs["acquisition_report"].write_text(json.dumps(report))
+    with pytest.raises(StartlistNormalizationError, match="not prediction eligible"):
+        normalize_startlists(**inputs, logical_date=LOGICAL_DATE, output_dir=tmp_path / "normalized")
+
+
+def test_official_bytes_are_consumed_once_and_retained_exactly(tmp_path, monkeypatch):
+    inputs = prepared(tmp_path, [entrant(1, "M", "individual", 1)])
+    source = inputs["acquired_startlists"]
+    # BOM and CRLF are retained as source bytes, not reconstructed CSV text.
+    original = b"\xef\xbb\xbf" + source.read_bytes().replace(b"\n", b"\r\n")
+    source.write_bytes(original)
+    document = json.loads(inputs["acquisition_report"].read_text())
+    document["startlists_sha256"] = hashlib.sha256(original).hexdigest()
+    inputs["acquisition_report"].write_text(json.dumps(document))
+    read_bytes = Path.read_bytes
+    reads = []
+    def read(path):
+        data = read_bytes(path)
+        if path == source:
+            reads.append(path)
+            source.write_bytes(b"changed after snapshot\n")
+        return data
+    with monkeypatch.context() as patcher:
+        patcher.setattr(Path, "read_bytes", read)
+        report = normalize_startlists(**inputs, logical_date=LOGICAL_DATE, output_dir=tmp_path / "normalized")
+    assert len(reads) == 1
+    proof = report["source_evidence"]["acquired"]
+    assert (tmp_path / "normalized" / proof["file"]).read_bytes() == original
+    assert proof["sha256"] == hashlib.sha256(original).hexdigest()

@@ -82,6 +82,14 @@ def _atomic(path: Path, text: str) -> None:
     temporary.replace(path)
 
 
+def _atomic_bytes(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
+        handle.write(data)
+        temporary = Path(handle.name)
+    temporary.replace(path)
+
+
 def _csv(rows: list[dict[str, object]], fields: Iterable[str]) -> str:
     output = io.StringIO(newline="")
     writer = csv.DictWriter(output, fieldnames=list(fields), lineterminator="\n")
@@ -218,7 +226,7 @@ def _resolve(
         for name in names[(sex, athlete_id)] | {athlete.name}:
             transliterations[(sex, _fis_transliteration_name(name))].add(athlete_id)
     mapped: list[dict[str, object]] = []
-    unresolved: dict[str, dict[str, object]] = {}
+    unresolved: dict[tuple[str, str], dict[str, object]] = {}
     methods: dict[str, int] = defaultdict(int)
     identities: dict[str, tuple[str, str]] = {}
     for row in rows:
@@ -255,7 +263,7 @@ def _resolve(
                     athlete = candidates[0]
                     method = "unique_fis_transliteration"
         if athlete is None:
-            unresolved[fis_id] = {
+            unresolved[(event_sex, fis_id)] = {
                 "event_sex": event_sex, "fis_competitor_id": fis_id,
                 "fis_code": row["fis_code"], "fis_name": row["name"],
                 "fis_nation": row["nation"],
@@ -395,17 +403,20 @@ def normalize_startlists(
         men_roster, ladies_roster, aliases_path,
     )
     output_dir = _validate_output(output_dir, sources)
-    acquisition = json.loads(acquisition_report.read_text(encoding="utf-8"))
+    acquisition_bytes = acquisition_report.read_bytes()
+    acquisition = json.loads(acquisition_bytes)
     if acquisition.get("schema_version") != "nordicnumbers.nordic-combined-startlist-acquisition/v1":
         raise StartlistNormalizationError("unsupported acquisition report schema")
     if acquisition.get("logical_date") != logical_date.isoformat():
         raise StartlistNormalizationError("acquisition logical date does not match")
     if acquisition.get("status") != "ready" or not acquisition.get("prediction_eligible"):
         raise StartlistNormalizationError("acquisition is not prediction eligible")
-    digest = hashlib.sha256(acquired_startlists.read_bytes()).hexdigest()
+    acquired_bytes = acquired_startlists.read_bytes()
+    digest = hashlib.sha256(acquired_bytes).hexdigest()
     if acquisition.get("startlists_sha256") != digest:
         raise StartlistNormalizationError("acquired startlist checksum does not match report")
-    fields, rows = _read(acquired_startlists)
+    reader = csv.DictReader(io.StringIO(acquired_bytes.decode("utf-8-sig"), newline=""))
+    fields, rows = list(reader.fieldnames or ()), list(reader)
     required = {
         "logical_date", "sex", "event_kind", "race", "city", "country", "distance",
         "race_type", "source_order", "team_name", "team_nation", "member_order",
@@ -428,31 +439,83 @@ def normalize_startlists(
         men.setdefault(athlete_id, rating)
     for athlete_id, rating in ladies_roster_ratings.items():
         ladies.setdefault(athlete_id, rating)
+    # An unresolved identity is an omission, never an invented ID or an OUT row.
+    # A team with an unresolved member is omitted in full, rather than simulated
+    # with a fabricated or shortened roster.
+    def row_key(row):
+        return (row["sex"], row["event_kind"], row["race"], row["fis_competitor_id"])
+
+    mapped_keys = {row_key(row) for row in mapped}
+    incomplete_teams = {
+        (row["sex"], row["event_kind"], row["race"], row["team_nation"], row["team_name"])
+        for row in rows
+        if row["event_kind"] != "individual" and row_key(row) not in mapped_keys
+    }
+    usable = [
+        row for row in mapped
+        if (row["sex"], row["event_kind"], row["race"], row["team_nation"], row["team_name"])
+        not in incomplete_teams
+    ]
+    usable_keys = {row_key(row) for row in usable}
+    omissions = [
+        {
+            "type": "unresolved_identity" if row_key(row) not in mapped_keys else "incomplete_team",
+            "sex": row["sex"], "event_kind": row["event_kind"], "race": row["race"],
+            "fis_competitor_id": row["fis_competitor_id"], "fis_code": row["fis_code"],
+            "fis_name": row["name"], "prediction_status": "unknown",
+            "omitted_from_prediction": True,
+        }
+        for row in rows if row_key(row) not in usable_keys
+    ]
+    coverage = []
+    for event in sorted({(row["sex"], row["event_kind"], row["race"]) for row in rows}):
+        official = [row for row in rows if (row["sex"], row["event_kind"], row["race"]) == event]
+        modeled = sum(row_key(row) in usable_keys for row in official)
+        coverage.append({
+            "sex": event[0], "event_kind": event[1], "race": event[2],
+            "category": _category(official[0]),
+            "official_rows": len(official), "modeled_rows": modeled,
+            "omitted_rows": len(official) - modeled,
+            "coverage_ratio": modeled / len(official),
+        })
     outputs: dict[str, dict[str, object]] = {}
-    if not unresolved:
-        grouped: dict[str, list[dict[str, object]]] = defaultdict(list)
-        for row in mapped:
-            grouped[_category(row)].append(row)
-        for category, category_rows in sorted(grouped.items()):
-            if category in {"men", "ladies"}:
-                output_fields, output_rows = _individual(
-                    category_rows, men if category == "men" else ladies, logical_date
-                )
-            else:
-                output_fields, output_rows = _teams(category_rows, men, ladies, logical_date)
-            path = output_dir / "candidates" / FILENAMES[category]
-            _atomic(path, _csv(output_rows, output_fields))
-            outputs[category] = {
-                "file": str(path.relative_to(output_dir)), "rows": len(output_rows),
-                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-            }
+    grouped: dict[str, list[dict[str, object]]] = defaultdict(list)
+    for row in usable:
+        grouped[_category(row)].append(row)
+    for category, category_rows in sorted(grouped.items()):
+        if category in {"men", "ladies"}:
+            output_fields, output_rows = _individual(
+                category_rows, men if category == "men" else ladies, logical_date
+            )
+        else:
+            output_fields, output_rows = _teams(category_rows, men, ladies, logical_date)
+        path = output_dir / "candidates" / FILENAMES[category]
+        _atomic(path, _csv(output_rows, output_fields))
+        outputs[category] = {
+            "file": str(path.relative_to(output_dir)), "rows": len(output_rows),
+            "race_count": len({str(row["race"]) for row in category_rows}),
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        }
+    proof_bytes = {
+        "acquired": ("source-evidence/acquired-startlists.csv", acquired_bytes),
+        "acquisition": ("source-evidence/acquisition-report.json", acquisition_bytes),
+        "mapped": ("mapped_startlists.csv", _csv(mapped, mapped_fields).encode("utf-8")),
+        "unresolved": ("unresolved_identities.csv", _csv(unresolved, UNRESOLVED_FIELDS).encode("utf-8")),
+    }
+    source_evidence = {}
+    for role, (filename, data) in proof_bytes.items():
+        _atomic_bytes(output_dir / filename, data)
+        source_evidence[role] = {"file": filename, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
     report: dict[str, object] = {
-        "schema_version": "nordicnumbers.nordic-combined-startlist-normalization/v1",
+        "schema_version": "nordicnumbers.nordic-combined-startlist-normalization/v2",
+        "source_evidence": source_evidence,
         "logical_date": logical_date.isoformat(), "input_sha256": digest,
-        "entrant_rows": len(rows), "mapped_rows": len(mapped),
+        "entrant_rows": len(rows), "mapped_rows": len(mapped), "usable_rows": len(usable),
         "unresolved_identities": len(unresolved), "match_methods": dict(sorted(methods.items())),
-        "status": "ready" if not unresolved else "blocked",
-        "prediction_eligible": not unresolved and bool(outputs),
+        "status": ("ready_with_warnings" if omissions else "ready") if outputs else "blocked",
+        "prediction_eligible": bool(outputs),
+        "coverage": coverage, "omissions": omissions,
+        "warnings": [{"type": "identity_omissions", "omitted_rows": len(omissions)}] if omissions else [],
         "accepted_startlists_modified": False, "outputs": outputs,
     }
     _atomic(output_dir / "report.json", json.dumps(report, indent=2, sort_keys=True) + "\n")
@@ -470,7 +533,8 @@ def main() -> int:
     parser.add_argument("--aliases", required=True, type=Path)
     parser.add_argument("--logical-date", required=True, type=date.fromisoformat)
     parser.add_argument("--output-dir", required=True, type=Path)
-    parser.add_argument("--fail-on-unresolved", action="store_true")
+    parser.add_argument("--fail-on-unusable", "--fail-on-unresolved", dest="fail_on_unusable",
+                        action="store_true", help="Fail only if no usable prediction pool remains")
     args = parser.parse_args()
     report = normalize_startlists(
         acquired_startlists=args.acquired_startlists, acquisition_report=args.acquisition_report,
@@ -479,7 +543,7 @@ def main() -> int:
         aliases_path=args.aliases, logical_date=args.logical_date, output_dir=args.output_dir,
     )
     print(json.dumps(report, indent=2, sort_keys=True))
-    return 2 if args.fail_on_unresolved and not report["prediction_eligible"] else 0
+    return 2 if args.fail_on_unusable and not report["prediction_eligible"] else 0
 
 
 if __name__ == "__main__":
