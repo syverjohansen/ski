@@ -557,6 +557,7 @@ def build_parser() -> argparse.ArgumentParser:
     shadow.add_argument("--identity-aliases", type=Path, required=True)
     shadow.add_argument("--output-dir", type=Path, required=True)
     shadow.add_argument("--fixture-dir", type=Path)
+    shadow.add_argument("--omit-unresolved-identities", action="store_true")
     shadow.add_argument("--allow-network", action="store_true")
     return parser
 
@@ -576,6 +577,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         identity_aliases_path=args.identity_aliases,
         output_dir=args.output_dir,
         fixture_dir=args.fixture_dir,
+        omit_unresolved=args.omit_unresolved_identities,
         allow_network=args.allow_network,
     )
     return 0

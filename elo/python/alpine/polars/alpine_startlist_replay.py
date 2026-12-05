@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
+from urllib.parse import urlparse, parse_qs
 import json
 import os
 import re
@@ -181,6 +183,8 @@ def resolve_participant_identities(
     history: pd.DataFrame,
     sex: str,
     aliases: dict[tuple[str, str], dict[str, str]],
+    *,
+    omit_unresolved: bool = False,
 ) -> tuple[list[dict], dict[str, object]]:
     latest = latest_pre_race_scores(history)
     canonical = {normalize_id(row["ID"]): row for _, row in latest.iterrows()}
@@ -193,7 +197,9 @@ def resolve_participant_identities(
             name_index.setdefault(normalized_name(name), set()).add(athlete_id)
             names_by_id.setdefault(athlete_id, set()).add(name)
 
+    participants = list(participants)
     resolved: list[dict] = []
+    omitted: list[dict] = []
     counts = {
         "reviewed_alias": 0,
         "unique_normalized_name": 0,
@@ -225,6 +231,19 @@ def resolve_participant_identities(
         else:
             candidates = name_index.get(normalized_name(fis_name), set())
             if len(candidates) > 1:
+                if omit_unresolved:
+                    omitted.append(
+                        {
+                            "sex": sex,
+                            "fis_competitor_id": fis_competitor_id,
+                            "fis_code": fis_code,
+                            "fis_name": fis_name,
+                            "fis_nation": str(participant.get("Nation", "")),
+                            "reason": "ambiguous",
+                            "candidate_identities": sorted(candidates),
+                        }
+                    )
+                    continue
                 raise ReplayError(
                     f"ambiguous history identity for {sex}/{fis_competitor_id} "
                     f"{fis_name!r}: {sorted(candidates)}"
@@ -233,6 +252,20 @@ def resolve_participant_identities(
                 canonical_id = next(iter(candidates))
                 method = "unique_normalized_name"
             else:
+                if omit_unresolved:
+                    counts["unmatched_newcomer"] += 1
+                    omitted.append(
+                        {
+                            "sex": sex,
+                            "fis_competitor_id": fis_competitor_id,
+                            "fis_code": fis_code,
+                            "fis_name": fis_name,
+                            "fis_nation": str(participant.get("Nation", "")),
+                            "reason": "missing",
+                            "candidate_identities": [],
+                        }
+                    )
+                    continue
                 canonical_id = f"fis-{sex.lower()}-{fis_competitor_id}"
                 method = "unmatched_newcomer"
 
@@ -247,13 +280,38 @@ def resolve_participant_identities(
             }
         )
 
+    if omit_unresolved and len({p["ID"] for p in resolved}) != len(resolved):
+        raise ReplayError(
+            "multiple native participants resolve to the same canonical ID"
+        )
     matched = counts["reviewed_alias"] + counts["unique_normalized_name"]
-    total = len(resolved)
+    total = len(participants) if omit_unresolved else len(resolved)
     return resolved, {
         "athletes": total,
         "history_matches": matched,
         "history_match_rate": matched / total if total else 0.0,
-        "identity_match_methods": counts,
+        "identity_match_methods": (
+            {
+                "reviewed_alias": counts["reviewed_alias"],
+                "unique_normalized_name": counts["unique_normalized_name"],
+                "unresolved_missing": counts["unmatched_newcomer"],
+                "unresolved_ambiguous": sum(
+                    r["reason"] == "ambiguous" for r in omitted
+                ),
+            }
+            if omit_unresolved
+            else counts
+        ),
+        **(
+            {
+                "modeled_athletes": len(resolved),
+                "omitted_identities": omitted,
+                "omitted_athletes": len(omitted),
+                "prediction_identity_policy": "omit-unresolved-v1",
+            }
+            if omit_unresolved
+            else {}
+        ),
     }
 
 
@@ -400,6 +458,108 @@ def fetch_html(race_id: str) -> str:
     return response.text
 
 
+def validate_prediction_source(
+    html: str, race: pd.Series, participants: list[dict]
+) -> None:
+    """The warning path may omit identities, never substitute for missing/corrupt source."""
+    if not html or not participants:
+        raise ReplayError(
+            "warning-mode prediction requires a nonempty official source field"
+        )
+    soup = BeautifulSoup(html, "html.parser")
+    selected = soup.select("select#raceid option[selected]")
+    rid = race_id_from_url(race["Startlist"])
+    if len(selected) != 1 or selected[0].get("value") != rid:
+        raise ReplayError("official source selected event does not match schedule")
+    label = selected[0].get_text(" ", strip=True)
+    day = parse_logical_date(str(race["Date"])).strftime("%d.%m.%Y")
+    sex_label = ("Men's",) if race["Sex"] == "M" else ("Women's", "Ladies'")
+    letters = lambda value: re.sub(r"[^a-z]", "", str(value).casefold())
+    if (
+        day not in label
+        or not any(x in label for x in sex_label)
+        or letters(race["Distance"]) not in letters(label)
+    ):
+        raise ReplayError("official source date/sex/discipline does not match schedule")
+    body = soup.select_one("#events-info-results")
+    if body is None:
+        raise ReplayError("official source participant table is missing")
+    section = body.find_parent("section") or body
+    keys = []
+    for link in section.select('a.table-row[href*="athlete-biography.html"]'):
+        u = urlparse(link["href"])
+        q = parse_qs(u.query)
+        if (
+            u.netloc != "www.fis-ski.com"
+            or q.get("sectorcode", [""])[0].upper() != "AL"
+            or not q.get("competitorid", [""])[0].isdigit()
+        ):
+            raise ReplayError("invalid official native participant link")
+        keys.append(q["competitorid"][0])
+    parsed = [str(p["FISCompetitorID"]) for p in participants]
+    if not keys or len(keys) != len(set(keys)) or set(keys) != set(parsed):
+        raise ReplayError("official native field is duplicated or incompletely parsed")
+    if len({p.get("FisCode") for p in participants}) != len(participants):
+        raise ReplayError("official native codes are duplicated")
+    if any(
+        not str(p.get("FisCode", "")).isdigit() or not str(p.get("Name", "")).strip()
+        for p in participants
+    ):
+        raise ReplayError("official native code/name is missing")
+
+
+def write_prediction_identity_report(
+    output: Path,
+    logical_date: str,
+    events: list[dict],
+    *,
+    status: str = "pending",
+    error: str = "",
+) -> dict:
+    report = {
+        "schema_version": "nordicnumbers.alpine-prediction-identity/v1",
+        "logical_date": logical_date,
+        "status": status,
+        "error": error,
+        "policy": "omit-unresolved-v1",
+        "events": events,
+        "accepted_histories_modified": False,
+        "prediction_eligible": status in {"passed", "warning"},
+    }
+    reports = output / "reports"
+    reports.mkdir(parents=True, exist_ok=True)
+    (reports / "prediction-identity-report.json").write_text(
+        json.dumps(report, indent=2, sort_keys=True) + "\n"
+    )
+    columns = (
+        "sex",
+        "fis_competitor_id",
+        "fis_code",
+        "fis_name",
+        "fis_nation",
+        "reason",
+        "candidate_identities",
+        "race_id",
+        "source_url",
+        "source_sha256",
+    )
+    with (reports / "unresolved_identities.csv").open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=columns)
+        writer.writeheader()
+        for event in events:
+            for row in event["omitted_identities"]:
+                writer.writerow(
+                    {
+                        **row,
+                        "candidate_identities": json.dumps(row["candidate_identities"]),
+                        "race_id": event["race_id"],
+                        "source_url": event["source_url"],
+                        "source_sha256": event["source_sha256"],
+                    }
+                )
+    return report
+
+
 def build_replay(
     *,
     logical_date: str,
@@ -410,6 +570,7 @@ def build_replay(
     fixture_dir: Path | None = None,
     identity_aliases_path: Path | None = None,
     min_history_match_rate: float = MIN_HISTORY_MATCH_RATE,
+    omit_unresolved: bool = False,
     allow_network: bool = False,
     fetch_fn: Callable[[str], str] = fetch_html,
 ) -> dict:
@@ -448,6 +609,7 @@ def build_replay(
         "races": [],
     }
     results_evidence: list[dict] = []
+    identity_events: list[dict] = []
 
     for sex, gender in (("M", "men"), ("L", "ladies")):
         gender_races = selected[selected["Sex"] == sex]
@@ -467,6 +629,9 @@ def build_replay(
 
             participants, actual = parse_archived_results(html) if html else ([], [])
             source = "historical_result_proxy"
+            source_participants = [dict(p) for p in participants]
+            if omit_unresolved:
+                validate_prediction_source(html, race, participants)
             if not participants:
                 participants = generated_participants(histories[sex])
                 source = "generated_pre_race_history"
@@ -475,7 +640,40 @@ def build_replay(
                 histories[sex],
                 sex,
                 aliases,
+                omit_unresolved=omit_unresolved,
             )
+            if omit_unresolved:
+                probability_column = f"Race{index}_Prob"
+                source_path = f"reports/sources/{sex}-{race_id}.html"
+                destination = output_dir / source_path
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_text(html, encoding="utf-8")
+                mapped = {p["FISCompetitorID"]: p["ID"] for p in participants}
+                identity_events.append(
+                    {
+                        "race_id": race_id,
+                        "sex": sex,
+                        "probability_column": probability_column,
+                        "schedule_context": {k: str(race[k]) for k in RACES_COLUMNS},
+                        "source_url": str(race["Startlist"]),
+                        "source_file": source_path,
+                        "source_sha256": hashlib.sha256(
+                            destination.read_bytes()
+                        ).hexdigest(),
+                        "source_bytes": destination.stat().st_size,
+                        "source_participants": [
+                            {**p, "canonical_id": mapped.get(p["FISCompetitorID"])}
+                            for p in source_participants
+                        ],
+                        "modeled_ids": sorted(mapped.values()),
+                        **identity,
+                    }
+                )
+                write_prediction_identity_report(
+                    output_dir, target.strftime("%Y-%m-%d"), identity_events
+                )
+            if omit_unresolved and not participants:
+                raise ReplayError("identified prediction pool is empty")
             if identity["history_match_rate"] < min_history_match_rate:
                 raise ReplayError(
                     f"{sex} race {race_id} history match rate "
@@ -514,6 +712,19 @@ def build_replay(
             output_dir / f"startlist_races_{gender}.csv",
         )
 
+    if omit_unresolved:
+        quality = write_prediction_identity_report(
+            output_dir,
+            target.strftime("%Y-%m-%d"),
+            identity_events,
+            status="warning"
+            if any(e["omitted_athletes"] for e in identity_events)
+            else "passed",
+        )
+        report["prediction_identity_policy"] = "omit-unresolved-v1"
+        report["prediction_identity_report_sha256"] = hashlib.sha256(
+            (output_dir / "reports/prediction-identity-report.json").read_bytes()
+        ).hexdigest()
     reports_dir = output_dir / "reports"
     reports_dir.mkdir(parents=True, exist_ok=True)
     (reports_dir / "replay.json").write_text(
@@ -537,6 +748,7 @@ def build_replay_atomic(
     fixture_dir: Path | None = None,
     identity_aliases_path: Path | None = None,
     min_history_match_rate: float = MIN_HISTORY_MATCH_RATE,
+    omit_unresolved: bool = False,
     allow_network: bool = False,
     fetch_fn: Callable[[str], str] = fetch_html,
 ) -> dict:
@@ -575,12 +787,31 @@ def build_replay_atomic(
             fixture_dir=fixture_dir,
             identity_aliases_path=identity_aliases_path,
             min_history_match_rate=min_history_match_rate,
+            omit_unresolved=omit_unresolved,
             allow_network=allow_network,
             fetch_fn=fetch_fn,
         )
         os.replace(staging, output_dir)
         return report
-    except Exception:
+    except Exception as exc:
+        if omit_unresolved:
+            receipt = staging / "reports/prediction-identity-report.json"
+            events = (
+                json.loads(receipt.read_text()).get("events", [])
+                if receipt.is_file()
+                else []
+            )
+            write_prediction_identity_report(
+                staging,
+                parse_logical_date(logical_date).strftime("%Y-%m-%d"),
+                events,
+                status="blocked",
+                error=str(exc),
+            )
+            output_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(
+                staging / "reports", output_dir / "reports", dirs_exist_ok=True
+            )
         shutil.rmtree(staging, ignore_errors=True)
         raise
 
@@ -599,6 +830,7 @@ def parse_args() -> argparse.Namespace:
         type=float,
         default=MIN_HISTORY_MATCH_RATE,
     )
+    parser.add_argument("--omit-unresolved-identities", action="store_true")
     parser.add_argument("--allow-network", action="store_true")
     return parser.parse_args()
 
@@ -614,6 +846,7 @@ def main() -> int:
         fixture_dir=args.fixture_dir,
         identity_aliases_path=args.identity_aliases,
         min_history_match_rate=args.min_history_match_rate,
+        omit_unresolved=args.omit_unresolved_identities,
         allow_network=args.allow_network,
     )
     print(json.dumps(report, indent=2, sort_keys=True))
