@@ -307,7 +307,7 @@ def resolve_participant_identities(
                 "modeled_athletes": len(resolved),
                 "omitted_identities": omitted,
                 "omitted_athletes": len(omitted),
-                "prediction_identity_policy": "omit-unresolved-v1",
+                "prediction_identity_policy": "omit-unresolved-v2",
             }
             if omit_unresolved
             else {}
@@ -537,7 +537,7 @@ def write_prediction_identity_report(
         "logical_date": logical_date,
         "status": status,
         "error": error,
-        "policy": "omit-unresolved-v1",
+        "policy": "omit-unresolved-v2",
         "events": events,
         "accepted_histories_modified": False,
         "prediction_eligible": status in {"passed", "warning"},
@@ -690,7 +690,9 @@ def build_replay(
                 )
             if omit_unresolved and not participants:
                 raise ReplayError("identified prediction pool is empty")
-            if identity["history_match_rate"] < min_history_match_rate:
+            # Omission mode reports original-field coverage as a warning. Its
+            # nonempty accepted pool is never replaced with guessed identities.
+            if not omit_unresolved and identity["history_match_rate"] < min_history_match_rate:
                 raise ReplayError(
                     f"{sex} race {race_id} history match rate "
                     f"{identity['history_match_rate']:.1%} is below required "
@@ -737,7 +739,7 @@ def build_replay(
             if any(e["omitted_athletes"] for e in identity_events)
             else "passed",
         )
-        report["prediction_identity_policy"] = "omit-unresolved-v1"
+        report["prediction_identity_policy"] = "omit-unresolved-v2"
         report["prediction_identity_report_sha256"] = hashlib.sha256(
             (output_dir / "reports/prediction-identity-report.json").read_bytes()
         ).hexdigest()
@@ -845,6 +847,7 @@ def parse_args() -> argparse.Namespace:
         "--min-history-match-rate",
         type=float,
         default=MIN_HISTORY_MATCH_RATE,
+        help="Legacy non-omission threshold; omission mode reports coverage without a floor.",
     )
     parser.add_argument("--omit-unresolved-identities", action="store_true")
     parser.add_argument("--allow-network", action="store_true")

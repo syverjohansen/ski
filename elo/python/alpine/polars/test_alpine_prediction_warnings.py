@@ -240,18 +240,35 @@ class Warnings(unittest.TestCase):
                     )["status"],
                 )
 
-    def test_below_threshold_and_empty_pool_block_but_queue_survives(self):
-        for names in (["Alpha One", "Unknown Two"], ["Unknown One"]):
-            with self.subTest(names=names), tempfile.TemporaryDirectory() as t:
-                root = Path(t)
-                args = inputs(root)
-                with self.assertRaises(ReplayError):
-                    build_replay_atomic(**args, fetch_fn=lambda _: source(names))
-                self.assertIn(
-                    "Unknown",
-                    (root / "out/reports/unresolved_identities.csv").read_text(),
-                )
-                self.assertFalse((root / "out/ladies_chrono.csv").exists())
+    def test_below_threshold_nonempty_pool_proceeds_with_original_denominator(self):
+        for names in (["Alpha One", "Unknown Two"], ["Alpha One"]+[f"Unknown {i}" for i in range(2,101)]):
+            with self.subTest(total=len(names)), tempfile.TemporaryDirectory() as t:
+                root=Path(t);args=inputs(root)
+                report=build_replay_atomic(**args,fetch_fn=lambda _:source(names))
+                event=report['races'][0]
+                self.assertEqual((event['athletes'],event['modeled_athletes'],event['omitted_athletes']),(len(names),1,len(names)-1))
+                self.assertEqual(event['history_match_rate'],1/len(names))
+                rows=pd.read_csv(root/'out/startlist_races_ladies.csv')
+                self.assertEqual(rows.ID.tolist(),[1]);self.assertNotIn('fis-',rows.to_csv())
+                proof=json.loads((root/'out/reports/prediction-identity-report.json').read_text())
+                self.assertEqual(proof['status'],'warning');self.assertTrue(proof['prediction_eligible'])
+                self.assertEqual(len(proof['events'][0]['omitted_identities']),len(names)-1)
+                self.assertEqual(len(pd.read_csv(root/'out/reports/unresolved_identities.csv')),len(names)-1)
+
+    def test_empty_pool_still_blocks_but_queue_survives(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t);args=inputs(root)
+            with self.assertRaisesRegex(ReplayError,'identified prediction pool is empty'):
+                build_replay_atomic(**args,fetch_fn=lambda _:source(['Unknown One']))
+            self.assertIn('Unknown',(root/'out/reports/unresolved_identities.csv').read_text())
+            self.assertFalse((root/'out/ladies_chrono.csv').exists())
+
+class LegacyThreshold(unittest.TestCase):
+    def test_non_omission_mode_retains_explicit_threshold(self):
+        with tempfile.TemporaryDirectory() as t:
+            args=inputs(Path(t));args['omit_unresolved']=False
+            with self.assertRaisesRegex(ReplayError,'below required'):
+                build_replay_atomic(**args,fetch_fn=lambda _:source(['Alpha One','Unknown Two']))
 
 
 if __name__ == "__main__":
