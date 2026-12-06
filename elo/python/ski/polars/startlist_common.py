@@ -202,7 +202,7 @@ def get_fantasy_prices() -> Dict[str, int]:
         print(f"Error getting Fantasy XC prices: {e}")
         return {}
 
-def get_latest_elo_scores(file_path: str) -> pd.DataFrame:
+def get_latest_elo_scores(file_path: str, *, strict: bool = False) -> pd.DataFrame:
     """Gets most recent ELO scores for each athlete with quartile imputation"""
     try:
         # Read file using polars with schema inference settings
@@ -214,6 +214,8 @@ def get_latest_elo_scores(file_path: str) -> pd.DataFrame:
             df = pd.read_csv(file_path, low_memory=False)
             print(f"Successfully read ELO file with pandas: {len(df)} rows")
         except Exception as pd_e:
+            if strict:
+                raise
             print(f"Error reading with pandas: {pd_e}")
             
             # Fallback to polars with explicit schema handling
@@ -240,6 +242,13 @@ def get_latest_elo_scores(file_path: str) -> pd.DataFrame:
                         
                 print(f"Successfully read ELO file with pandas+dtype=str fallback: {len(df)} rows")
         
+        if strict:
+            required = {'ID', 'Skier', 'Nation', 'Elo', 'Distance_Elo', 'Distance_C_Elo', 'Distance_F_Elo',
+                        'Sprint_Elo', 'Sprint_C_Elo', 'Sprint_F_Elo', 'Classic_Elo', 'Freestyle_Elo'}
+            if not required <= set(df.columns):
+                raise ValueError("Accepted daily prediction schema is incomplete; no generated IDs/default rows")
+            for field in required - {'ID', 'Skier', 'Nation'}:
+                df[field] = pd.to_numeric(df[field], errors='raise')
         # Ensure we have the required columns
         if 'Skier' not in df.columns:
             if 'Name' in df.columns:
@@ -287,6 +296,8 @@ def get_latest_elo_scores(file_path: str) -> pd.DataFrame:
             try:
                 latest_scores = df.groupby('ID').last().reset_index()
             except Exception as group_e:
+                if strict:
+                    raise
                 print(f"Error grouping by ID: {group_e}")
                 latest_scores = df  # Use full dataset if grouping fails
         elif 'Skier' in df.columns:
@@ -311,6 +322,8 @@ def get_latest_elo_scores(file_path: str) -> pd.DataFrame:
                     q1_values[col] = latest_scores[col].astype(float).quantile(0.25)
                     print(f"First quartile value for {col}: {q1_values[col]}")
                 except Exception as q1_e:
+                    if strict:
+                        raise
                     print(f"Error calculating quartile for {col}: {q1_e}")
                     q1_values[col] = 1000  # Default value if calculation fails
         
@@ -348,6 +361,8 @@ def get_latest_elo_scores(file_path: str) -> pd.DataFrame:
         return result_df
         
     except Exception as e:
+        if strict:
+            raise
         print(f"Error getting ELO scores: {e}")
         traceback.print_exc()
         # Return an empty dataframe with expected columns

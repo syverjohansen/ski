@@ -186,6 +186,10 @@ def load_archive_index(root: Path, cutoff: str) -> ArchiveIndex:
         raise IdentityError(f"Invalid identity archive catalog: {error}") from error
 
 
+class PredictionIdentityHold(RuntimeError):
+    """One daily official athlete has no unambiguous usable accepted identity."""
+
+
 def prediction_identity(
     athlete,
     scores,
@@ -193,6 +197,7 @@ def prediction_identity(
     root: Path,
     cutoff: str,
     processed_name: str | None = None,
+    *, allow_unrated: bool = True,
 ) -> dict:
     """The same exact archive and stable-ID policy used for daily results.
 
@@ -200,6 +205,11 @@ def prediction_identity(
     retain their canonical ID and receive an explicit 1300 rating prior.
     """
     from cross_country_results_identity import normalized_name, IdentityError
+
+    def identity_hold(message):
+        if not allow_unrated:
+            raise PredictionIdentityHold(message)
+        raise IdentityError(message)
 
     name, nation = athlete
     sex = "L" if gender.lower() in {"ladies", "women", "l"} else "M"
@@ -231,15 +241,15 @@ def prediction_identity(
         r["canonical_id"] for r in aliases
     }
     if len(bound_ids) > 1:
-        raise IdentityError(f"Conflicting prediction bindings: {sex}/{name}")
+        identity_hold(f"Conflicting prediction bindings: {sex}/{name}")
     if code and any(r["fis_code"] != code for r in stable + aliases):
-        raise IdentityError(f"Prediction FIS code changed: {sex}/{name}")
+        identity_hold(f"Prediction FIS code changed: {sex}/{name}")
     records = scores.to_dict("records")
     by_id = {str(r["ID"]).removesuffix(".0"): r for r in records}
     if bound_ids:
         aid = next(iter(bound_ids))
         if aid not in by_id:
-            raise IdentityError(
+            identity_hold(
                 f"Persisted prediction identity lacks accepted ratings: {sex}/{aid}"
             )
         row = dict(by_id[aid])
@@ -261,10 +271,12 @@ def prediction_identity(
         aid for aid, r in by_id.items() if normalized_name(r["Skier"]) in accepted_names
     }
     if len(matches) > 1:
-        raise IdentityError(f"Ambiguous accepted prediction identity: {name}")
+        identity_hold(f"Ambiguous accepted prediction identity: {name}")
     if matches:
         return dict(by_id[next(iter(matches))])
     cutoff = min(cutoff, datetime.now(timezone.utc).date().isoformat())
+    if not allow_unrated and any(not (root / name).is_file() for name in REQUIRED_ARCHIVES):
+        identity_hold(f"Unresolved official identity; archive evidence is unavailable: {sex}/{name}")
     paths = require_archive_catalog(root)
     try:
         signature = tuple((str(path), path.stat().st_size, path.stat().st_mtime_ns,
@@ -274,7 +286,7 @@ def prediction_identity(
     archive = prediction_archive(str(root.resolve()), cutoff, signature)
     matches = archive.candidates(sex, name)
     if len(matches) > 1:
-        raise IdentityError(
+        identity_hold(
             f"Ambiguous archive prediction identity: {name}: {sorted(matches)}"
         )
     if matches:
@@ -283,15 +295,17 @@ def prediction_identity(
             return dict(by_id[aid])
         canonical_name = archive.metadata[(sex, aid)]["Skier"]
     elif archive.nearby(sex, name):
-        raise IdentityError(
+        identity_hold(
             f"Possible archive duplicate requires review: {sex}/{name}: {archive.nearby(sex, name)}"
         )
     elif code.isdigit():
         aid, canonical_name = code, name
     else:
-        raise IdentityError(
+        identity_hold(
             f"Official prediction athlete lacks stable FIS identity: {name}"
         )
+    if not allow_unrated:
+        identity_hold(f"No accepted rating input for official prediction identity: {sex}/{name}")
     return {
         "ID": int(aid),
         "Skier": canonical_name,
