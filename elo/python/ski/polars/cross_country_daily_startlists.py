@@ -62,7 +62,7 @@ def parse_field(data):
     for order, row in enumerate(anchors, 1):
         query = parse_qs(urlparse(row.get("href", "")).query)
         native = query.get("competitorid", [""])[0]
-        if query.get("sectorcode") != ["CC"] or not native.isascii() or not native.isdigit() or int(native) < 1 or native in seen:
+        if query.get("sectorcode") not in (["CC"], ["Cc"], ["cC"], ["cc"]) or not native.isascii() or not native.isdigit() or int(native) < 1 or native in seen:
             raise DailyFieldError("invalid or duplicate official native identity")
         name = row.select_one(".athlete-name") or row.select_one("div.g-lg-18.g-md-18.g-sm-16.g-xs-16.justify-left.bold") or row.select_one("div.g-lg-12.g-md-12.g-sm-11.g-xs-8.justify-left.bold")
         nation = row.select_one(".country__name-short")
