@@ -503,10 +503,11 @@ def validate_prediction_source(
     keys = []
     for link in section.select('a.table-row[href*="athlete-biography.html"]'):
         u = urlparse(link["href"])
-        q = parse_qs(u.query)
+        q = parse_qs(u.query, keep_blank_values=True)
         if (
             u.netloc != "www.fis-ski.com"
-            or q.get("sectorcode", [""])[0].upper() != "AL"
+            or q.get("sectorcode") not in (["AL"], ["Al"], ["aL"], ["al"])
+            or len(q.get("competitorid", [])) != 1
             or not q.get("competitorid", [""])[0].isdigit()
         ):
             raise ReplayError("invalid official native participant link")
