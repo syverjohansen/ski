@@ -10,6 +10,7 @@ from datetime import date
 from pathlib import Path
 from typing import Callable
 
+from alpine_results_deferral import build_deferral, snapshot_inputs, snapshot
 from alpine_results_backfill import acquire_backfill
 from alpine_results_elo_replay import replay_results
 from alpine_results_gap import MissingRace, build_report, find_missing_races
@@ -50,6 +51,8 @@ def build_results_update(
 ) -> dict[str, object]:
     output_root = output_root.expanduser().resolve()
     output_root.mkdir(parents=True, exist_ok=True)
+    if (output_root / "migration-deferral.json").exists():
+        raise ResultsUpdateError("migration deferral evidence already exists; use a fresh attempt directory")
     missing, completed_count = find_missing_races(
         schedule, men_chrono, ladies_chrono, as_of
     )
@@ -66,6 +69,19 @@ def build_results_update(
         _atomic_json(output_root / "report.json", report)
         return report
 
+    preservation_paths = {"schedule": schedule, "men_chrono": men_chrono,
+                          "ladies_chrono": ladies_chrono, "aliases": aliases}
+    if men_reference is not None:
+        preservation_paths["men_reference"] = men_reference
+    if ladies_reference is not None:
+        preservation_paths["ladies_reference"] = ladies_reference
+    # Hash-only preservation proof. A failure can never become a typed deferral;
+    # legacy mocks/other paths still fail or proceed under their existing gates.
+    try:
+        preservation_before = snapshot_inputs(preservation_paths)
+    except (OSError, ValueError):
+        preservation_before = None
+
     acquisition_arguments: dict[str, object] = {
         "schedule": schedule,
         "men_chrono": men_chrono,
@@ -77,17 +93,27 @@ def build_results_update(
         acquisition_arguments["fetcher"] = fetcher
     acquisition = acquire_backfill(**acquisition_arguments)
     if acquisition.get("requires_rating_performance_view_migration"):
-        _atomic_json(
-            output_root / "report.json",
-            {
-                "schema_version": "nordicnumbers.alpine-results-update/v1",
-                "status": "blocked_two_run_view_migration",
-                "acquisition_report": "acquisition/report.json",
-                "reason": "expanded rating field must not use legacy classified-only replay",
-                "publication_ready": False,
-                "rating_generation_performed": False,
-            },
-        )
+        blocked = {
+            "schema_version": "nordicnumbers.alpine-results-update/v1",
+            "as_of": as_of.isoformat(),
+            "status": "blocked_two_run_view_migration",
+            "acquisition_report": "acquisition/report.json",
+            "reason": "expanded rating field must not use legacy classified-only replay",
+            "publication_ready": False,
+            "rating_generation_performed": False,
+        }
+        try:
+            receipt = build_deferral(paths=preservation_paths, before=preservation_before,
+                                     acquisition=acquisition, missing=missing, as_of=as_of,
+                                     output_root=output_root)
+            _atomic_json(output_root / "migration-deferral.json", receipt)
+            blocked["migration_deferral"] = {"file": "migration-deferral.json",
+                                             **snapshot(output_root / "migration-deferral.json")}
+        except Exception as exc:
+            # The migration guard is never bypassed, nor is a generic failure
+            # authenticated as a deferral when its evidence cannot be sealed.
+            blocked["deferral_evidence_error"] = f"{type(exc).__name__}: {exc}"
+        _atomic_json(output_root / "report.json", blocked)
         raise TwoRunViewMigrationRequired(
             "Two-run participation/rating views retained under acquisition; "
             "legacy classified-only Elo promotion is blocked pending the "

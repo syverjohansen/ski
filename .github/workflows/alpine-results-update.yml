@@ -95,6 +95,15 @@ jobs:
             echo "Acquired races: $races; replayed result rows: $rows."
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Retain authenticated migration deferral separately
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: migration-deferral-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.parameters.outputs.output_root }}/migration-deferral.json
+          if-no-files-found: ignore
+          retention-days: 30
+
       - name: Upload audit evidence
         if: always()
         uses: actions/upload-artifact@v4
