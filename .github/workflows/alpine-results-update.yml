@@ -41,12 +41,26 @@ jobs:
           echo "as_of=$as_of" >> "$GITHUB_OUTPUT"
           echo "output_root=$RUNNER_TEMP/alpine-results-update" >> "$GITHUB_OUTPUT"
 
+      - name: Capture committed schedule before candidate preparation
+        run: |
+          python - <<'PYBASELINE'
+          import json, os
+          from pathlib import Path
+          from alpine_results_deferral import capture_committed_baseline, snapshot
+          baseline = capture_committed_baseline()
+          if snapshot(Path("excel365/races.csv")) != {k: baseline["schedule"][k] for k in ("bytes", "sha256")}:
+              raise ValueError("schedule differs from committed baseline before preparation")
+          with open(Path(os.environ["RUNNER_TEMP"]) / "alpine-committed-baseline.json", "x") as handle:
+              json.dump(baseline, handle, sort_keys=True)
+          PYBASELINE
+
       - name: Build isolated results candidate
         run: >-
           uv run --isolated --python 3.12
           --with-requirements requirements-startlist-replay.txt
           python alpine_results_update.py
           --schedule excel365/races.csv
+          --committed-baseline "$RUNNER_TEMP/alpine-committed-baseline.json"
           --men-chrono excel365/men_chrono.csv
           --ladies-chrono excel365/ladies_chrono.csv
           --men-reference excel365/all_men_scrape.csv
