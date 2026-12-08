@@ -68,6 +68,7 @@ from alpine_repair_admission import (
     check_collisions,
     reservation_entries,
 )
+import alpine_declared_cohort as declared
 from alpine_results_gap import MissingRace
 from alpine_two_run_results import parse_two_run_results, update_ordered_ratings
 from alpine_results_elo_replay import (
@@ -96,6 +97,7 @@ EVENT_FIELDS = (
 
 def source_code_sha256():
     names = (
+        "alpine_declared_cohort.py",
         "alpine_repair_common.py",
         "alpine_reconciliation_constants.py",
         "alpine_reconciliation_evidence.py",
@@ -125,7 +127,8 @@ def read_plan(path, expected_sha256):
     )
     p = parse_json(data)
     require(
-        p["schema_version"] == PLAN_SCHEMA and p["season"] == SEASON,
+        (p["schema_version"] == PLAN_SCHEMA and p["season"] == SEASON)
+        or (p["schema_version"] == declared.PLAN_SCHEMA and type(p["season"]) is int and p["season"] > 0),
         "unsupported repair plan/season",
     )
     require(
@@ -140,11 +143,20 @@ def read_plan(path, expected_sha256):
         p["generation_provenance"] == PROVENANCE,
         "unsupported generation provenance claim",
     )
+    if p["schema_version"] == declared.PLAN_SCHEMA:
+        declared.load(p, path.parent)
     return p
 
 
+def plan_season(plan):
+    if plan["schema_version"] == declared.PLAN_SCHEMA:
+        return declared.season(plan)
+    require(plan["schema_version"] == PLAN_SCHEMA and plan["season"] == SEASON, "unsupported legacy plan season")
+    return SEASON
+
+
 def history_input(
-    ref, root, sex, *, selected_ids=None, spool_directory=None, retain_prefix=True
+    ref, root, sex, *, selected_ids=None, spool_directory=None, retain_prefix=True, season=SEASON, retain_checkpoint_records=False
 ):
     required = {
         "Date",
@@ -164,16 +176,17 @@ def history_input(
         root,
         sex,
         required,
-        SEASON,
+        season,
         calendar,
         integer,
         selected_ids=selected_ids,
         spool_directory=spool_directory,
         retain_prefix=retain_prefix,
+        retain_checkpoint_records=retain_checkpoint_records,
     )
 
 
-def event_metadata(gap):
+def event_metadata(gap, *, season=SEASON):
     u = urlparse(gap.results_url)
     q = parse_qs(u.query)
     require(
@@ -188,7 +201,7 @@ def event_metadata(gap):
     calendar(gap.date)
     require(
         gap.sex in ("M", "L")
-        and gap.season == SEASON
+        and gap.season == season
         and gap.distance in ("Slalom", "Giant Slalom"),
         "unsupported event scope",
     )
@@ -219,6 +232,7 @@ def checkpoint(
     selected_keys=None,
     stream_descriptors=None,
     source_selection=None,
+    season=SEASON,
 ):
     stream_by_key = {
         (d["sex"], d["canonical_athlete_id"]): d for d in (stream_descriptors or [])
@@ -305,7 +319,7 @@ def checkpoint(
                             updates[update_key] = (order, r["line"])
         for key, (_, r) in sorted(latest.items()):
             row = r["row"]
-            rollover = row["Event"] == "Offseason" and int(row["Season"]) == SEASON - 1
+            rollover = row["Event"] == "Offseason" and int(row["Season"]) == season - 1
             stream_descriptor = stream_by_key.get(key)
             provenance = None
             if stream_descriptor is not None:
@@ -360,7 +374,7 @@ def checkpoint(
                         {
                             "sex": sex,
                             "source_history_sha256": h["sha256"],
-                            "cutoff": "Season<2027",
+                            "cutoff": f"Season<{season}",
                         }
                     ),
                     "source_row_identity": {
@@ -437,7 +451,7 @@ def checkpoint(
         calendar(e["date"])
         require(
             e["sex"] == key[0]
-            and e["season"] < SEASON
+            and e["season"] < season
             and a["source_row_identity"]
             and a["source_row_sha256"],
             "prior rating-state evidence required",
@@ -472,6 +486,8 @@ def prepare_inputs(
     history_spool_root=None,
 ):
     """Read/validate only. Never calls rating update or K calculations."""
+    season = plan_season(plan)
+    cohort, cohort_bytes = declared.load(plan, root) if plan["schema_version"] == declared.PLAN_SCHEMA else (None, None)
     reconciliation = None
     if plan.get("identity_reconciliation") is not None:
         require(
@@ -498,6 +514,8 @@ def prepare_inputs(
                 "expanded stream requires reconciliation AND selector",
             )
         selected = {(r["sex"], r["canonical_athlete_id"]) for r in policy["records"]}
+    if cohort is not None:
+        selected = declared.source_keys(cohort)
     histories = {
         sex: history_input(
             plan["histories"][sex],
@@ -507,6 +525,7 @@ def prepare_inputs(
             if selected is not None
             else None,
             spool_directory=history_spool_root,
+            season=season,
         )
         for sex in ("M", "L")
     }
@@ -533,7 +552,7 @@ def prepare_inputs(
     local_keys, event_ids, row_counts = set(), set(), Counter()
     for spec in plan["events"]:
         gap = MissingRace(**spec["event"])
-        event = event_metadata(gap)
+        event = event_metadata(gap, season=season)
         lk = (gap.sex, gap.season, gap.race)
         require(
             lk not in local_keys and event["event_id"] not in event_ids,
@@ -682,7 +701,7 @@ def prepare_inputs(
                 and row["Distance"] == e["discipline"]
                 and row["City"] == e["city"]
                 and row["Country"] == e["country"]
-                and row["Event"] == "World Cup",
+                and row["Event"] == (cohort["event_labels"][e["event_id"]] if cohort is not None else "World Cup"),
                 "accepted suffix event not in frozen registry",
             )
             key = (e["event_id"], sex, row["ID"])
@@ -741,7 +760,7 @@ def prepare_inputs(
             archive_files["archive_init_" + key] = pinned_bytes(spec[key], root)[0]
     stream_descriptors = []
     state_coverage = None
-    selected_keys = None
+    selected_keys = declared.source_keys(cohort) if cohort is not None else None
     if plan.get("stream_checkpoint") is not None:
         spec = plan["stream_checkpoint"]
         stream_descriptors = validate_stream_policy(
@@ -804,6 +823,12 @@ def prepare_inputs(
             if reconciliation is not None
             else pinned_bytes(plan["checkpoint_scope_policy"], root)[0]
         )
+    declared_K_history = declared.count_history(cohort, root) if cohort is not None else None
+    if cohort is not None:
+        require(set(cohort["event_labels"]) == {e["event_id"] for e in registry}, "complete exact event-label scope required")
+        declared.validate_sources(cohort, histories, observations, identity_sha, admission["records"],
+                                  {s: (lambda distance, stream=s: stream_includes(stream, distance)) for s in STREAMS}, PREVIOUS_COLUMNS)
+        archive_files["declared_cohort_authority"] = cohort_bytes
     states = checkpoint(
         histories,
         admission["records"],
@@ -811,6 +836,7 @@ def prepare_inputs(
         selected_keys=selected_keys,
         stream_descriptors=stream_descriptors if initialize_stream_states else None,
         source_selection=source_selection if initialize_stream_states else None,
+        season=season,
     )
     stream_by_key = {
         (d["sex"], d["canonical_athlete_id"]): d for d in stream_descriptors
@@ -874,6 +900,9 @@ def prepare_inputs(
         "state_coverage": state_coverage,
         "checkpoint_selection": source_selection,
         "identity_reconciliation_inputs": plan.get("identity_reconciliation"),
+        "declared_K_history": declared_K_history,
+        "declared_cohort": cohort,
+        "declared_cohort_input": ({"path": str((root / plan["cohort_authority"]["path"]).resolve()), "sha256": plan["cohort_authority"]["sha256"]} if cohort is not None else None),
     }
 
 
@@ -893,6 +922,14 @@ def state_precedes(before, event):
 
 def calculate_candidate(plan, prepared):
     """Rating calculations; called only after external execution gate (or tiny tests)."""
+    season = plan_season(plan)
+    if plan["schema_version"] == declared.PLAN_SCHEMA:
+        authority, _ = declared.load({**plan, "cohort_authority": prepared["declared_cohort_input"]}, Path(prepared["declared_cohort_input"]["path"]).parent)
+        require(authority == prepared["declared_cohort"], "prepared cohort authority changed")
+        admissions = declared.checked_admissions(authority, Path(prepared["declared_cohort_input"]["path"]).parent, prepared["identity_map_sha256"])
+        declared.validate_sources(authority, prepared["histories"], prepared["observations"], prepared["identity_map_sha256"], admissions,
+                                  {s: (lambda distance, stream=s: stream_includes(stream, distance)) for s in STREAMS}, PREVIOUS_COLUMNS)
+        require(declared.count_history(authority, Path(prepared["declared_cohort_input"]["path"]).parent) == prepared["declared_K_history"], "K count metadata changed after preparation")
     states = copy.deepcopy(prepared["states"])
     require(
         all(
@@ -911,19 +948,20 @@ def calculate_candidate(plan, prepared):
         "by_sex": {},
     }
     for sex, h in prepared["histories"].items():
-        history = h["k_history"]
+        history = prepared["declared_K_history"][sex] if plan["schema_version"] == declared.PLAN_SCHEMA else h["k_history"]
         suffix = [
-            {"season": SEASON, "distance": r["discipline"]}
+            {"season": season, "distance": r["discipline"]}
             for r in eligible
             if r["sex"] == sex
         ]
-        factors = calculate_k_factors(history, suffix, SEASON)
+        factors = calculate_k_factors(history, suffix, season)
         k_receipt["by_sex"][sex] = {
             "factors": factors,
             "eligible_suffix_rows": len(suffix),
             "history_sha256": h["sha256"],
             "prefix_rowset_sha256": h["prefix_sha256"],
             "suffix_rowset_sha256": object_hash(suffix),
+            **({"count_cohort_sha256": prepared["declared_cohort"]["K_count_cohort"][sex]["sha256"], "count_basis": "externally_reviewed_complete_stream_counts"} if plan["schema_version"] == declared.PLAN_SCHEMA else {}),
         }
     k_sha = digest(canonical_bytes(k_receipt) + b"\n")
     transitions, performances = [], []
@@ -1190,7 +1228,7 @@ def write_candidate(
     attempt = {
         "task_id": bundle_id,
         "planned_event_ids": [
-            event_metadata(MissingRace(**e["event"]))["event_id"]
+            event_metadata(MissingRace(**e["event"]), season=plan_season(plan))["event_id"]
             for e in plan["events"]
         ],
         "status": "started",
@@ -1287,7 +1325,8 @@ def write_candidate(
             "rows": None,
         }
         manifest = {
-            "schema_version": BUNDLE_SCHEMA,
+            "schema_version": declared.BUNDLE_SCHEMA if plan["schema_version"] == declared.PLAN_SCHEMA else BUNDLE_SCHEMA,
+            **({"cohort_season": plan_season(plan), "cohort_authority_sha256": plan["cohort_authority"]["sha256"]} if plan["schema_version"] == declared.PLAN_SCHEMA else {}),
             "candidate_output_root": str(out),
             "bundle_id": bundle_id,
             "predecessor_bundle_sha256": plan["predecessor_bundle_sha256"],
@@ -1322,6 +1361,7 @@ def write_candidate(
             staging,
             digest((staging / "manifest.json").read_bytes()),
             reconciliation_inputs=prepared.get("identity_reconciliation_inputs"),
+            cohort_inputs=prepared.get("declared_cohort_input"),
         )
         require(
             sum(p.stat().st_size for p in staging.iterdir()) <= 100 * 1024 * 1024,
@@ -1368,7 +1408,7 @@ def write_candidate(
             shutil.rmtree(staging)
 
 
-def validate_bundle(root, expected_manifest_sha256, *, reconciliation_inputs=None):
+def validate_bundle(root, expected_manifest_sha256, *, reconciliation_inputs=None, cohort_inputs=None):
     data = (root / "manifest.json").read_bytes()
     require(
         digest(data) == expected_manifest_sha256,
@@ -1380,7 +1420,7 @@ def validate_bundle(root, expected_manifest_sha256, *, reconciliation_inputs=Non
         "bundle is outside reviewed isolated output root",
     )
     require(
-        m["schema_version"] == BUNDLE_SCHEMA
+        m["schema_version"] in (BUNDLE_SCHEMA, declared.BUNDLE_SCHEMA)
         and m["generation_provenance"] == PROVENANCE
         and m["causal_prefix_certified"] is False,
         "bundle provenance/schema mismatch",
@@ -1399,6 +1439,25 @@ def validate_bundle(root, expected_manifest_sha256, *, reconciliation_inputs=Non
         if path.suffix == ".jsonl":
             rows[key] = [parse_json(line) for line in b.splitlines()]
             require(len(rows[key]) == ref["rows"], "bundle row count mismatch")
+    cohort = None
+    cohort_root = None
+    if m["schema_version"] == declared.BUNDLE_SCHEMA:
+        require(cohort_inputs is not None, "saved declared cohort requires external authority pin")
+        cohort_raw, _ = pinned_bytes(cohort_inputs, root)
+        cohort = parse_json(cohort_raw)
+        cohort_root = Path(cohort_inputs["path"]).resolve().parent
+        saved = m["files"]["declared_cohort_authority"]
+        require(saved["sha256"] == m["cohort_authority_sha256"] == cohort_inputs["sha256"] and
+                relative_file(root, saved["path"]).read_bytes() == cohort_raw,
+                "saved cohort authority differs from external bytes")
+        # Validate exact role/schema/bindings from the external document, never only self-member hash.
+        policy_plan = {k: cohort[k] for k in ("season","rating_policy","generation_provenance","histories","events","identity","K_count_cohort","state_admissions","state_admission_authority","expected","predecessor_bundle_sha256")}
+        policy_plan.update(schema_version=declared.PLAN_SCHEMA, cohort_authority=cohort_inputs)
+        declared.load(policy_plan, cohort_root)
+        require(m["cohort_season"] == cohort["season"] and m["expected"] == cohort["expected"] and
+                m["predecessor_bundle_sha256"] == cohort["predecessor_bundle_sha256"], "saved cohort scope/predecessor changed")
+    else:
+        require(cohort_inputs is None and "cohort_authority_sha256" not in m, "legacy bundle cannot relabel declared cohort")
     registry = (
         parse_json(
             relative_file(root, m["files"]["event_registry"]["path"]).read_bytes()
@@ -1416,12 +1475,47 @@ def validate_bundle(root, expected_manifest_sha256, *, reconciliation_inputs=Non
         == sorted((e["date"], e["sex"], e["race"]) for e in registry),
         "nonchronological registry",
     )
+    if cohort is not None:
+        expected_registry = []
+        for spec in cohort["events"]:
+            event = event_metadata(MissingRace(**spec["event"]), season=cohort["season"])
+            event.update(source_url=spec["event"]["results_url"], source_sha256=spec["official_body"]["sha256"], parser_sha256=digest(Path(__file__).with_name("alpine_two_run_results.py").read_bytes()))
+            expected_registry.append(event)
+        require(registry == expected_registry, "saved registry differs from external complete cohort")
     event_map = {e["event_id"]: e for e in registry}
     require(len(event_map) == len(registry), "duplicate registry event")
     require(
         digest(jsonl_bytes(rows["identity_map"])) == m["identity_map_sha256"],
         "identity map changed",
     )
+    if cohort is not None:
+        require(m["identity_map_sha256"] == cohort["identity_map_sha256"], "saved identity policy vintage mismatch")
+        keys = declared.source_keys(cohort)
+        original_histories = {sex: history_input(ref, cohort_root, sex, selected_ids={cid for s,cid in keys if s==sex}, retain_prefix=False, retain_checkpoint_records=True, season=cohort["season"]) for sex,ref in cohort["histories"].items()}
+        require(m["source_history_sha256"] == {sex: h["sha256"] for sex, h in original_histories.items()},
+                "saved source histories differ from external authority")
+        require(m["prefix_bytes_sha256"] == {sex: h["prefix_sha256"] for sex, h in original_histories.items()},
+                "saved prefix differs from externally pinned original history")
+        original_performance = {}
+        for sex, h in original_histories.items():
+            bylocal = {e["race"]: e for e in registry if e["sex"] == sex}
+            for record in h["suffix"]:
+                row = record["row"]
+                event = bylocal.get(int(row["Race"]))
+                require(event is not None and row["Date"] == event["date"]
+                        and row["Distance"] == event["discipline"]
+                        and row["City"] == event["city"]
+                        and row["Country"] == event["country"]
+                        and row["Event"] == cohort["event_labels"][event["event_id"]],
+                        "externally pinned native suffix event differs")
+                key = (event["event_id"], sex, row["ID"])
+                require(key not in original_performance, "duplicate externally pinned native suffix member")
+                original_performance[key] = row
+        admissions = declared.checked_admissions(cohort, cohort_root, m["identity_map_sha256"])
+        declared.validate_sources(cohort, original_histories, rows["observations"], m["identity_map_sha256"], admissions,
+                                  {s: (lambda distance, stream=s: stream_includes(stream, distance)) for s in STREAMS}, PREVIOUS_COLUMNS)
+        expected_checkpoint = checkpoint(original_histories, admissions, cohort["state_admissions"]["sha256"], selected_keys=keys, season=cohort["season"])
+        require(rows["checkpoint"] == [expected_checkpoint[k] for k in sorted(expected_checkpoint)], "saved checkpoint differs from pinned original source proof")
     k_receipt = parse_json(
         relative_file(root, m["files"]["K_receipt"]["path"]).read_bytes()
     )
@@ -1430,6 +1524,27 @@ def validate_bundle(root, expected_manifest_sha256, *, reconciliation_inputs=Non
         and k_receipt["policy"] == "existing_formula_corrected_full_suffix",
         "K receipt changed",
     )
+
+    if cohort is not None:
+        K_inputs = declared.count_history(cohort, cohort_root)
+        for sex,h in original_histories.items():
+            eligible = [{"season": cohort["season"], "distance": r["discipline"]} for r in rows["observations"] if r["sex"]==sex and r["elo_eligible"]]
+            expected_K = {"factors": calculate_k_factors(K_inputs[sex], eligible, cohort["season"]),
+                          "eligible_suffix_rows":len(eligible), "history_sha256":h["sha256"],
+                          "prefix_rowset_sha256":h["prefix_sha256"], "suffix_rowset_sha256":object_hash(eligible),
+                          "count_cohort_sha256":cohort["K_count_cohort"][sex]["sha256"],
+                          "count_basis":"externally_reviewed_complete_stream_counts"}
+            require(k_receipt["by_sex"][sex]==expected_K,"saved K differs from independently pinned complete count cohort")
+        # Reparse every externally pinned raw event before trusting saved observation labels/order.
+        nullable = {"official_place","run1_time","run2_time","total_time","elo_order","elo_group"}
+        for spec in cohort["events"]:
+            body,_ = pinned_bytes(spec["official_body"],cohort_root)
+            gap = MissingRace(**spec["event"])
+            parsed = parse_two_run_results(body,gap)
+            expected_rows=[{k: None if k in nullable and v=="" else v for k,v in row.items()} for row in parsed["observations"]]
+            eid=event_metadata(gap,season=cohort["season"])["event_id"]
+            actual_rows=[{k:r[k] for k in expected_rows[0]} for r in rows["observations"] if r["event_id"]==eid]
+            require(actual_rows==expected_rows,"saved observations differ from externally pinned official raw source")
 
     def event_matches(r):
         require(
@@ -1870,6 +1985,9 @@ def validate_bundle(root, expected_manifest_sha256, *, reconciliation_inputs=Non
         "missing eligible transition",
     )
     expected_perf = {k for k, r in obs.items() if r["placing_points_eligible"]}
+    if cohort is not None:
+        require(set(original_performance) == expected_perf,
+                "externally pinned classified membership differs")
     seen = set()
     for r in rows["classified_performance"]:
         key = (r["event_id"], r["sex"], r["canonical_athlete_id"])
@@ -1880,6 +1998,9 @@ def validate_bundle(root, expected_manifest_sha256, *, reconciliation_inputs=Non
         t = transitions[key]
         event_matches(r)
         legacy = r["legacy_row"]
+        if cohort is not None:
+            require(legacy == original_performance[key],
+                    "saved native classified row differs from externally pinned original")
         require(
             legacy["Date"] == r["date"]
             and int(legacy["Season"]) == r["season"]
@@ -1888,7 +2009,7 @@ def validate_bundle(root, expected_manifest_sha256, *, reconciliation_inputs=Non
             and legacy["Distance"] == r["discipline"]
             and legacy["City"] == event_map[r["event_id"]]["city"]
             and legacy["Country"] == event_map[r["event_id"]]["country"]
-            and legacy["Event"] == "World Cup",
+            and legacy["Event"] == (cohort["event_labels"][r["event_id"]] if cohort is not None else "World Cup"),
             "legacy classified event metadata differs from registry",
         )
         require(
@@ -1917,11 +2038,19 @@ def validate_bundle(root, expected_manifest_sha256, *, reconciliation_inputs=Non
             root,
             sex,
             retain_prefix=False,
+            season=cohort["season"] if cohort is not None else SEASON,
         )
         require(
             h["prefix_sha256"] == m["prefix_bytes_sha256"][sex],
             "pre-season prefix bytes changed",
         )
+        if cohort is not None:
+            original = original_histories[sex]
+            require(h["prefix_sha256"] == original["prefix_sha256"]
+                    and h["prefix_size"] == original["prefix_size"]
+                    and h["prefix_count"] == original["prefix_count"]
+                    and h["fields"] == original["fields"],
+                    "saved history prefix/schema differs from externally pinned original")
         suffix_keys = set()
         for record in h["suffix"]:
             row = record["row"]

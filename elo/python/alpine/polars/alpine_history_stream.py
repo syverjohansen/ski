@@ -280,8 +280,10 @@ def history_snapshot(
     selected_ids=None,
     spool_directory=None,
     retain_prefix=True,
+    retain_checkpoint_records=False,
 ):
     snapshot = None
+    checkpoint_records = []
     suffix = []
     ids = set()
     counts = Counter()
@@ -322,6 +324,9 @@ def history_snapshot(
                         snapshot.add(
                             record, selected_ids is None or row["ID"] in selected_ids
                         )
+                    elif retain_checkpoint_records and (selected_ids is None or row["ID"] in selected_ids):
+                        # Source proof only: selected records, no duplicate raw-prefix byte buffer.
+                        checkpoint_records.append(record)
                 else:
                     suffix.append(record)
             require(prefix_count > 0, "no pre-season checkpoint history")
@@ -334,7 +339,7 @@ def history_snapshot(
             path=reader.path,
             sha256=ref["sha256"],
             fields=reader.fields,
-            prefix=PrefixRecords(snapshot) if snapshot else (),
+            prefix=PrefixRecords(snapshot) if snapshot else (checkpoint_records if retain_checkpoint_records else ()),
             suffix=suffix,
             prefix_sha256=prefix_sha.hexdigest(),
             prefix_size=prefix_size,
