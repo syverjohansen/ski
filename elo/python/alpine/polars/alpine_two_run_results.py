@@ -312,8 +312,15 @@ def parse_two_run_results(
             status = "FINISHED"
             official = by_id[aid]["place"]
         else:
-            header = row.find_previous(class_="table__head")
-            label = header.get_text(" ", strip=True) if header else ""
+            body = row.find_parent(class_="table__body")
+            table = row.find_parent(class_="table")
+            header = body.find_previous_sibling() if body is not None else None
+            if (body is None or table is None or body.parent is not table
+                or header is None or header.parent is not table
+                or "table__head" not in header.get("class", [])
+                or row.find_previous(class_="table__head") is not header):
+                raise BackfillError("terminal row lacks its own scoped result-group header")
+            label = header.get_text(" ", strip=True)
             if (
                 header is None
                 or header.find_parent("section") is not section

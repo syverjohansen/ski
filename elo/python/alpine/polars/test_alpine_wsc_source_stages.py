@@ -28,6 +28,29 @@ class WSCStages(unittest.TestCase):
                 self.assertTrue(all(not r['rating_event_or_identity_admission_authorized'] for r in excluded))
                 if qual:
                     self.assertEqual({r['event']['source_event_id'] for r in excluded},{'122895' if rid=='122897' else '122899'})
+    def test_headerless_sibling_cannot_steal_main_rows(self):
+        from bs4 import BeautifulSoup
+        for main,qualification in [('Did not finish 1st run','Did not finish 1st run in qualification race'),
+                                   ('Did not start 1st run','Did not start 1st run in qualification race')]:
+            s=BeautifulSoup(body('122897'),'html.parser')
+            header=next(h for h in s.select('.table__head') if h.get_text(' ',strip=True)==main)
+            row=next(r for r in s.select('a.table-row') if r.find_previous(class_='table__head') is header)
+            target=next(h for h in s.select('.table__head') if h.get_text(' ',strip=True)==qualification).find_parent(class_='table')
+            sibling=s.new_tag('div',attrs={'class':'table'});sibling.append(row.extract());target.insert_after(sibling)
+            with self.subTest(main=main),self.assertRaises(BackfillError):
+                parse_two_run_results(str(s).encode(),gap('122897'))
+
+    def test_missing_displaced_or_nested_group_headers_rejected(self):
+        for mode in ['missing','displaced','nested']:
+            s=BeautifulSoup(body('122897'),'html.parser')
+            header=next(h for h in s.select('.table__head') if h.get_text(' ',strip=True)=='Did not finish 1st run in qualification race')
+            if mode=='missing':header.decompose()
+            elif mode=='displaced':header.find_parent('section').insert_before(header.extract())
+            else:
+                wrapper=s.new_tag('div');header.wrap(wrapper)
+            with self.subTest(mode=mode),self.assertRaises(BackfillError):
+                parse_two_run_results(str(s).encode(),gap('122897'))
+
     def test_main_ranked_dnq_is_not_official_place_or_final_total(self):
         d=parse_two_run_results(body('122894'),gap('122894'));dnq=[r for r in d['observations'] if r['result_status']=='DNQ']
         self.assertEqual(len(dnq),18)
