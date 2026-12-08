@@ -7,6 +7,7 @@ rating-input views. These helpers do not publish, rebuild histories or fit model
 from __future__ import annotations
 from collections import Counter
 from decimal import Decimal
+from datetime import date, timedelta
 import hashlib
 import io
 import re
@@ -39,6 +40,60 @@ GROUPS = {
     "DNF1": 4,
     "DSQ1": 4,
 }
+
+QUALIFICATION_LABELS = {
+    "Did not qualify for final race": "COMPLETE",
+    "Did not finish 2nd run in qualification race": "DNF2",
+    "Did not start 2nd run in qualification race": "DNS2",
+    "Disqualified 2nd run in qualification race": "DSQ2",
+    "Did not finish 1st run in qualification race": "DNF1",
+    "Did not start 1st run in qualification race": "DNS1",
+    "Disqualified 1st run in qualification race": "DSQ1",
+}
+
+
+def _qualification_binding(soup, gap):
+    """Bind explicitly separate WSC qualification rows to one prior-day FQUA.
+
+    These are source provenance, never observations of the selected main final.
+    No race-ID arithmetic, arbitrary section discard or rating-event creation.
+    """
+    selected = soup.select("select#raceid option[selected]")
+    if len(selected) != 1 or not selected[0].get_text(" ", strip=True).endswith(" | WSC"):
+        raise BackfillError("qualification provenance requires selected WSC final")
+    prior = date.fromisoformat(gap.date) - timedelta(days=1)
+    kind = ("Men's " if gap.sex == "M" else "Women's ") + gap.distance
+    expected = prior.strftime("%d.%m.%Y") + " - " + kind + " Qualification | FQUA"
+    matches = soup.select("select#raceid option")
+    matches = [o for o in matches if o.get_text(" ", strip=True) == expected]
+    if len(matches) != 1 or not re.fullmatch(r"[0-9]+", matches[0].get("value", "")):
+        raise BackfillError("qualification rows lack unique same-sex/discipline prior-day FQUA binding")
+    native = matches[0]["value"]
+    if native == selected[0].get("value") or sum(o.get("value") == native for o in soup.select("select#raceid option")) != 1:
+        raise BackfillError("qualification and selected final must be distinct")
+    return {"source_namespace": "FIS:AL", "source_event_id": native,
+            "date": prior.isoformat(), "sex": gap.sex, "discipline": gap.distance,
+            "selected_option_label": expected, "stage": "qualification"}
+
+
+def _qualification_record(label, values, aid, binding):
+    status = QUALIFICATION_LABELS[label]
+    rank, r1, r2, total = values[0], *values[6:9]
+    if status == "COMPLETE":
+        if not rank.isdigit() or int(rank) < 1 or seconds(r1) + seconds(r2) != seconds(total):
+            raise BackfillError("qualification completion rank/times conflict")
+    else:
+        if rank or r2 or total:
+            raise BackfillError("qualification terminal rank/run2/total conflict")
+        if status in ("DNF2", "DNS2", "DSQ2"):
+            seconds(r1)
+        elif r1:
+            raise BackfillError("qualification first-run terminal has completed run1")
+    return {"event": binding, "fis_competitor_id": aid, "fis_code": values[2],
+            "source_header": label, "source_rank_literal": rank,
+            "result_status": status, "run1_time": r1, "run2_time": r2,
+            "total_time": total, "selected_final_observation": False,
+            "rating_event_or_identity_admission_authorized": False}
 
 
 class MissingRun1Time(BackfillError):
@@ -218,6 +273,9 @@ def parse_two_run_results(
     observations = []
     seen = set()
     seen_codes = set()
+    qualification = []
+    main_presentations = []
+    qualification_binding = None
     if run1_evidence is not None:
         link = run1_document_link(html, gap)
         if (
@@ -245,6 +303,8 @@ def parse_two_run_results(
             raise BackfillError("two-run athlete lacks name/nation")
         inside = container in row.parents
         if inside:
+            if row.find_previous(class_="table__head") is not container.find_previous(class_="table__head"):
+                raise BackfillError("classified row has conflicting scoped stage header")
             if aid not in by_id:
                 raise BackfillError(
                     "nonclassified row inside classified final container"
@@ -257,18 +317,34 @@ def parse_two_run_results(
             if (
                 header is None
                 or header.find_parent("section") is not section
-                or label not in STATUS_LABELS
+                or label not in {*STATUS_LABELS, *QUALIFICATION_LABELS}
             ):
                 raise BackfillError(
                     f"unknown or unscoped Alpine stage status: {label!r}"
                 )
+            if label in QUALIFICATION_LABELS:
+                if qualification_binding is None:
+                    qualification_binding = _qualification_binding(soup, gap)
+                qualification.append(_qualification_record(label, values, aid, qualification_binding))
+                continue
             status = STATUS_LABELS[label]
             official = ""
             if values[0]:
-                raise BackfillError(
-                    "terminal/nonqualified row must not invent official rank"
-                )
+                selected = soup.select("select#raceid option[selected]")
+                if (status != "DNQ" or label != "Did not qualify for 2nd run"
+                    or len(selected) != 1 or not selected[0].get_text(" ", strip=True).endswith(" | WSC")
+                    or not values[0].isdigit() or int(values[0]) < 1
+                    or int(values[0]) <= max(r["place"] for r in classified)
+                    or values[7] or not values[6] or values[8] != values[6]):
+                    raise BackfillError("terminal/nonqualified row must not invent official rank")
+                seconds(values[6])
+                main_presentations.append({"fis_competitor_id": aid, "fis_code": code,
+                    "source_header": label, "source_rank_literal": values[0],
+                    "source_display_total": values[8], "display_total_meaning": "run1_only_not_final_total",
+                    "official_place": None})
         r1, r2, total = values[6:9]
+        if not inside and values[0]:
+            total = ""  # Proven WSC DNQ presentation; raw source rank/total retained above.
         if status in ("FINISHED", "DNF2", "DNS2", "DSQ2", "DNQ"):
             external = (run1_evidence or {}).get("times", {}).get(code)
             if not r1:
@@ -353,7 +429,7 @@ def parse_two_run_results(
         if not r["elo_eligible"]:
             r.update(elo_order="", elo_group="")
     # Legacy performance rows retain official place and exact old identity cells.
-    return {
+    result = {
         "schema_version": SCHEMA,
         "observations": observations,
         "rating_inputs": rated,
@@ -363,6 +439,17 @@ def parse_two_run_results(
         "rating_generation_performed": False,
         "requires_rating_performance_view_migration": len(rated) != len(classified),
     }
+    if len(observations) + len(qualification) != len(athlete_rows):
+        raise BackfillError("selected-final and qualification source coverage differs")
+    if qualification or main_presentations:
+        result["source_stage_provenance"] = {
+            "schema_version": "nordicnumbers.alpine-wsc-source-stages/v1",
+            "source_sha256": hashlib.sha256(html).hexdigest(),
+            "selected_final_event_id": soup.select_one("select#raceid option[selected]")["value"],
+            "qualification_rows": qualification,
+            "main_dnq_presentations": main_presentations,
+        }
+    return result
 
 
 def update_ordered_ratings(
