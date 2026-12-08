@@ -48,6 +48,7 @@ def build_results_update(
     fetcher: Callable[[str], bytes] | None = None,
     men_reference: Path | None = None,
     ladies_reference: Path | None = None,
+    committed_baseline: Path | None = None,
 ) -> dict[str, object]:
     output_root = output_root.expanduser().resolve()
     output_root.mkdir(parents=True, exist_ok=True)
@@ -82,6 +83,11 @@ def build_results_update(
     except (OSError, ValueError):
         preservation_before = None
 
+    try:
+        baseline_before = snapshot(committed_baseline, limit=4096) if committed_baseline is not None else None
+    except (OSError, ValueError):
+        baseline_before = None
+
     acquisition_arguments: dict[str, object] = {
         "schedule": schedule,
         "men_chrono": men_chrono,
@@ -105,7 +111,8 @@ def build_results_update(
         try:
             receipt = build_deferral(paths=preservation_paths, before=preservation_before,
                                      acquisition=acquisition, missing=missing, as_of=as_of,
-                                     output_root=output_root)
+                                     output_root=output_root, committed_baseline=committed_baseline,
+                                     baseline_before=baseline_before)
             _atomic_json(output_root / "migration-deferral.json", receipt)
             blocked["migration_deferral"] = {"file": "migration-deferral.json",
                                              **snapshot(output_root / "migration-deferral.json")}
@@ -188,6 +195,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--aliases", required=True, type=Path)
     parser.add_argument("--as-of", required=True, type=date.fromisoformat)
     parser.add_argument("--output-root", required=True, type=Path)
+    parser.add_argument("--committed-baseline", type=Path,
+                        help="Pre-stage committed schedule provenance sidecar for typed deferral")
     parser.add_argument("--men-reference", type=Path)
     parser.add_argument("--ladies-reference", type=Path)
     parser.add_argument(
@@ -213,6 +222,7 @@ def main() -> int:
             aliases=args.aliases,
             as_of=args.as_of,
             output_root=args.output_root,
+            committed_baseline=args.committed_baseline,
             men_reference=args.men_reference,
             ladies_reference=args.ladies_reference,
         )

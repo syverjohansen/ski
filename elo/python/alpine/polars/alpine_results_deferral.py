@@ -12,7 +12,7 @@ import re
 import stat
 import subprocess
 
-SCHEMA = 'nordicnumbers.alpine-results-migration-deferral/v1'
+SCHEMA = 'nordicnumbers.alpine-results-migration-deferral/v2'
 MODULES = ('alpine_results_update.py','alpine_results_deferral.py','alpine_results_backfill.py','alpine_two_run_results.py','alpine_results_gap.py')
 EFFECTS = dict.fromkeys(('accepted_histories_modified','identity_mapping_performed','rating_generation_performed','promotion_performed','publication_ready'), False)
 
@@ -56,11 +56,16 @@ def execution_identity():
     return values
 
 
-def source_identity():
+def _git(*args):
     root=Path(__file__).resolve().parent
     env={k:v for k,v in os.environ.items() if not k.startswith('GIT_')}
     env.update(GIT_ALLOW_PROTOCOL='',GIT_NO_LAZY_FETCH='1',GIT_NO_REPLACE_OBJECTS='1',GIT_TERMINAL_PROMPT='0')
-    revision=subprocess.check_output(['git','--no-replace-objects','-c','protocol.allow=never','-C',str(root),'rev-parse','--verify','HEAD^{commit}'],env=env,timeout=5,text=True).strip()
+    return subprocess.check_output(['git','--no-replace-objects','-c','protocol.allow=never','-C',str(root),*args],env=env,timeout=5)
+
+
+def source_identity():
+    root=Path(__file__).resolve().parent
+    revision=_git('rev-parse','--verify','HEAD^{commit}').decode('ascii').strip()
     if not re.fullmatch('[0-9a-f]{40}',revision):raise DeferralEvidenceError('source revision missing')
     return {'repository':'syverjohansen/ski','revision':revision,'modules':{name:snapshot(root/name)['sha256'] for name in MODULES}}
 
@@ -77,8 +82,42 @@ def _json(raw):
     return json.loads(raw.decode('utf-8'),object_pairs_hook=_pairs,parse_constant=lambda _:(_ for _ in ()).throw(DeferralEvidenceError('nonfinite evidence JSON')))
 
 
-def build_deferral(*, paths, before, acquisition, missing, as_of, output_root):
+SCHEDULE_PATH = 'elo/python/alpine/polars/excel365/races.csv'
+
+
+def capture_committed_baseline():
+    """Read only the fixed committed schedule, never the mutable staged file."""
+    revision=_git('rev-parse','--verify','HEAD^{commit}').decode('ascii').strip()
+    if not re.fullmatch('[0-9a-f]{40}',revision):raise DeferralEvidenceError('baseline revision missing')
+    subject=revision+':'+SCHEDULE_PATH
+    if _git('cat-file','-t',subject).strip()!=b'blob':raise DeferralEvidenceError('baseline schedule not a blob')
+    size=int(_git('cat-file','-s',subject))
+    if not 0<size<=16*1024*1024:raise DeferralEvidenceError('baseline schedule size bound')
+    raw=_git('cat-file','blob',subject)
+    if len(raw)!=size:raise DeferralEvidenceError('baseline Git bytes differ')
+    blob=hashlib.sha1(b'blob '+str(size).encode('ascii')+b'\0'+raw).hexdigest()
+    return {'source_repository':'syverjohansen/ski','source_revision':revision,
+            'schedule':{'bytes':size,'sha256':hashlib.sha256(raw).hexdigest(),'git_blob_sha1':blob}}
+
+
+def validate_committed_baseline(path, before, source):
+    if path is None or before is None:raise DeferralEvidenceError('committed baseline unavailable')
+    descriptor,raw=snapshot(path,capture=True,limit=4096)
+    if descriptor!=before:raise DeferralEvidenceError('committed baseline sidecar changed')
+    doc=_json(raw)
+    if (not isinstance(doc,dict) or set(doc)!={'source_repository','source_revision','schedule'}
+            or not isinstance(doc.get('schedule'),dict) or set(doc['schedule'])!={'bytes','sha256','git_blob_sha1'}
+            or type(doc['schedule']['bytes']) is not int or doc['schedule']['bytes']<=0
+            or doc['source_repository']!='syverjohansen/ski' or doc['source_revision']!=source['revision']):
+        raise DeferralEvidenceError('invalid committed baseline contract')
+    if doc!=capture_committed_baseline():raise DeferralEvidenceError('committed baseline differs from local pinned Git bytes')
+    return doc
+
+
+def build_deferral(*, paths, before, acquisition, missing, as_of, output_root, committed_baseline=None, baseline_before=None):
     if before is None or snapshot_inputs(paths)!=before:raise DeferralEvidenceError('accepted/source inputs changed or initial proof unavailable')
+    source=source_identity()
+    baseline=validate_committed_baseline(committed_baseline,baseline_before,source)
     accepted={k:before[k] for k in ('men_chrono','ladies_chrono')}
     inputs={k:v for k,v in before.items() if k not in accepted}
     root=Path(output_root).resolve();members={};total=0
@@ -141,8 +180,8 @@ def build_deferral(*, paths, before, acquisition, missing, as_of, output_root):
             deferred.append(event)
     if not deferred:raise DeferralEvidenceError('no expanded rating field requiring migration')
     result={'schema_version':SCHEMA,'status':'migration_deferred','reason_code':'two_run_rating_performance_view_migration_required','as_of':as_of.isoformat(),
-            'source':source_identity(),'execution':execution_identity(),'accepted_inputs':accepted,'inputs':inputs,
+            'source':source,'execution':execution_identity(),'committed_baseline':baseline,'accepted_inputs':accepted,'inputs':inputs,
             'acquisition':{'report':{**report,'content_base64':base64.b64encode(raw).decode('ascii')},'members':[members[k] for k in sorted(members) if k!='acquisition/report.json'],'deferred_events':deferred},
             'effects':dict(EFFECTS),'recap_scope':'accepted_results_only_not_complete_week'}
-    if snapshot_inputs(paths)!=before:raise DeferralEvidenceError('inputs changed before deferral seal')
+    if snapshot_inputs(paths)!=before or snapshot(committed_baseline,limit=4096)!=baseline_before:raise DeferralEvidenceError('inputs/baseline changed before deferral seal')
     return result
