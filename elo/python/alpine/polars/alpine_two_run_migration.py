@@ -31,6 +31,13 @@ EFFECTS = dict.fromkeys(('rating_generation_performed', 'accepted_histories_modi
                          'publication_ready', 'activation_performed'), False)
 EVENT_FIELDS = ('event_id', 'source_namespace', 'source_event_id', 'stage', 'sex',
                 'date', 'season', 'race', 'discipline', 'city', 'country', 'source_url')
+OBSERVATION_FIELDS = (set(EVENT_FIELDS) - {'city', 'country', 'source_url'}) | {
+    'official_place', 'result_status', 'run1_status', 'run2_status',
+    'run1_time', 'run2_time', 'total_time', 'run1_time_source',
+    'fis_competitor_id', 'fis_code', 'name', 'nation', 'elo_eligible',
+    'placing_points_eligible', 'elo_order', 'elo_group',
+    'source_sha256', 'parser_sha256', 'canonical_athlete_id',
+}
 
 
 def require(condition, message):
@@ -123,6 +130,8 @@ def source_receipt(inspection):
     groups = {'FINISHED': 1, 'DNF2': 2, 'DNS2': 2, 'DSQ2': 2, 'DNQ': 3, 'DNF1': 4, 'DSQ1': 4, 'DNS1': None}
     ranking = []
     for row in rows:
+        require(isinstance(row, dict) and set(row) == OBSERVATION_FIELDS,
+                'closed source-only observation fields required')
         require(all(row[k] == event[k] for k in EVENT_FIELDS if k not in ('city','country','source_url')), 'observation local metadata mismatch')
         require(row['event_id'] == event['event_id'] and row['sex'] == event['sex'] and
                 row['source_sha256'] == inspection['source_sha256'] and

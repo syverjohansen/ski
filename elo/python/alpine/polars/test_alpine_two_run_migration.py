@@ -47,6 +47,19 @@ class MigrationTests(unittest.TestCase):
         self.assertTrue(all(r['official_place'] is None for r in terminal))
         self.assertTrue(all(v is False for v in inspection['effects'].values()))
 
+    def test_source_only_export_rejects_unqualified_extra_fields(self):
+        original=inspected()
+        for field,value in (('ratings',{'Overall':1234}),('Points',100),
+                            ('Elo',1300),('Pelo',1300),('previous_elo',1200),
+                            ('new_elo',1400),('change',200),('ratings',None),
+                            ('arbitrary_extra','forbidden')):
+            bad=copy.deepcopy(original);bad['observations'][0][field]=value
+            with self.subTest(field=field,value=value):
+                with self.assertRaisesRegex(ValueError,'closed source-only'):
+                    migration.source_receipt(bad)
+                with self.assertRaisesRegex(ValueError,'closed source-only'):
+                    migration.observation_export([bad])
+
     def test_dns2_visible_dns1_internal_and_bottom_tied(self):
         inspection=inspected()
         # Synthetic same-tier DNS2 counterfactual, never presented as official evidence.
