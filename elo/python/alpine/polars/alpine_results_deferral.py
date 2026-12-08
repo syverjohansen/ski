@@ -152,8 +152,8 @@ def build_deferral(*, paths, before, acquisition, missing, as_of, output_root, c
         if (k in race_by or k not in wanted or race['source_url']!=wanted[k]['results_url']
                 or type(race.get('result_rows')) is not int or race['result_rows']<1):raise DeferralEvidenceError('acquired event/source differs')
         race_by[k]=race
-        source,_=consume('acquisition/'+race['source_file'])
-        if source['sha256']!=race['source_sha256']:raise DeferralEvidenceError('raw source hash differs')
+        raw_source,_=consume('acquisition/'+race['source_file'])
+        if raw_source['sha256']!=race['source_sha256']:raise DeferralEvidenceError('raw source hash differs')
         consume('acquisition/'+race['output_file'])
     if type(doc.get('acquired_result_rows')) is not int or doc['acquired_result_rows']!=sum(r['result_rows'] for r in races):raise DeferralEvidenceError('classified acquisition count differs')
     consume('acquisition/results.csv')

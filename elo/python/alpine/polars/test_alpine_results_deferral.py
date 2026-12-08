@@ -68,6 +68,7 @@ class DeferralTests(unittest.TestCase):
    if mode or env:
     self.assertFalse(receipt.exists());self.assertIn('deferral_evidence_error',blocked);return
    doc=json.loads(receipt.read_text());self.assertEqual(doc['schema_version'],evidence.SCHEMA);self.assertEqual(doc['status'],'migration_deferred')
+   self.assertEqual(doc['source'],source)
    self.assertEqual(doc['committed_baseline'],baseline);self.assertNotEqual(doc['inputs']['schedule']['sha256'],baseline['schedule']['sha256']);self.assertEqual(doc['inputs']['schedule'],before['schedule'])
    self.assertEqual(doc['effects'],evidence.EFFECTS);self.assertTrue(all(v is False for v in doc['effects'].values()))
    self.assertEqual(doc['accepted_inputs'],{k:before[k] for k in ('men_chrono','ladies_chrono')});self.assertEqual(evidence.snapshot_inputs(paths),before)
