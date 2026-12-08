@@ -190,11 +190,16 @@ def enrich_prediction_elo_shadow(
     startlist: Path,
     men_chrono: Path,
     ladies_chrono: Path,
-    prediction_ledger: Path,
+    prediction_ledger: Path | None = None,
+    recorded_baseline_only: bool = False,
     policy_path: Path,
     output_dir: Path,
 ) -> dict[str, object]:
-    sources = (startlist, men_chrono, ladies_chrono, prediction_ledger, policy_path)
+    if type(recorded_baseline_only) is not bool or (prediction_ledger is None) != recorded_baseline_only:
+        raise PredictionEloShadowError("choose a prediction ledger or recorded-baseline-only")
+    sources = (startlist, men_chrono, ladies_chrono, policy_path) if recorded_baseline_only else (
+        startlist, men_chrono, ladies_chrono, prediction_ledger, policy_path
+    )
     output_dir = _validate_output(output_dir, sources)
     policy = json.loads(policy_path.read_text(encoding="utf-8"))
     selected_k = float(policy["prediction_elo"]["selected_k_factor"])
@@ -213,7 +218,7 @@ def enrich_prediction_elo_shadow(
     official = {}
     official.update(_official_index(men_chrono, "M"))
     official.update(_official_index(ladies_chrono, "L"))
-    predictions = _prediction_index(prediction_ledger, selected_k)
+    predictions = {} if recorded_baseline_only else _prediction_index(prediction_ledger, selected_k)
     official_prior_cache: dict[tuple[str, str], dict[str, float]] = {}
     enriched: list[dict[str, object]] = []
     counts = {
@@ -309,6 +314,8 @@ def enrich_prediction_elo_shadow(
         "input_sha256": {path.name: _sha256(path) for path in sources},
         "output_sha256": hashlib.sha256(text.encode()).hexdigest(),
     }
+    if recorded_baseline_only:
+        report["recorded_baseline_only"] = True
     _atomic_text(
         output_dir / "report.json", json.dumps(report, indent=2, sort_keys=True) + "\n"
     )
@@ -320,7 +327,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--startlist", required=True, type=Path)
     parser.add_argument("--men-chrono", required=True, type=Path)
     parser.add_argument("--ladies-chrono", required=True, type=Path)
-    parser.add_argument("--prediction-ledger", required=True, type=Path)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--prediction-ledger", type=Path)
+    mode.add_argument("--recorded-baseline-only", action="store_true",
+                      help="Accepted strictly-prior history or newcomer1300; no prediction ledger")
     parser.add_argument("--policy", required=True, type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
     return parser.parse_args()
@@ -333,6 +343,7 @@ def main() -> int:
         men_chrono=args.men_chrono,
         ladies_chrono=args.ladies_chrono,
         prediction_ledger=args.prediction_ledger,
+        recorded_baseline_only=args.recorded_baseline_only,
         policy_path=args.policy,
         output_dir=args.output_dir,
     )

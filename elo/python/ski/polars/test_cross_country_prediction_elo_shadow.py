@@ -301,5 +301,61 @@ class PredictionEloShadowTests(unittest.TestCase):
                 )
 
 
+class RecordedBaselineOnlyTests(unittest.TestCase):
+    make_fixture = PredictionEloShadowTests.make_fixture
+    def test_no_ledger_strict_prior_history_and_debut_prior(self):
+        import hashlib
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);startlist,men,ladies,ledger,policy=self.make_fixture(root)
+            ledger.unlink()
+            rows=[startlist_row("11","111","3111111","Known"),
+                  startlist_row("fis:999","999","3999999","Debut")]
+            write_csv(startlist,STARTLIST_FIELDS,rows)
+            with men.open() as handle:history=list(csv.DictReader(handle))
+            history.append(dict(Date="2026-11-28",Race="1",ID="fis:999",**rating_values(1700)))
+            write_csv(men,["Date","Race","ID",*STREAMS],history)
+            files=(startlist,men,ladies,policy)
+            before={p:hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
+            with patch("cross_country_prediction_elo_shadow._prediction_index",side_effect=AssertionError("ledger must not be read")):
+                report=enrich_prediction_elo_shadow(startlist=startlist,men_chrono=men,ladies_chrono=ladies,
+                    recorded_baseline_only=True,policy_path=policy,output_dir=root/"out")
+            with (root/"out/startlist_prediction_elo_shadow.csv").open() as handle:out=list(csv.DictReader(handle))
+            self.assertEqual(out[0]["rating_source"],"accepted_official_elo")
+            self.assertEqual(float(out[0]["Elo"]),1650)
+            self.assertEqual(out[1]["rating_source"],"newcomer_prior")
+            self.assertTrue(all(float(out[1][s])==1300 for s in STREAMS))
+            self.assertEqual(before,{p:hashlib.sha256(p.read_bytes()).hexdigest() for p in files})
+            self.assertTrue(report["recorded_baseline_only"])
+            self.assertNotIn(ledger.name,report["input_sha256"])
+
+    def test_mode_is_explicit_mutually_exclusive_and_default_bytes_unchanged(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);startlist,men,ladies,ledger,policy=self.make_fixture(root)
+            write_csv(startlist,STARTLIST_FIELDS,[startlist_row("fis:999","999","3999999","Fictional")])
+            kw=dict(startlist=startlist,men_chrono=men,ladies_chrono=ladies,policy_path=policy)
+            a=enrich_prediction_elo_shadow(**kw,prediction_ledger=ledger,output_dir=root/"a")
+            b=enrich_prediction_elo_shadow(**kw,prediction_ledger=ledger,recorded_baseline_only=False,output_dir=root/"b")
+            self.assertEqual(a,b)
+            self.assertEqual((root/"a/startlist_prediction_elo_shadow.csv").read_bytes(),(root/"b/startlist_prediction_elo_shadow.csv").read_bytes())
+            for args in ({},{"prediction_ledger":ledger,"recorded_baseline_only":True}):
+                with self.assertRaises(PredictionEloShadowError):enrich_prediction_elo_shadow(**kw,**args,output_dir=root/"rejected")
+                self.assertFalse((root/"rejected").exists())
+
+    def test_cli_recorded_baseline_requires_no_ledger(self):
+        import subprocess,sys
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);startlist,men,ladies,ledger,policy=self.make_fixture(root)
+            ledger.unlink();write_csv(startlist,STARTLIST_FIELDS,[startlist_row("fis:999","999","3999999","Fictional")])
+            cmd=[sys.executable,"-B",str(Path(__file__).with_name("cross_country_prediction_elo_shadow.py")),
+                 "--startlist",str(startlist),"--men-chrono",str(men),"--ladies-chrono",str(ladies),
+                 "--policy",str(policy),"--output-dir",str(root/"out"),"--recorded-baseline-only"]
+            result=subprocess.run(cmd,capture_output=True,text=True)
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertEqual(json.loads(result.stdout)["rating_sources"]["newcomer_prior"],1)
+            bad=subprocess.run(cmd+["--prediction-ledger",str(ledger)],capture_output=True,text=True)
+            self.assertNotEqual(bad.returncode,0)
+
+
 if __name__ == "__main__":
     unittest.main()
