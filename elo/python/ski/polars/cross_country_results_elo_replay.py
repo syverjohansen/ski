@@ -190,7 +190,12 @@ def add_prediction_starting_states(
     prediction_ledger: Path | None,
     archive_root: Path | None = None,
 ) -> dict[str, str]:
-    """Seed first A-tier starts from lower-tier Elo, or the newcomer prior."""
+    """Start recorded A-tier history at 1300; lower-tier Elo stays prediction-only.
+
+    The optional ledger is still validated as source identity evidence. Its
+    ratings must never initialize persistent A-tier states. Athletes already
+    present in accepted history are left unchanged.
+    """
     ledger_rows: list[dict[str, str]] = []
     if prediction_ledger is not None:
         fields, ledger_rows = _read_rows(prediction_ledger)
@@ -255,22 +260,12 @@ def add_prediction_starting_states(
             raise EloReplayError(
                 f"canonical athlete {sex}/{athlete_id} has no accepted rating history"
             )
-        eligible = [
-            item
-            for item in ledger_index.get((sex, competitor_id), [])
-            if item["date"] < row["date"] and item["fis_code"].strip() == fis_code
-        ]
-        if eligible:
-            selected = eligible[-1]
-            boundaries = max(0, season - int(selected["season"]))
-            ratings = {
-                stream: regress_rating(float(selected[stream]), boundaries)
-                for stream in STREAMS
-            }
-            source = "fixed_anchor_prediction_elo"
-        else:
-            ratings = {stream: BASE_ELO for stream in STREAMS}
-            source = "newcomer_prior"
+        # This is the athlete's first accepted A-tier record, not a new
+        # discipline-specific debut. Initialize every stream together at BASE.
+        # A pre-debut prediction proxy remains available to its separate
+        # prediction-only consumer; it is never promoted into recorded history.
+        ratings = {stream: BASE_ELO for stream in STREAMS}
+        source = "newcomer_prior"
         states[athlete_id] = AthleteState(
             name=row["canonical_name"],
             nation=row["canonical_nation"],

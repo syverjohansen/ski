@@ -27,7 +27,7 @@ def write_csv(path: Path, fields: list[str], rows: list[dict[str, object]]) -> N
 
 
 class CrossCountryResultsEloReplayTests(unittest.TestCase):
-    def test_first_a_tier_start_uses_latest_lower_tier_prediction_elo(self) -> None:
+    def test_first_a_tier_start_records_1300_despite_lower_tier_prediction_elo(self) -> None:
         data = HERE / "excel365"
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -62,14 +62,14 @@ class CrossCountryResultsEloReplayTests(unittest.TestCase):
 
             self.assertEqual(
                 report["first_a_tier_seed_sources"],
-                {"fixed_anchor_prediction_elo": 1},
+                {"newcomer_prior": 1},
             )
             with (root / "output/ladies_elo_rows.csv").open(
                 newline="", encoding="utf-8"
             ) as handle:
                 row = next(csv.DictReader(handle))
             self.assertEqual(row["ID"], "3550888")
-            self.assertEqual(float(row["Pelo"]), 1425.0)
+            self.assertEqual(float(row["Pelo"]), 1300.0)
             self.assertEqual(row["Exp"], "1")
 
     def test_first_a_tier_start_without_evidence_uses_newcomer_prior(self) -> None:
