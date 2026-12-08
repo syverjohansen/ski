@@ -72,6 +72,21 @@ class CaptureTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):self.run_capture(Path(t),sources=sources)
             failure=json.loads((Path(t)/'out/failure.json').read_text());self.assertEqual(len(failure['attempts']),2);self.assertEqual(len(failure['pages']),1)
             self.assertTrue((Path(t)/'out'/failure['pages'][0]['file']).exists())
+    def test_bounded_catalog_url_keeps_wc_filter_without_restricting_dropdown(self):
+        from urllib.parse import parse_qs,urlparse
+        query=parse_qs(urlparse(fis_catalog_url(2027)).query,keep_blank_values=True)
+        self.assertEqual(query['categorycode'],['WC'])
+        self.assertEqual(query['sectorcode'],['CC'])
+        self.assertEqual(query['seasoncode'],['2027'])
+        codes=['WC','SWC','WSC','OWG','CIT','MAS','ML','WLC']+['B'+str(i) for i in range(49)]
+        self.assertEqual(len(codes),57)
+        body=('<select id="categorycode">'+''.join('<option value="'+c+'">'+c+'</option>' for c in codes)+'</select>').encode()
+        parsed=non_a_catalog(body)
+        self.assertEqual(set(parsed['all_provider_categories']),set(codes))
+        self.assertEqual(set(parsed['non_a_categories']),set(codes)-{'WC','SWC','WSC','OWG'})
+        self.assertEqual(len(parsed['non_a_categories']),53)
+        self.assertTrue({'CIT','MAS','ML','WLC'}<=set(parsed['non_a_categories']))
+
     def test_two_index_discovery_has_no_implicit_result_fetch(self):
         with tempfile.TemporaryDirectory() as t:
             m=manifest();m['races']=[];m['bounds']['max_requests']=2;r,calls=self.run_capture(Path(t),m)

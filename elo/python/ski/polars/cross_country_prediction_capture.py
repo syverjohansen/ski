@@ -30,7 +30,7 @@ def strict_json(raw):
         return result
     return json.loads(raw,object_pairs_hook=pairs,parse_constant=lambda x:(_ for _ in ()).throw(CaptureError('nonfinite JSON')))
 def fis_catalog_url(season):
-    return calendar_sources(season,False)[0][0].replace('categorycode=WC&','categorycode=&')
+    return calendar_sources(season,False)[0][0]
 def flgr_index_url(season):return f'https://flgr-results.ru/results?season={season}'
 def url_scope(provider,url,season,index=False):
     p=urlparse(url)
