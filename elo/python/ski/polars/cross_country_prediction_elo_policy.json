@@ -2,7 +2,12 @@
   "schema_version": "nordicnumbers.cross-country-prediction-elo-policy/v1",
   "status": "fixed_anchor_k_factor_shadow_pipeline_ready",
   "official_elo": {
-    "fis_categories": ["OWG", "SWC", "WC", "WSC"],
+    "fis_categories": [
+      "OWG",
+      "SWC",
+      "WC",
+      "WSC"
+    ],
     "description": "Only classified Olympics, Tour de Ski/Stage World Cup, World Cup, and World Championship results update accepted Elo.",
     "domestic_results_may_modify": false
   },
@@ -21,14 +26,35 @@
   },
   "fis_prediction_sources": {
     "categories": [
-      "ANC", "AWG", "BC", "CISM", "COC", "EEC", "EYOF", "FEC", "FESA",
-      "FIS", "JUN", "NAC", "SAC", "SC", "SCAN", "SEE", "U23", "UNI",
-      "UST", "UVS", "WJC", "WSCQUA", "YOG"
+      "ANC",
+      "AWG",
+      "BC",
+      "CISM",
+      "COC",
+      "EEC",
+      "EYOF",
+      "FEC",
+      "FESA",
+      "FIS",
+      "JUN",
+      "NAC",
+      "SAC",
+      "SC",
+      "SCAN",
+      "SEE",
+      "U23",
+      "UNI",
+      "UST",
+      "UVS",
+      "WJC",
+      "WSCQUA",
+      "YOG"
     ],
     "accepted_history_target": false,
     "stable_event_identity": "FIS raceid",
     "stable_athlete_identity": "FIS competitorid and FIS code",
-    "deduplicate_against_a_tier": true
+    "deduplicate_against_a_tier": true,
+    "legacy_pipeline_scope": "Legacy FIS pipeline keeps its closed 23-category schema; provider v1 adapter uses provider_prediction_sources for all non-A categories."
   },
   "calibration_cohort": {
     "minimum_reviewed_athletes": 20,
@@ -40,6 +66,18 @@
     "requires_pre_debut_lower_tier_evidence": true,
     "accepted_history_target": false
   },
-  "excluded_fis_categories": ["CIT", "MAS", "ML", "WLC"],
-  "national_source_fallback": "Use a reviewed national source only when the race is absent from FIS, under the identical fixed-anchor comparison contract."
+  "excluded_fis_categories": [],
+  "national_source_fallback": "Provider-qualified reviewed national evidence under provider_prediction_sources; never use names as identity approval or the FLGR K=1 bridge.",
+  "provider_prediction_sources": {
+    "schema_version": "nordicnumbers.xc-provider-prediction-sources/v1",
+    "fis_categories": "consumed_CC_catalog_minus_A_tier",
+    "fis_excluded_categories": [
+      "OWG",
+      "SWC",
+      "WC",
+      "WSC"
+    ],
+    "flgr": "reviewed_provider_crosswalk_only",
+    "accepted_history_target": false
+  }
 }
