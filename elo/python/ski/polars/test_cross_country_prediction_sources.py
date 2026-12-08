@@ -103,7 +103,8 @@ class CrossCountryPredictionSourceTests(unittest.TestCase):
             set(PREDICTION_ONLY_FIS_CATEGORIES),
         )
         self.assertEqual(
-            set(policy["excluded_fis_categories"]), set(EXCLUDED_FIS_CATEGORIES)
+            set(policy["provider_prediction_sources"]["fis_excluded_categories"]),
+            set(A_TIER_FIS_CATEGORIES)
         )
         self.assertEqual(policy["prediction_elo"]["unknown_vs_unknown"], "ignored")
         self.assertFalse(policy["prediction_elo"]["verified_anchor_updates"])
