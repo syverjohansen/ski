@@ -1492,6 +1492,25 @@ def validate_bundle(root, expected_manifest_sha256, *, reconciliation_inputs=Non
         require(m["identity_map_sha256"] == cohort["identity_map_sha256"], "saved identity policy vintage mismatch")
         keys = declared.source_keys(cohort)
         original_histories = {sex: history_input(ref, cohort_root, sex, selected_ids={cid for s,cid in keys if s==sex}, retain_prefix=False, retain_checkpoint_records=True, season=cohort["season"]) for sex,ref in cohort["histories"].items()}
+        require(m["source_history_sha256"] == {sex: h["sha256"] for sex, h in original_histories.items()},
+                "saved source histories differ from external authority")
+        require(m["prefix_bytes_sha256"] == {sex: h["prefix_sha256"] for sex, h in original_histories.items()},
+                "saved prefix differs from externally pinned original history")
+        original_performance = {}
+        for sex, h in original_histories.items():
+            bylocal = {e["race"]: e for e in registry if e["sex"] == sex}
+            for record in h["suffix"]:
+                row = record["row"]
+                event = bylocal.get(int(row["Race"]))
+                require(event is not None and row["Date"] == event["date"]
+                        and row["Distance"] == event["discipline"]
+                        and row["City"] == event["city"]
+                        and row["Country"] == event["country"]
+                        and row["Event"] == cohort["event_labels"][event["event_id"]],
+                        "externally pinned native suffix event differs")
+                key = (event["event_id"], sex, row["ID"])
+                require(key not in original_performance, "duplicate externally pinned native suffix member")
+                original_performance[key] = row
         admissions = declared.checked_admissions(cohort, cohort_root, m["identity_map_sha256"])
         declared.validate_sources(cohort, original_histories, rows["observations"], m["identity_map_sha256"], admissions,
                                   {s: (lambda distance, stream=s: stream_includes(stream, distance)) for s in STREAMS}, PREVIOUS_COLUMNS)
@@ -1966,6 +1985,9 @@ def validate_bundle(root, expected_manifest_sha256, *, reconciliation_inputs=Non
         "missing eligible transition",
     )
     expected_perf = {k for k, r in obs.items() if r["placing_points_eligible"]}
+    if cohort is not None:
+        require(set(original_performance) == expected_perf,
+                "externally pinned classified membership differs")
     seen = set()
     for r in rows["classified_performance"]:
         key = (r["event_id"], r["sex"], r["canonical_athlete_id"])
@@ -1976,6 +1998,9 @@ def validate_bundle(root, expected_manifest_sha256, *, reconciliation_inputs=Non
         t = transitions[key]
         event_matches(r)
         legacy = r["legacy_row"]
+        if cohort is not None:
+            require(legacy == original_performance[key],
+                    "saved native classified row differs from externally pinned original")
         require(
             legacy["Date"] == r["date"]
             and int(legacy["Season"]) == r["season"]
@@ -1984,7 +2009,7 @@ def validate_bundle(root, expected_manifest_sha256, *, reconciliation_inputs=Non
             and legacy["Distance"] == r["discipline"]
             and legacy["City"] == event_map[r["event_id"]]["city"]
             and legacy["Country"] == event_map[r["event_id"]]["country"]
-            and legacy["Event"] == "World Cup",
+            and legacy["Event"] == (cohort["event_labels"][r["event_id"]] if cohort is not None else "World Cup"),
             "legacy classified event metadata differs from registry",
         )
         require(
@@ -2019,6 +2044,13 @@ def validate_bundle(root, expected_manifest_sha256, *, reconciliation_inputs=Non
             h["prefix_sha256"] == m["prefix_bytes_sha256"][sex],
             "pre-season prefix bytes changed",
         )
+        if cohort is not None:
+            original = original_histories[sex]
+            require(h["prefix_sha256"] == original["prefix_sha256"]
+                    and h["prefix_size"] == original["prefix_size"]
+                    and h["prefix_count"] == original["prefix_count"]
+                    and h["fields"] == original["fields"],
+                    "saved history prefix/schema differs from externally pinned original")
         suffix_keys = set()
         for record in h["suffix"]:
             row = record["row"]

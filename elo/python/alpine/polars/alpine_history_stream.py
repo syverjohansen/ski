@@ -339,7 +339,7 @@ def history_snapshot(
             path=reader.path,
             sha256=ref["sha256"],
             fields=reader.fields,
-            prefix=PrefixRecords(snapshot) if snapshot else checkpoint_records,
+            prefix=PrefixRecords(snapshot) if snapshot else (checkpoint_records if retain_checkpoint_records else ()),
             suffix=suffix,
             prefix_sha256=prefix_sha.hexdigest(),
             prefix_size=prefix_size,
