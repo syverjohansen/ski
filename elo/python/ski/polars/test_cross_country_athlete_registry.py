@@ -198,6 +198,24 @@ class AthleteRegistryTests(unittest.TestCase):
                 w=csv.DictWriter(f,fields);w.writeheader();w.writerows([r,r])
             with self.assertRaises(RegistryConflict):load_registry(p)
 
+    def test_recorded_and_verified_first_A_dates_cannot_contradict(self):
+        verified = provider(has_A="1", first_A_date="2026-01-01")
+        recorded = provider(has_A="1", first_recorded_A_date="2025-01-01")
+        contradictory = dict(verified, first_recorded_A_date="2025-01-01")
+        for action in (
+            lambda: validate_rows([contradictory]),
+            lambda: a_role_asof(contradictory, "2025-06-01"),
+            lambda: upsert([verified], recorded),
+            lambda: upsert([recorded], verified),
+        ):
+            with self.assertRaises(RegistryConflict):
+                action()
+        later_record = dict(verified, first_recorded_A_date="2026-02-01")
+        self.assertEqual(validate_rows([later_record]), [later_record])
+        self.assertTrue(a_role_asof(later_record, "2026-01-02")["observed_A_before_D"])
+        self.assertEqual(verified["first_A_date"], "2026-01-01")
+        self.assertEqual(recorded["first_recorded_A_date"], "2025-01-01")
+
     def test_provenance_and_first_date_conflicts_rejected(self):
         with self.assertRaises(RegistryConflict):upsert([provider(evidence="old")],provider(evidence="new"))
         r=provider(has_A="1",first_A_date="2022-01-01")

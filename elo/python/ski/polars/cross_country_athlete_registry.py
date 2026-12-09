@@ -113,6 +113,8 @@ def validate_rows(rows):
             _day(row["first_recorded_A_date"])
             if row.get("has_A") != "1":
                 raise ValueError("first recorded A date requires has_A=1")
+            if first and row["first_recorded_A_date"] < first:
+                raise RegistryConflict("recorded A precedes claimed verified first A date")
         if row.get("last_checked"):
             _day(row["last_checked"])
         for key in _keys(row):
