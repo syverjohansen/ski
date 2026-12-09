@@ -81,6 +81,27 @@ def flags(category,label):
             'team_label':any(w in text for w in ('team','relay','эстафет','командн')),
             'qualification_label':any(w in text for w in ('qualification','semi final','semifinal','квалиф','полуфинал'))}
 
+def official_result_table(raw):
+    """Select one own-header-qualified result table, including status sections."""
+    soup=BeautifulSoup(raw,'html.parser');groups=soup.select('.result-group')
+    if len(groups)!=1:raise CaptureError('missing/ambiguous official result container')
+    group=groups[0];header=group.find_previous_sibling()
+    if header is None or header.name!='header' or 'section__header' not in header.get('class',[]):raise CaptureError('result container lacks its own official header')
+    headings=header.find_all(['h1','h2','h3'])
+    if len(headings)!=1 or headings[0].get_text(' ',strip=True).casefold()!='official results':raise CaptureError('result container header is not official results')
+    ranks=[]
+    for head in group.select('.table__head'):
+        if 'Rank' in head.get_text(' ',strip=True).split():
+            table=head.find_parent('div',class_='table')
+            if table is None or table.find_parent(class_='result-group') is not group:raise CaptureError('rank header table scope')
+            ranks.append(table)
+    if len(ranks)!=1:raise CaptureError('missing/duplicate official Rank table')
+    table=ranks[0]
+    for row in group.select('a.table-row'):
+        if row.find_parent('div',class_='table') is not table:raise CaptureError('entrant row outside selected result table')
+    if table.find_parent('div',class_='table') is not None:raise CaptureError('nested official result table')
+    return str(table).encode('utf-8')
+
 def fis_candidate(raw,request,catalog):
     page=parse_fis_page(raw);rid=parse_qs(urlparse(request['source_url']).query)['raceid'][0]
     match=re.fullmatch(r'(\d{2}\.\d{2}\.\d{4}) - (Men\x27s|Women\x27s) (.+?) \| ([A-Z0-9]+)',page.selected_race_label)
@@ -93,12 +114,14 @@ def fis_candidate(raw,request,catalog):
     f=flags(category,match[3]);base={'category':category,'category_label':catalog['non_a_categories'][category],**f}
     if f['team_label']:return {**base,'status':'candidate_only_unsupported_team_identity','observations':[]}
     if 'official results' not in page.headings or not page.has_rank_header:raise CaptureError('FIS page is not official ranked results')
-    for r in page.rows:
+    if any('start list' in h or 'startlist' in h for h in page.headings):raise CaptureError('FIS page is a startlist')
+    scoped=official_result_table(raw)
+    for r in parse_fis_page(scoped).rows:
         href=r.get('href','')
         if not href:continue
         u=urlparse(href);q=parse_qs(u.query,keep_blank_values=True)
         if u.scheme!='https' or u.hostname!='www.fis-ski.com' or u.path!='/DB/general/athlete-biography.html' or q.get('sectorcode') not in (['CC'],['Cc'],['cC'],['cc']) or len(q.get('competitorid',[]))!=1 or not q['competitorid'][0].isdigit():raise CaptureError('foreign/ambiguous FIS athlete identity')
-    rows=parse_classified_results(raw,minimum_results=2)
+    rows=parse_classified_results(scoped,minimum_results=2)
     codes=[r['fis_code'] for r in rows if r['fis_code']]
     if len(codes)!=len(set(codes)):raise CaptureError('duplicate FIS athlete code in event')
     return {**base,'status':'captured_source_candidate_only','observations':[

@@ -209,7 +209,7 @@ class ArchiveIdentityTests(unittest.TestCase):
         with self.assertRaisesRegex(IdentityError, "changed code"):
             self.map([dict(self.raw, fis_code="3999001")], "conflict")
 
-    def test_archive_identity_keeps_lower_tier_rating_seed(self):
+    def test_archive_identity_preserves_id_but_recorded_debut_starts_at_1300(self):
         self.map([self.raw])
         ledger = self.data / "ledger.csv"
         write(
@@ -226,6 +226,7 @@ class ArchiveIdentityTests(unittest.TestCase):
                 )
             ],
         )
+        ledger_before = ledger.read_bytes()
         replay_results(
             mapped_results=self.root / "identity/mapped_results.csv",
             men_chrono=self.men,
@@ -236,7 +237,9 @@ class ArchiveIdentityTests(unittest.TestCase):
         with (self.root / "replay/men_elo_rows.csv").open() as f:
             rows = list(csv.DictReader(f))
         self.assertEqual(rows[0]["ID"], "77")
-        self.assertEqual(float(rows[0]["Pelo"]), 1440)
+        for previous in PREVIOUS_COLUMNS.values():
+            self.assertEqual(float(rows[0][previous]), 1300)
+        self.assertEqual(ledger.read_bytes(), ledger_before)
 
     def test_fis_startlist_retains_source_ids_for_the_shared_resolver(self):
         from unittest.mock import patch, Mock
