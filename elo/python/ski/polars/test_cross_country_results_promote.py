@@ -238,7 +238,7 @@ class CrossCountryResultsPromoteTests(unittest.TestCase):
             self.assertEqual(rows[-1]["ID"], "2")
             self.assertEqual(rows[-1]["Pelo"], "1385.0")
 
-    def test_prediction_ledger_validates_first_a_tier_start(self) -> None:
+    def test_prediction_ledger_cannot_seed_recorded_first_a_tier_start(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             sources = root / "sources"
@@ -256,7 +256,7 @@ class CrossCountryResultsPromoteTests(unittest.TestCase):
             )
             incoming.update({stream: 1425.0 for stream in STREAMS})
             incoming.update(
-                {previous: 1425.0 for previous in PREVIOUS_COLUMNS.values()}
+                {previous: 1300.0 for previous in PREVIOUS_COLUMNS.values()}
             )
             write_csv(increments, self.fields, [incoming])
             mapped_row = {
@@ -274,6 +274,7 @@ class CrossCountryResultsPromoteTests(unittest.TestCase):
             }
             write_csv(ledger, list(prediction), [prediction])
 
+            ledger_before = ledger.read_bytes()
             report = build_candidate_history(
                 source=source,
                 increments=increments,
@@ -284,6 +285,25 @@ class CrossCountryResultsPromoteTests(unittest.TestCase):
                 prediction_ledger=ledger,
             )
             self.assertEqual(report["appended_rows"], 1)
+            with (root / "candidate.csv").open(newline="", encoding="utf-8") as handle:
+                candidate_rows = list(csv.DictReader(handle))
+            for previous in PREVIOUS_COLUMNS.values():
+                self.assertEqual(float(candidate_rows[-1][previous]), 1300)
+
+            incoming.update({previous: 1425.0 for previous in PREVIOUS_COLUMNS.values()})
+            write_csv(increments, self.fields, [incoming])
+            with self.assertRaisesRegex(PromotionError, "invalid Pelo"):
+                build_candidate_history(
+                    source=source,
+                    increments=increments,
+                    output=root / "invalid-candidate.csv",
+                    sex="M",
+                    expected_season=2027,
+                    mapped_results=mapped,
+                    prediction_ledger=ledger,
+                )
+            self.assertFalse((root / "invalid-candidate.csv").exists())
+            self.assertEqual(ledger.read_bytes(), ledger_before)
 
     def test_rejects_out_of_order_candidate(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
