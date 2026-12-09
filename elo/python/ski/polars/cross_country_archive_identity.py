@@ -153,8 +153,10 @@ class ArchiveIndex:
 def read_registry(path: Path) -> list[dict[str, str]]:
     if not path.is_file():
         return []
-    with path.open(newline="", encoding="utf-8-sig") as handle:
-        rows = list(csv.DictReader(handle))
+    from cross_country_athlete_registry import canonical_view, load_registry
+
+    # Provider-only and other-sector rows never enter the legacy canonical path.
+    rows = canonical_view(load_registry(path))
     seen, pages = {}, {}
     for row in rows:
         sex, code, aid = row["sex"], row["fis_code"], row["canonical_athlete_id"]
