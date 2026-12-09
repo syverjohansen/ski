@@ -1,6 +1,6 @@
 import copy,csv,hashlib,json,tempfile,unittest,subprocess,sys
 from pathlib import Path
-from cross_country_prediction_capture import capture,CaptureError,SCHEMA,fis_catalog_url,flgr_index_url,non_a_catalog
+from cross_country_prediction_capture import capture,CaptureError,SCHEMA,fis_catalog_url,flgr_index_url,non_a_catalog,fis_candidate,official_result_table
 
 FIS='https://www.fis-ski.com/DB/general/results.html?sectorcode=CC&raceid=1'
 FLGR='https://flgr-results.ru/results/7/1'
@@ -10,7 +10,7 @@ def index(sex='M'):
     return ('<table><tr class="ant-table-row">'+''.join('<td>'+c+'</td>' for c in cells)+'</tr></table>').encode()
 def fis(category='CIT',sector='cc'):
     rows=''.join(f'<a class="table-row" href="https://www.fis-ski.com/DB/general/athlete-biography.html?sectorcode={sector}&amp;competitorid={i}"><div class="justify-right pr-1 bold">{i}</div><div class="justify-right gray pr-1">{100+i}</div><div class="justify-left bold">Athlete {i}</div><span class="country__name-short">NOR</span></a>' for i in [1,2])
-    return (f'<select><option value="1" selected>23.11.2026 - Men\'s 10 km Classic | {category}</option></select><h3>Official Results</h3><div>Rank</div>'+rows).encode()
+    return (f'<select><option value="1" selected>23.11.2026 - Men\'s 10 km Classic | {category}</option></select><section><div><header class="section__header"><h3>Official Results</h3></header><div class="section__body result-group result-group-single"><div class="table"><div class="table__head">Rank</div>'+rows+'</div></div></div></section>').encode()
 def flgr(title='10 км св Мужчины'):
     return (f'<title>{title}</title><div class="race-info__date">23.11.2026</div><div class="race-info__place">Town</div><table>'+''.join(f'<tr class="ant-table-row"><td>{i}</td><td><a href="/athletes/{i}">Provider Athlete {i}</a></td><td>2000</td></tr>' for i in [1,2])+'</table>').encode()
 def manifest():return {'schema_version':SCHEMA,'season':2027,'from_date':'2026-11-20','as_of':'2026-11-23','providers':['fis','flgr'],'races':[{'provider':'fis','source_url':FIS,'date':'2026-11-23','sex':'M','category':'CIT'},{'provider':'flgr','source_url':FLGR,'date':'2026-11-23','sex':'M'}],'bounds':{'max_requests':4,'max_response_bytes':2000000,'max_total_bytes':8000000,'timeout_seconds':30}}
@@ -86,6 +86,40 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual(set(parsed['non_a_categories']),set(codes)-{'WC','SWC','WSC','OWG'})
         self.assertEqual(len(parsed['non_a_categories']),53)
         self.assertTrue({'CIT','MAS','ML','WLC'}<=set(parsed['non_a_categories']))
+
+    def test_retained_thin_official_container_excludes_course_metadata_only(self):
+        raw=(Path(__file__).parent/'testdata/xc-52704-result-container.html').read_bytes()
+        req={'source_url':'https://www.fis-ski.com/DB/general/results.html?sectorcode=CC&raceid=52704','date':'2026-12-05','sex':'M'}
+        result=fis_candidate(raw,req,non_a_catalog(catalog()))
+        self.assertEqual(len(result['observations']),2)
+        from cross_country_results_backfill import parse_fis_page
+        scoped=parse_fis_page(official_result_table(raw));self.assertEqual(len(scoped.rows),4)
+        self.assertEqual(sum(r.get('place','').isdigit() for r in scoped.rows),2)
+    def test_hostile_links_inside_official_entrant_scope_reject(self):
+        from bs4 import BeautifulSoup
+        raw=(Path(__file__).parent/'testdata/xc-52704-result-container.html').read_bytes()
+        req={'source_url':'https://www.fis-ski.com/DB/general/results.html?sectorcode=CC&raceid=52704','date':'2026-12-05','sex':'M'}
+        for attack in ('homologation','foreign','secondtable'):
+            with self.subTest(attack=attack):
+                soup=BeautifulSoup(raw,'html.parser');group=soup.select_one('.result-group');table=group.find('div',class_='table')
+                if attack=='homologation':table.append(soup.select_one('.section_more-info a.table-row').extract())
+                elif attack=='foreign':table.select_one('a.table-row')['href']='https://www.fis-ski.com/DB/general/athlete-biography.html?sectorcode=AL&competitorid=1'
+                else:
+                    extra=soup.new_tag('div',attrs={'class':'table'});extra.append(table.select_one('a.table-row').extract());group.append(extra)
+                with self.assertRaises(ValueError):fis_candidate(str(soup).encode(),req,non_a_catalog(catalog()))
+    def test_missing_duplicate_or_unbound_official_containers_reject(self):
+        from bs4 import BeautifulSoup
+        raw=(Path(__file__).parent/'testdata/xc-52704-result-container.html').read_bytes()
+        for attack in ('missing','duplicate','rankmissing','rankduplicate','headerdisplaced','wrongheader'):
+            with self.subTest(attack=attack):
+                soup=BeautifulSoup(raw,'html.parser');group=soup.select_one('.result-group');head=group.find_previous_sibling();rank=group.select_one('.table__head')
+                if attack=='missing':group.decompose()
+                elif attack=='duplicate':soup.append(BeautifulSoup(str(group),'html.parser'))
+                elif attack=='rankmissing':rank.decompose()
+                elif attack=='rankduplicate':rank.insert_after(BeautifulSoup(str(rank),'html.parser'))
+                elif attack=='headerdisplaced':group.insert_before(soup.new_tag('div'))
+                else:head.h3.string='Start List'
+                with self.assertRaises(ValueError):official_result_table(str(soup).encode())
 
     def test_two_index_discovery_has_no_implicit_result_fetch(self):
         with tempfile.TemporaryDirectory() as t:
