@@ -223,5 +223,18 @@ class AthleteRegistryTests(unittest.TestCase):
         with self.assertRaises(ValueError):a_role_asof(provider(),"2026-12-05",[observation(evidence="")])
 
 
+def seed(local='3675046',historical='',code='3675046'):
+ d=dict(zip(SEED_FIELDS,['Name','Nation','L','','1','2021-01-01',historical,'','176087',code,'','']));d['LocalID']=local;return d
+
+class LocalIDNamespaceTests(unittest.TestCase):
+ def test_explicit_local_not_code_or_historical_fallback(self):
+  d=from_seed_row(seed());self.assertEqual(d['canonical_athlete_id'],'3675046');self.assertEqual(d['firstskisport_id'],'');self.assertEqual(seed_view([d]),[seed()]);self.assertEqual(canonical_view([d])[0]['canonical_athlete_id'],'3675046')
+  no_local=from_seed_row(seed(local='',historical='99'));self.assertEqual(no_local['canonical_athlete_id'],'');self.assertEqual(canonical_view([no_local]),[])
+ def test_later_firstski_attaches_without_renumbering(self):
+  row=from_seed_row(seed());later=from_seed_row(seed(historical='99'));result=upsert([row],later);self.assertEqual(len(result),1);self.assertEqual(result[0]['canonical_athlete_id'],'3675046');self.assertEqual(result[0]['firstskisport_id'],'99');self.assertEqual(upsert(result,later),result)
+  with self.assertRaises(RegistryConflict):upsert(result,from_seed_row(seed(local='123',historical='99')))
+ def test_distinct_sex_historical_namespaces(self):
+  a=from_seed_row(seed(historical='99'));b=dict(a,sex='M',canonical_athlete_id='555',fis_competitor_id='1',fis_code='1111111');self.assertEqual(lookup([a,b],sex='M',firstskisport_id='99')['canonical_athlete_id'],'555')
+
 if __name__ == "__main__":
     unittest.main()
