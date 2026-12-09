@@ -13,6 +13,7 @@ from cross_country_results_elo_replay import BASE_ELO,STREAMS,regress_rating,str
 from cross_country_prediction_capture import SCHEMA as CAPTURE_SCHEMA,FIELDS as CAPTURE_FIELDS,non_a_catalog,parse_source_url
 
 QUAL_SCHEMA='nordicnumbers.xc-provider-prediction-qualification/v1'
+QUAL_SCHEMA_V2='nordicnumbers.xc-provider-prediction-qualification/v2'
 LEDGER_SCHEMA='nordicnumbers.xc-provider-fixed-anchor-ledger/v1'
 REPORT_SCHEMA='nordicnumbers.xc-provider-fixed-anchor-report/v1'
 A_CATEGORIES={'OWG','SWC','WC','WSC'}
@@ -61,13 +62,26 @@ def numeric_streams(value):
     if any(type(v) not in (int,float) or not math.isfinite(v) for v in value.values()):fail('finite nine-stream state required')
     return dict(value)
 
+def anchor_streams(value,allow_missing):
+    if not allow_missing:return numeric_streams(value)
+    closed(value,STREAMS)
+    if any(v is not None and (type(v) not in (int,float) or not math.isfinite(v)) for v in value.values()):fail('anchor stream must be finite or explicit null')
+    return dict(value)
+
+def required_anchor_streams(anchor,active):
+    values=anchor['previous'] if anchor['event']=='Offseason' else anchor['ratings']
+    if any(type(values[s]) not in (int,float) or not math.isfinite(values[s]) for s in active):fail('missing finite event-applicable anchor stream')
+    return {s:values[s] for s in active}
+
 def build_provider_ledger(*,capture_report,capture_sha256,observations,qualification,qualification_sha256,policy,policy_sha256,output_dir):
     # Once-consumed snapshots. External pins are required, not inferred from bodies.
     report_raw=read_file(capture_report,capture_sha256);report=json_bytes(report_raw)
     policy_raw=read_file(policy,policy_sha256);p=json_bytes(policy_raw)
     qual_raw=read_file(qualification,qualification_sha256);q=json_bytes(qual_raw)
     closed(q,('schema_version','issuer','status','capture_report_sha256','policy_sha256','as_of','events','identities','anchors'))
-    if q['schema_version']!=QUAL_SCHEMA or q['issuer']!='root' or q['status']!='reviewed_prediction_inputs_only' or q['capture_report_sha256']!=capture_sha256 or q['policy_sha256']!=policy_sha256:fail('qualification binding')
+    partial=q['schema_version']==QUAL_SCHEMA_V2
+    version='v2' if partial else 'v1'
+    if q['schema_version'] not in (QUAL_SCHEMA,QUAL_SCHEMA_V2) or q['issuer']!='root' or q['status']!='reviewed_prediction_inputs_only' or q['capture_report_sha256']!=capture_sha256 or q['policy_sha256']!=policy_sha256:fail('qualification binding')
     cutoff=iso(q['as_of'])
     pp=p['prediction_elo'];sources=p['provider_prediction_sources']
     if type(pp['selected_k_factor']) not in (int,float) or pp['selected_k_factor']!=4 or pp['initial_prior']!=1300 or BASE_ELO!=1300:fail('exact K4/prior policy required')
@@ -128,7 +142,7 @@ def build_provider_ledger(*,capture_report,capture_sha256,observations,qualifica
     anchors={}
     for a in q['anchors']:
         closed(a,('canonical_id','sex','date','season','event','ratings','previous','evidence_sha256'))
-        ak=(a['sex'],a['canonical_id'],a['date']);iso(a['date']);hash_value(a['evidence_sha256']);numeric_streams(a['ratings']);numeric_streams(a['previous'])
+        ak=(a['sex'],a['canonical_id'],a['date']);iso(a['date']);hash_value(a['evidence_sha256']);anchor_streams(a['ratings'],partial);anchor_streams(a['previous'],partial)
         if type(a['season']) is not int or a['season']!=iso(a['date']).year+int(iso(a['date']).month>=7) or a['event'] not in ('A_tier_race','Offseason'):fail('anchor season/event metadata')
         if a['sex'] not in ('M','L') or not isinstance(a['canonical_id'],str) or not a['canonical_id'] or ak in anchors:fail('anchor duplicate/scope')
         anchors[ak]=a
@@ -148,6 +162,7 @@ def build_provider_ledger(*,capture_report,capture_sha256,observations,qualifica
     states={};ledger=[];comparisons=[]
     for ek in sorted(grouped,key=lambda x:(x[2],x[0],x[1],x[3])):
         e=events[ek];race=grouped[ek];race_anchors=[];canonical_seen=set()
+        active=tuple(s for s in STREAMS if stream_includes(s,e['distance'],e['technique']))
         for k,row in race:
             item=identities.get(k)
             if item is None:
@@ -159,6 +174,7 @@ def build_provider_ledger(*,capture_report,capture_sha256,observations,qualifica
                 if not options:fail('missing strictly prior immutable anchor')
                 a=max(options,key=lambda x:x['date'])
                 if a['date']<first or item['canonical_id'] in canonical_seen:fail('anchor chronology/duplicate canonical')
+                required_anchor_streams(a,active)
                 canonical_seen.add(item['canonical_id']);race_anchors.append((row,item,a))
         for k,row in race:
             item=identities.get(k)
@@ -171,15 +187,15 @@ def build_provider_ledger(*,capture_report,capture_sha256,observations,qualifica
             evidence=[]
             for ar,ai,a in race_anchors:
                 score=1.0 if int(row['place'])<int(ar['place']) else 0.0 if int(row['place'])>int(ar['place']) else 0.5
-                anchor_values=a['previous'] if a['event']=='Offseason' else a['ratings']
+                anchor_values=required_anchor_streams(a,active)
                 anchor_values={s:regress_rating(v,max(0,season-a['season'])) for s,v in anchor_values.items()}
-                evidence.append({'score':score,**{'anchor_'+s:anchor_values[s] for s in STREAMS}})
+                evidence.append({'score':score,**{'anchor_'+s:anchor_values[s] for s in active}})
                 comparisons.append(dict(identity=identity_obj(k),source_event_id=ek[1],date=ek[2],anchor_canonical_id=ai['canonical_id'],anchor_date=a['date'],anchor_evidence_sha256=a['evidence_sha256'],score=score))
             current={s:_updated_rating(previous[s],evidence,s,4.0) if evidence and stream_includes(s,e['distance'],e['technique']) else previous[s] for s in STREAMS}
             numeric_streams(current);states[k]=dict(season=season,ratings=current)
             ledger.append(dict(identity=identity_obj(k),forecast_identity=item['forecast_identity'],source_event_id=ek[1],date=ek[2],season=season,category=e['category'],distance=e['distance'],technique=e['technique'],place=int(row['place']),source_sha256=e['source_sha256'],identity_evidence_sha256=item['evidence_sha256'],event_evidence_sha256=e['evidence_sha256'],k_factor=4.0,anchor_comparisons=len(evidence),update_status='updated_from_fixed_anchors' if evidence else 'anchor_free_no_update',previous=previous,ratings=current))
     if not ledger:fail('no usable qualified pre-debut pool')
-    result=dict(schema_version=LEDGER_SCHEMA,as_of=q['as_of'],source_sha256=dict(capture=capture_sha256,observations=sha(obs_raw),qualification=qualification_sha256,policy=policy_sha256),rows=ledger,comparisons=comparisons,omissions=warnings)
+    result=dict(schema_version=LEDGER_SCHEMA.replace('/v1','/'+version),as_of=q['as_of'],source_sha256=dict(capture=capture_sha256,observations=sha(obs_raw),qualification=qualification_sha256,policy=policy_sha256),rows=ledger,comparisons=comparisons,omissions=warnings)
     out=output_dir.expanduser().absolute()
     if out.exists() or any(a.is_symlink() for a in (out,*out.parents)):fail('new nonsymlink output required')
     for source in (capture_report,observations):
@@ -187,7 +203,7 @@ def build_provider_ledger(*,capture_report,capture_sha256,observations,qualifica
     out.mkdir(parents=True,exist_ok=False)
     payload=(json.dumps(result,sort_keys=True,indent=2,allow_nan=False)+'\n').encode()
     with (out/'provider-prediction-ledger.json').open('xb') as stream:stream.write(payload)
-    final=dict(schema_version=REPORT_SCHEMA,status='prediction_only_ledger_ready',ledger_sha256=sha(payload),ledger_rows=len(ledger),omissions=len(warnings),k_factor=4.0,verified_anchor_updates=0,unknown_vs_unknown_comparisons=0,accepted_history_modified=False,publication_authorized=False,source_sha256=result['source_sha256'])
+    final=dict(schema_version=REPORT_SCHEMA.replace('/v1','/'+version),status='prediction_only_ledger_ready',ledger_sha256=sha(payload),ledger_rows=len(ledger),omissions=len(warnings),k_factor=4.0,verified_anchor_updates=0,unknown_vs_unknown_comparisons=0,accepted_history_modified=False,publication_authorized=False,source_sha256=result['source_sha256'])
     with (out/'report.json').open('x') as stream:json.dump(final,stream,sort_keys=True,indent=2);stream.write('\n')
     return final
 

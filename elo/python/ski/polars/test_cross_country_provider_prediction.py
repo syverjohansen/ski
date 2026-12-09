@@ -106,4 +106,46 @@ class ProviderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             args,q=setup(Path(d).resolve());args['qualification_sha256']='0'*64
             with self.assertRaisesRegex(ProviderPredictionError,'hash'):run(args)
+class ActiveAnchorStreamTests(unittest.TestCase):
+    def partial(self,root):
+        args,q=setup(root)
+        q['schema_version']='nordicnumbers.xc-provider-prediction-qualification/v2'
+        for anchor in q['anchors']:
+            anchor.update(date='2026-05-01',season=2026,event='Offseason')
+            anchor['ratings']['Sprint_C_Elo']=None
+            anchor['previous']['Sprint_C_Elo']=None
+        args['qualification_sha256']=dump(args['qualification'],q)
+        return args,q
+    def test_v2_null_inactive_preserves_target_and_fixed_anchor(self):
+        with tempfile.TemporaryDirectory() as d:
+            args,q=self.partial(Path(d).resolve());before=args['qualification'].read_bytes();r,l=run(args)
+            self.assertTrue(l['schema_version'].endswith('/v2'));self.assertTrue(r['schema_version'].endswith('/v2'))
+            self.assertEqual(before,args['qualification'].read_bytes())
+            for row in l['rows']:
+                self.assertEqual(row['ratings']['Sprint_C_Elo'],row['previous']['Sprint_C_Elo'])
+                self.assertEqual(row['ratings']['Sprint_C_Elo'],1300)
+                self.assertEqual(row['anchor_comparisons'],1)
+    def test_v1_still_rejects_missing_and_v2_needed_stream_rejects(self):
+        for edit in [lambda q:q.update(schema_version=QUAL_SCHEMA),
+                     lambda q:q['anchors'][1]['previous'].__setitem__('Distance_F_Elo',None),
+                     lambda q:q['events'][1].update(distance='Sprint',technique='C'),
+                     lambda q:q['anchors'][0]['ratings'].__setitem__('Sprint_C_Elo','NaN'),
+                     lambda q:q['anchors'][0]['previous'].__setitem__('Distance_C_Elo',True)]:
+            with self.subTest(edit=edit),tempfile.TemporaryDirectory() as d:
+                args,q=self.partial(Path(d).resolve());edit(q);args['qualification_sha256']=dump(args['qualification'],q)
+                with self.assertRaises(ValueError):run(args)
+                self.assertFalse(args['output_dir'].exists())
+    def test_v2_unused_current_can_remain_null_no_copy(self):
+        with tempfile.TemporaryDirectory() as d:
+            args,q=self.partial(Path(d).resolve())
+            for a in q['anchors']:a['ratings']={s:None for s in STREAMS}
+            args['qualification_sha256']=dump(args['qualification'],q);_,l=run(args)
+            self.assertTrue(all(row['ratings']['Elo']>1300 for row in l['rows']))
+            self.assertTrue(all(v is None for a in q['anchors'] for v in a['ratings'].values()))
+    def test_v2_finite_parity_with_v1(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d).resolve();args,q=setup(root);_,old=run(args)
+            args['output_dir']=root/'ledger-v2';q['schema_version']='nordicnumbers.xc-provider-prediction-qualification/v2';args['qualification_sha256']=dump(args['qualification'],q);_,new=run(args)
+            self.assertEqual(old['rows'],new['rows']);self.assertEqual(old['comparisons'],new['comparisons'])
+
 if __name__=='__main__':unittest.main()
