@@ -13,11 +13,12 @@ from pathlib import Path
 
 from cross_country_prediction_sources import A_TIER_FIS_CATEGORIES
 
-IDENTIFIERS = ("fis_competitor_id", "fis_code", "flgr_competitor_id", "canonical_athlete_id")
-NATIVE_IDENTIFIERS = ("fis_competitor_id", "flgr_competitor_id", "canonical_athlete_id")
+IDENTIFIERS = ("fis_competitor_id", "fis_code", "flgr_competitor_id", "canonical_athlete_id", "firstskisport_id")
+NATIVE_IDENTIFIERS = ("fis_competitor_id", "flgr_competitor_id", "canonical_athlete_id", "firstskisport_id")
 NAMES = ("display_name", "fis_name", "flgr_name")
 SEED_FIELDS = ("Name", "Country", "Sex", "Birthday", "A-tier", "FirstrecordedAdate",
                "FirstSkiSportID", "notes", "FIScompetitorID", "FIScode", "FLGRID", "Aliases")
+SEED_FIELDS_WITH_LOCAL_ID = (*SEED_FIELDS[:7], "LocalID", *SEED_FIELDS[7:])
 SEED_COLUMNS = dict(zip(SEED_FIELDS, (
     "display_name", "country", "sex", "birthday", "has_A", "first_recorded_A_date",
     "canonical_athlete_id", "notes", "fis_competitor_id", "fis_code", "flgr_competitor_id", "other_names")))
@@ -25,9 +26,14 @@ SEED_COLUMNS = dict(zip(SEED_FIELDS, (
 
 def from_seed_row(row):
     """Exact user-facing header adapter; recorded debut is NOT verified first A."""
-    if set(row) != set(SEED_FIELDS):
+    explicit_local = set(row) == set(SEED_FIELDS_WITH_LOCAL_ID)
+    if not explicit_local and set(row) != set(SEED_FIELDS):
         raise ValueError("unexpected athlete seed columns")
     converted = {target: row[source] for source, target in SEED_COLUMNS.items()}
+    if explicit_local:
+        converted["firstskisport_id"] = converted["canonical_athlete_id"]
+        converted["canonical_athlete_id"] = row["LocalID"]
+        converted["_seed_explicit_local_id"] = "1"
     if not converted["display_name"].strip() or not converted["country"].strip():
         raise ValueError("seed requires athlete Name and Country")
     if converted["birthday"]:
@@ -41,6 +47,7 @@ def seed_view(rows):
     validate_rows(rows)
     result = []
     seen = set()
+    explicit_local = any(row.get("_seed_explicit_local_id") == "1" for row in rows)
     for row in rows:
         if _scope(row)[0] != "CC":
             continue
@@ -48,7 +55,12 @@ def seed_view(rows):
         if key[1] and key in seen:
             raise RegistryConflict("ambiguous historical ID in seed export")
         seen.add(key)
-        result.append({source: row.get(target, "") for source, target in SEED_COLUMNS.items()})
+        exported = {source: row.get(target, "") for source, target in SEED_COLUMNS.items()}
+        if explicit_local:
+            exported["FirstSkiSportID"] = row.get("firstskisport_id", row.get("canonical_athlete_id", ""))
+            exported["LocalID"] = row.get("canonical_athlete_id", "")
+            exported = {field: exported[field] for field in SEED_FIELDS_WITH_LOCAL_ID}
+        result.append(exported)
     return result
 
 
@@ -122,7 +134,7 @@ def validate_rows(rows):
             # that view byte/row compatible; lookup/upsert must reject ambiguity.
             if key[2] == "canonical_athlete_id":
                 continue
-            source_key = (key[0], key[2], key[3])
+            source_key = (key[0], key[1] if key[2] == "firstskisport_id" else "", key[2], key[3])
             if source_key in seen:
                 raise RegistryConflict(f"duplicate/conflicting source ID: {key}")
             seen[source_key] = index
@@ -161,7 +173,7 @@ def lookup(rows, *, sex, sector="CC", **identifiers):
     keys = _keys(query)
     for row in rows:
         if _scope(row)[0] == sector and row["sex"] != sex and any(
-            field != "canonical_athlete_id" and value and row.get(field) == value
+            field not in {"canonical_athlete_id", "firstskisport_id"} and value and row.get(field) == value
             for field, value in identifiers.items()
         ):
             raise RegistryConflict("source native/code sex conflict")
