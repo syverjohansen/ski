@@ -8,7 +8,7 @@ import unittest
 import cross_country_archive_identity as legacy
 from cross_country_athlete_registry import (
     RegistryConflict, a_role_asof, canonical_view, load_registry, lookup,
-    observe_participation, upsert, validate_rows,
+    observe_participation, upsert, validate_rows, SEED_FIELDS, seed_view, from_seed_row,
 )
 
 
@@ -137,6 +137,9 @@ class AthleteRegistryTests(unittest.TestCase):
         self.assertEqual(original[0]["has_A"],"0")
         self.assertEqual(observe_participation(original,q,observation(result="DNS")),original)
         self.assertEqual(observe_participation(result,q,observation()),result)
+        later=observe_participation(result,q,observation(date="2022-01-01"))
+        self.assertEqual(later[0]["first_recorded_A_date"],"2021-12-01")
+        self.assertIsNone(a_role_asof(later[0],"2020-01-01")["observed_A_before_D"])
 
     def test_actual_legacy_prediction_canonical_output_unchanged(self):
         class Athlete(tuple):
@@ -159,6 +162,41 @@ class AthleteRegistryTests(unittest.TestCase):
             write([row(), dict(sex="M",fis_name="Provider only",flgr_competitor_id="77",has_A="0")])
             self.assertEqual(legacy.prediction_identity(*args), original)
             self.assertEqual(original,{"ID":"10","Skier":"Accepted display","Nation":"Norway","Elo":1450})
+
+    def test_exact_actual_seed_header_roundtrip_and_no_empty_legacy_binding(self):
+        fields=["Name","Country","Sex","Birthday","A-tier","FirstrecordedAdate","FirstSkiSportID","notes","FIScompetitorID","FIScode","FLGRID","Aliases"]
+        self.assertEqual(list(SEED_FIELDS),fields)
+        sample=dict(zip(fields,["Accepted Display","Norway","M","1990-03-04","1","2021-12-01","10","Name source variation: unresolved","","","",""]))
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"seed.csv"
+            with p.open("w",newline="") as f:
+                w=csv.DictWriter(f,fields);w.writeheader();w.writerow(sample)
+            loaded=load_registry(p)
+            self.assertEqual(seed_view(loaded),[sample])
+            self.assertEqual(legacy.read_registry(p),[])
+            self.assertEqual(lookup(loaded,sex="M",canonical_athlete_id="10")["display_name"],"Accepted Display")
+            self.assertIsNone(a_role_asof(loaded[0],"2020-12-01")["observed_A_before_D"])
+            self.assertTrue(a_role_asof(loaded[0],"2026-12-05")["observed_A_before_D"])
+            self.assertNotIn("first_A_date",loaded[0])
+
+    def test_country_birthday_conflicts_preserved_and_notes_idempotent(self):
+        old=provider(country="Norway",birthday="1990-03-04",notes="EXPLAINED: spelling reviewed by user")
+        incoming=provider(country="Sweden",birthday="1991-03-04",notes="UNRESOLVED: different source",binding_evidence="capture#row2")
+        merged=upsert([old],incoming)[0]
+        self.assertEqual(merged["country"],"Norway");self.assertEqual(merged["birthday"],"1990-03-04")
+        for text in ["EXPLAINED", "UNRESOLVED: different source", "Sweden", "1991-03-04", "capture#row2"]:
+            self.assertIn(text,merged["notes"])
+        self.assertEqual(upsert([merged],incoming),[merged])
+        upper=upsert([provider(Country="Norway",Birthday="1990-03-04")],provider(Country="Sweden",Birthday="1991-03-04"))[0]
+        self.assertEqual(upper["Country"],"Norway");self.assertEqual(upper["Birthday"],"1990-03-04")
+
+    def test_duplicate_historical_seed_rows_rejected(self):
+        fields=list(SEED_FIELDS);r=dict(zip(fields,["Name","Nation","L","","1","2021-12-01","10","","","","",""]))
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"s.csv"
+            with p.open("w",newline="") as f:
+                w=csv.DictWriter(f,fields);w.writeheader();w.writerows([r,r])
+            with self.assertRaises(RegistryConflict):load_registry(p)
 
     def test_provenance_and_first_date_conflicts_rejected(self):
         with self.assertRaises(RegistryConflict):upsert([provider(evidence="old")],provider(evidence="new"))

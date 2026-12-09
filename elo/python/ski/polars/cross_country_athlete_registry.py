@@ -16,6 +16,45 @@ from cross_country_prediction_sources import A_TIER_FIS_CATEGORIES
 IDENTIFIERS = ("fis_competitor_id", "fis_code", "flgr_competitor_id", "canonical_athlete_id")
 NATIVE_IDENTIFIERS = ("fis_competitor_id", "flgr_competitor_id", "canonical_athlete_id")
 NAMES = ("display_name", "fis_name", "flgr_name")
+SEED_FIELDS = ("Name", "Country", "Sex", "Birthday", "A-tier", "FirstrecordedAdate",
+               "FirstSkiSportID", "notes", "FIScompetitorID", "FIScode", "FLGRID", "Aliases")
+SEED_COLUMNS = dict(zip(SEED_FIELDS, (
+    "display_name", "country", "sex", "birthday", "has_A", "first_recorded_A_date",
+    "canonical_athlete_id", "notes", "fis_competitor_id", "fis_code", "flgr_competitor_id", "other_names")))
+
+
+def from_seed_row(row):
+    """Exact user-facing header adapter; recorded debut is NOT verified first A."""
+    if set(row) != set(SEED_FIELDS):
+        raise ValueError("unexpected athlete seed columns")
+    converted = {target: row[source] for source, target in SEED_COLUMNS.items()}
+    if not converted["display_name"].strip() or not converted["country"].strip():
+        raise ValueError("seed requires athlete Name and Country")
+    if converted["birthday"]:
+        _day(converted["birthday"])
+    validate_rows([converted])
+    return converted
+
+
+def seed_view(rows):
+    """User-facing CSV dictionaries; never fabricate provider mappings."""
+    validate_rows(rows)
+    result = []
+    seen = set()
+    for row in rows:
+        if _scope(row)[0] != "CC":
+            continue
+        key = (row["sex"], row.get("canonical_athlete_id", ""))
+        if key[1] and key in seen:
+            raise RegistryConflict("ambiguous historical ID in seed export")
+        seen.add(key)
+        result.append({source: row.get(target, "") for source, target in SEED_COLUMNS.items()})
+    return result
+
+
+def _merge_notes(*values):
+    # Retain explained/user-reviewed notes as well as new unresolved issues.
+    return "\n".join(dict.fromkeys(line for value in values for line in value.splitlines() if line))
 
 
 class RegistryConflict(ValueError):
@@ -70,6 +109,10 @@ def validate_rows(rows):
             _day(first)
             if row.get("has_A") != "1":
                 raise ValueError("first_A_date requires has_A=1")
+        if row.get("first_recorded_A_date"):
+            _day(row["first_recorded_A_date"])
+            if row.get("has_A") != "1":
+                raise ValueError("first recorded A date requires has_A=1")
         if row.get("last_checked"):
             _day(row["last_checked"])
         for key in _keys(row):
@@ -93,6 +136,11 @@ def load_registry(path: Path):
         if not fields or len(fields) != len(set(fields)) or any(not f or f != f.strip() for f in fields):
             raise ValueError("invalid/duplicate registry columns")
         rows = list(reader)
+    if "Sex" in fields:
+        rows = [from_seed_row(row) for row in rows]
+        keys = [(row["sex"], row.get("canonical_athlete_id", "")) for row in rows]
+        if len([key for key in keys if key[1]]) != len({key for key in keys if key[1]}):
+            raise RegistryConflict("duplicate historical ID in athlete seed")
     return validate_rows(rows)
 
 
@@ -133,6 +181,7 @@ def upsert(rows, incoming):
     a mapping, and a join spanning two existing rows is always rejected.
     """
     validate_rows(rows)
+    incoming = from_seed_row(incoming) if "Sex" in incoming else dict(incoming)
     validate_rows([incoming])
     sector, sex = _scope(incoming)
     ids = {field: incoming[field] for field in IDENTIFIERS if incoming.get(field)}
@@ -140,6 +189,7 @@ def upsert(rows, incoming):
     if current is None:
         return validate_rows([*(dict(r) for r in rows), dict(incoming)])
     merged = dict(current)
+    notes = _merge_notes(current.get("notes", ""), incoming.get("notes", ""))
     aliases = list(dict.fromkeys([*_aliases(current), *_aliases(incoming)]))
     for field in NAMES:
         old, new = current.get(field), incoming.get(field)
@@ -148,7 +198,14 @@ def upsert(rows, incoming):
     if current.get("first_A_date") and incoming.get("first_A_date") and current["first_A_date"] != incoming["first_A_date"]:
         raise RegistryConflict("conflicting verified first A dates")
     for field, value in incoming.items():
-        if not value or field == "other_names":
+        if not value or field in {"other_names", "notes"}:
+            continue
+        if field in {"country", "Country", "Nation", "birthday", "Birthday"} and current.get(field) and current[field] != value:
+            pointer = incoming.get("evidence") or incoming.get("binding_evidence") or "caller source pointer not supplied"
+            notes = _merge_notes(notes, f"{field}: existing={current[field]!r}; incoming={value!r}; UNRESOLVED; source={pointer}")
+            continue
+        if field == "first_recorded_A_date" and current.get(field):
+            merged[field] = min(current[field], value)
             continue
         if field == "last_checked" and current.get(field) and value < current[field]:
             continue
@@ -157,6 +214,8 @@ def upsert(rows, incoming):
         if field in {"evidence", "binding_method"} and current.get(field) and current[field] != value:
             raise RegistryConflict("provenance change requires explicit review, not overwrite")
         merged[field] = value
+    if notes or "notes" in current or "notes" in incoming:
+        merged["notes"] = notes
     if aliases or "other_names" in current or "other_names" in incoming:
         merged["other_names"] = json.dumps(aliases, ensure_ascii=False, separators=(",", ":"))
     result = [merged if r == current else dict(r) for r in rows]
@@ -183,6 +242,7 @@ def observe_participation(rows, query, observation):
     if row.get("first_A_date") and day < _day(row["first_A_date"]):
         raise RegistryConflict("observed A precedes claimed verified first A")
     row["has_A"] = "1"
+    row["first_recorded_A_date"] = min(row.get("first_recorded_A_date") or day.isoformat(), day.isoformat())
     return upsert(rows, row)
 
 
@@ -191,7 +251,8 @@ def a_role_asof(row, cutoff, observations=()):
     validate_rows([row])
     day = _day(cutoff)
     first = _day(row["first_A_date"]) if row.get("first_A_date") else None
-    witnessed = False
+    recorded = _day(row["first_recorded_A_date"]) if row.get("first_recorded_A_date") else None
+    witnessed = bool(recorded and recorded < day)
     for observation in observations:
         observed_day, raced_a = _observation(observation)
         if first and raced_a and observed_day < first:
