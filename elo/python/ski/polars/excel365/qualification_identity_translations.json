@@ -1,0 +1,202 @@
+{
+  "schema_version": "nordicnumbers.cross-country-qualification-identity-translations/v1",
+  "review_method": "user_confirmed",
+  "review_receipt_sha256": "4ca48dd5c14fb6e4a65e670dfffb490d3e68fa06700b877b948c62dd0937f424",
+  "same_race_confirmation": false,
+  "user_statement": "Yes I agree with the pairings",
+  "decision": "User confirms all ten displayed qualification athlete identity pairs. Link existing local sex+ID to FIS native/code only; preserve Birthday, Country, Name, A-tier and FirstrecordedAdate. Record source discrepancies in notes.",
+  "bindings_source_sha256": "21434ffe484f5a11d33f6c65f11a0982a344e744fd6ac4b974edeab265c42ff0",
+  "birthyear_review_sha256": "6aa08ae841cba51f3e3918d0d43b7f6b3b6c64c34073aa85f9371c0410c75cf4",
+  "confirmed_pairs": [
+    {
+      "Sex": "L",
+      "LocalID": "11374",
+      "FIScompetitorID": "275144",
+      "FIScode": "3725042",
+      "Name": "NARANBAT Nandintsetseg",
+      "qualification_witness": {
+        "date": "2025-02-26",
+        "distance_km": 7.5,
+        "technique": "Classic",
+        "stage": "qualification",
+        "category": "WSCQUA",
+        "fis_race_id": "46928",
+        "source_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=CC&raceid=46928",
+        "source_sha256": "79437a34ca4d1ee3217fa42d7fc91eeeeb121e8d5035ce06eba09bd5f2937847",
+        "individual": true,
+        "place": 26
+      }
+    },
+    {
+      "Sex": "L",
+      "LocalID": "11987",
+      "FIScompetitorID": "278596",
+      "FIScode": "3555131",
+      "Name": "BURCEVA Valerija",
+      "qualification_witness": {
+        "date": "2025-02-26",
+        "distance_km": 7.5,
+        "technique": "Classic",
+        "stage": "qualification",
+        "category": "WSCQUA",
+        "fis_race_id": "46928",
+        "source_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=CC&raceid=46928",
+        "source_sha256": "79437a34ca4d1ee3217fa42d7fc91eeeeb121e8d5035ce06eba09bd5f2937847",
+        "individual": true,
+        "place": 32
+      }
+    },
+    {
+      "Sex": "L",
+      "LocalID": "11988",
+      "FIScompetitorID": "275438",
+      "FIScode": "3555119",
+      "Name": "ZARINA Amanda Reilija",
+      "qualification_witness": {
+        "date": "2025-02-26",
+        "distance_km": 7.5,
+        "technique": "Classic",
+        "stage": "qualification",
+        "category": "WSCQUA",
+        "fis_race_id": "46928",
+        "source_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=CC&raceid=46928",
+        "source_sha256": "79437a34ca4d1ee3217fa42d7fc91eeeeb121e8d5035ce06eba09bd5f2937847",
+        "individual": true,
+        "place": 34
+      }
+    },
+    {
+      "Sex": "L",
+      "LocalID": "11038",
+      "FIScompetitorID": "251672",
+      "FIScode": "3545006",
+      "Name": "CORONA GARCIA Fabiola",
+      "qualification_witness": {
+        "date": "2025-02-26",
+        "distance_km": 7.5,
+        "technique": "Classic",
+        "stage": "qualification",
+        "category": "WSCQUA",
+        "fis_race_id": "46928",
+        "source_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=CC&raceid=46928",
+        "source_sha256": "79437a34ca4d1ee3217fa42d7fc91eeeeb121e8d5035ce06eba09bd5f2937847",
+        "individual": true,
+        "place": 37
+      }
+    },
+    {
+      "Sex": "L",
+      "LocalID": "12014",
+      "FIScompetitorID": "278366",
+      "FIScode": "3555130",
+      "Name": "MARCINKEVICA Keita",
+      "qualification_witness": {
+        "date": "2025-02-26",
+        "distance_km": 7.5,
+        "technique": "Classic",
+        "stage": "qualification",
+        "category": "WSCQUA",
+        "fis_race_id": "46928",
+        "source_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=CC&raceid=46928",
+        "source_sha256": "79437a34ca4d1ee3217fa42d7fc91eeeeb121e8d5035ce06eba09bd5f2937847",
+        "individual": true,
+        "place": 38
+      }
+    },
+    {
+      "Sex": "L",
+      "LocalID": "11381",
+      "FIScompetitorID": "279168",
+      "FIScode": "3960954",
+      "Name": "ONGONGA Ashley Tshanda",
+      "qualification_witness": {
+        "date": "2025-02-26",
+        "distance_km": 7.5,
+        "technique": "Classic",
+        "stage": "qualification",
+        "category": "WSCQUA",
+        "fis_race_id": "46928",
+        "source_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=CC&raceid=46928",
+        "source_sha256": "79437a34ca4d1ee3217fa42d7fc91eeeeb121e8d5035ce06eba09bd5f2937847",
+        "individual": true,
+        "place": 43
+      }
+    },
+    {
+      "Sex": "M",
+      "LocalID": "22070",
+      "FIScompetitorID": "270713",
+      "FIScode": "3550274",
+      "Name": "CIRCENS Indrikis Ints",
+      "qualification_witness": {
+        "date": "2025-02-26",
+        "distance_km": 7.5,
+        "technique": "Classic",
+        "stage": "qualification",
+        "category": "WSCQUA",
+        "fis_race_id": "46929",
+        "source_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=CC&raceid=46929",
+        "source_sha256": "b14ee66fa409e30ab83118e527daa5675cccf2108c4ea786adf4153cf934c14f",
+        "individual": true,
+        "place": 23
+      }
+    },
+    {
+      "Sex": "M",
+      "LocalID": "17661",
+      "FIScompetitorID": "259093",
+      "FIScode": "3960208",
+      "Name": "MONCHABLON Tristan",
+      "qualification_witness": {
+        "date": "2025-02-26",
+        "distance_km": 7.5,
+        "technique": "Classic",
+        "stage": "qualification",
+        "category": "WSCQUA",
+        "fis_race_id": "46929",
+        "source_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=CC&raceid=46929",
+        "source_sha256": "b14ee66fa409e30ab83118e527daa5675cccf2108c4ea786adf4153cf934c14f",
+        "individual": true,
+        "place": 73
+      }
+    },
+    {
+      "Sex": "M",
+      "LocalID": "17579",
+      "FIScompetitorID": "202253",
+      "FIScode": "3960900",
+      "Name": "MORONGE Dennis",
+      "qualification_witness": {
+        "date": "2025-02-26",
+        "distance_km": 7.5,
+        "technique": "Classic",
+        "stage": "qualification",
+        "category": "WSCQUA",
+        "fis_race_id": "46929",
+        "source_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=CC&raceid=46929",
+        "source_sha256": "b14ee66fa409e30ab83118e527daa5675cccf2108c4ea786adf4153cf934c14f",
+        "individual": true,
+        "place": 77
+      }
+    },
+    {
+      "Sex": "M",
+      "LocalID": "20562",
+      "FIScompetitorID": "280142",
+      "FIScode": "3110044",
+      "Name": "CORNEJO Nicolas",
+      "qualification_witness": {
+        "date": "2025-02-26",
+        "distance_km": 7.5,
+        "technique": "Classic",
+        "stage": "qualification",
+        "category": "WSCQUA",
+        "fis_race_id": "46929",
+        "source_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=CC&raceid=46929",
+        "source_sha256": "b14ee66fa409e30ab83118e527daa5675cccf2108c4ea786adf4153cf934c14f",
+        "individual": true,
+        "place": 81
+      }
+    }
+  ]
+}

@@ -1,0 +1,1030 @@
+{
+  "schema_version": "nordicnumbers.cross-country-qualification-results/v1",
+  "races": [
+    {
+      "date": "2025-02-26",
+      "season": 2025,
+      "sex": "L",
+      "distance_km": 7.5,
+      "technique": "Classic",
+      "category": "WSCQUA",
+      "stage": "qualification",
+      "mass_start": false,
+      "fis_race_id": "46928",
+      "final_fis_race_id": "46936",
+      "city": "Trondheim (NOR)",
+      "source_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=CC&raceid=46928",
+      "source_sha256": "79437a34ca4d1ee3217fa42d7fc91eeeeb121e8d5035ce06eba09bd5f2937847",
+      "discovery_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=CC&raceid=46936",
+      "discovery_sha256": "58e4420ea327beb50bfa964ad46fc32321fbf20849ff0edf1d2db6f32125998a",
+      "results": [
+        {
+          "place": 1,
+          "fis_competitor_id": "293493",
+          "fis_code": "3125250",
+          "name": "CHEN Lingshuang",
+          "nation": "CHN"
+        },
+        {
+          "place": 2,
+          "fis_competitor_id": "192867",
+          "fis_code": "3125095",
+          "name": "MENG Honglian",
+          "nation": "CHN"
+        },
+        {
+          "place": 3,
+          "fis_competitor_id": "225782",
+          "fis_code": "3125103",
+          "name": "YILAMUJIANG Dinigeer",
+          "nation": "CHN"
+        },
+        {
+          "place": 4,
+          "fis_competitor_id": "212682",
+          "fis_code": "3045087",
+          "name": "CRIDLAND Phoebe",
+          "nation": "AUS"
+        },
+        {
+          "place": 5,
+          "fis_competitor_id": "161852",
+          "fis_code": "3745008",
+          "name": "GALSTYAN Katya",
+          "nation": "ARM"
+        },
+        {
+          "place": 6,
+          "fis_competitor_id": "225785",
+          "fis_code": "3125106",
+          "name": "JIALIN Bayani",
+          "nation": "CHN"
+        },
+        {
+          "place": 7,
+          "fis_competitor_id": "206161",
+          "fis_code": "3355004",
+          "name": "RIEDENER Nina",
+          "nation": "LIE"
+        },
+        {
+          "place": 8,
+          "fis_competitor_id": "170291",
+          "fis_code": "3725009",
+          "name": "ENKHBAYAR Ariuntungalag",
+          "nation": "MGL"
+        },
+        {
+          "place": 9,
+          "fis_competitor_id": "216462",
+          "fis_code": "3245028",
+          "name": "PONYA Sara",
+          "nation": "HUN"
+        },
+        {
+          "place": 10,
+          "fis_competitor_id": "273644",
+          "fis_code": "3245042",
+          "name": "LACZKO Lara Vanda",
+          "nation": "HUN"
+        },
+        {
+          "place": 11,
+          "fis_competitor_id": "179196",
+          "fis_code": "3265002",
+          "name": "BEYRAMI BAHER Samaneh",
+          "nation": "IRI"
+        },
+        {
+          "place": 12,
+          "fis_competitor_id": "231347",
+          "fis_code": "3035009",
+          "name": "GROETZNER Agustina",
+          "nation": "ARG"
+        },
+        {
+          "place": 13,
+          "fis_competitor_id": "231078",
+          "fis_code": "3095093",
+          "name": "NEDYALKOVA Kalina",
+          "nation": "BUL"
+        },
+        {
+          "place": 14,
+          "fis_competitor_id": "257434",
+          "fis_code": "3525070",
+          "name": "AKYOL Rabia",
+          "nation": "TUR"
+        },
+        {
+          "place": 15,
+          "fis_competitor_id": "244787",
+          "fis_code": "3465059",
+          "name": "REIT Delia Ioana",
+          "nation": "ROU"
+        },
+        {
+          "place": 16,
+          "fis_competitor_id": "207559",
+          "fis_code": "3725016",
+          "name": "TUMUR Ariunbold",
+          "nation": "MGL"
+        },
+        {
+          "place": 17,
+          "fis_competitor_id": "114428",
+          "fis_code": "3085002",
+          "name": "MOURAO Jaqueline",
+          "nation": "BRA"
+        },
+        {
+          "place": 18,
+          "fis_competitor_id": "240732",
+          "fis_code": "3035012",
+          "name": "DIAZ GONZALEZ Nahiara",
+          "nation": "ARG"
+        },
+        {
+          "place": 19,
+          "fis_competitor_id": "238379",
+          "fis_code": "3385052",
+          "name": "HADZIC Tena",
+          "nation": "CRO"
+        },
+        {
+          "place": 20,
+          "fis_competitor_id": "258252",
+          "fis_code": "3785058",
+          "name": "DAINYTE Ieva",
+          "nation": "LTU"
+        },
+        {
+          "place": 21,
+          "fis_competitor_id": "267257",
+          "fis_code": "3555107",
+          "name": "SUMINSKA Adriana",
+          "nation": "LAT"
+        },
+        {
+          "place": 22,
+          "fis_competitor_id": "239295",
+          "fis_code": "3725029",
+          "name": "BARSNYAM Nomin-Erdene",
+          "nation": "MGL"
+        },
+        {
+          "place": 23,
+          "fis_competitor_id": "251465",
+          "fis_code": "3545005",
+          "name": "MARTINEZ LORENZO Regina",
+          "nation": "MEX"
+        },
+        {
+          "place": 24,
+          "fis_competitor_id": "200860",
+          "fis_code": "3725014",
+          "name": "ARIUNSANAA Enkhtuul",
+          "nation": "MGL"
+        },
+        {
+          "place": 25,
+          "fis_competitor_id": "239951",
+          "fis_code": "3085020",
+          "name": "RIBERA Eduarda",
+          "nation": "BRA"
+        },
+        {
+          "place": 26,
+          "fis_competitor_id": "275144",
+          "fis_code": "3725042",
+          "name": "NARANBAT Nandintsetseg",
+          "nation": "MGL"
+        },
+        {
+          "place": 27,
+          "fis_competitor_id": "264288",
+          "fis_code": "3427862",
+          "name": "ERIKSEN Jenny Axisa",
+          "nation": "MLT"
+        },
+        {
+          "place": 28,
+          "fis_competitor_id": "276986",
+          "fis_code": "3785065",
+          "name": "SUKOVAITE Kornelija",
+          "nation": "LTU"
+        },
+        {
+          "place": 29,
+          "fis_competitor_id": "209383",
+          "fis_code": "3235072",
+          "name": "TITA Nefeli",
+          "nation": "GRE"
+        },
+        {
+          "place": 30,
+          "fis_competitor_id": "249026",
+          "fis_code": "3785053",
+          "name": "SAVICKAITE Egle",
+          "nation": "LTU"
+        },
+        {
+          "place": 31,
+          "fis_competitor_id": "227294",
+          "fis_code": "3235080",
+          "name": "CHARALAMPIDOU Konstantina",
+          "nation": "GRE"
+        },
+        {
+          "place": 32,
+          "fis_competitor_id": "278596",
+          "fis_code": "3555131",
+          "name": "BURCEVA Valerija",
+          "nation": "LAT"
+        },
+        {
+          "place": 33,
+          "fis_competitor_id": "185115",
+          "fis_code": "3315021",
+          "name": "ILIC Anja",
+          "nation": "SRB"
+        },
+        {
+          "place": 34,
+          "fis_competitor_id": "275438",
+          "fis_code": "3555119",
+          "name": "ZARINA Amanda Reilija",
+          "nation": "LAT"
+        },
+        {
+          "place": 35,
+          "fis_competitor_id": "142625",
+          "fis_code": "3085003",
+          "name": "PICIN Mirlene",
+          "nation": "BRA"
+        },
+        {
+          "place": 36,
+          "fis_competitor_id": "254117",
+          "fis_code": "3385060",
+          "name": "GARAC Leona",
+          "nation": "CRO"
+        },
+        {
+          "place": 37,
+          "fis_competitor_id": "251672",
+          "fis_code": "3545006",
+          "name": "CORONA GARCIA Fabiola",
+          "nation": "MEX"
+        },
+        {
+          "place": 38,
+          "fis_competitor_id": "278366",
+          "fis_code": "3555130",
+          "name": "MARCINKEVICA Keita",
+          "nation": "LAT"
+        },
+        {
+          "place": 39,
+          "fis_competitor_id": "285464",
+          "fis_code": "3785068",
+          "name": "KILBAUSKAITE Greta Gabriele",
+          "nation": "LTU"
+        },
+        {
+          "place": 40,
+          "fis_competitor_id": "277571",
+          "fis_code": "3385066",
+          "name": "BARICEVAC Nives",
+          "nation": "CRO"
+        },
+        {
+          "place": 41,
+          "fis_competitor_id": "239918",
+          "fis_code": "3715026",
+          "name": "PLAKALOVIC Sara",
+          "nation": "BIH"
+        },
+        {
+          "place": 42,
+          "fis_competitor_id": "225035",
+          "fis_code": "3265018",
+          "name": "TIR Sahel",
+          "nation": "IRI"
+        },
+        {
+          "place": 43,
+          "fis_competitor_id": "279168",
+          "fis_code": "3960954",
+          "name": "ONGONGA Ashley Tshanda",
+          "nation": "KEN"
+        },
+        {
+          "place": 44,
+          "fis_competitor_id": "277280",
+          "fis_code": "3235104",
+          "name": "ROZA Christina",
+          "nation": "GRE"
+        },
+        {
+          "place": 45,
+          "fis_competitor_id": "254429",
+          "fis_code": "3545007",
+          "name": "SCHLESKE Karla",
+          "nation": "MEX"
+        },
+        {
+          "place": 46,
+          "fis_competitor_id": "262456",
+          "fis_code": "3115019",
+          "name": "FLORES Martina",
+          "nation": "CHI"
+        },
+        {
+          "place": 47,
+          "fis_competitor_id": "210841",
+          "fis_code": "3755009",
+          "name": "CVETANOVSKA Ana",
+          "nation": "MKD"
+        },
+        {
+          "place": 48,
+          "fis_competitor_id": "262157",
+          "fis_code": "3235092",
+          "name": "TSIARKA Maria Dimitra",
+          "nation": "GRE"
+        },
+        {
+          "place": 49,
+          "fis_competitor_id": "230084",
+          "fis_code": "3265027",
+          "name": "SHEMSHAKI Farnoosh",
+          "nation": "IRI"
+        },
+        {
+          "place": 50,
+          "fis_competitor_id": "240032",
+          "fis_code": "3265038",
+          "name": "SALEHI Atefeh",
+          "nation": "IRI"
+        },
+        {
+          "place": 51,
+          "fis_competitor_id": "260257",
+          "fis_code": "3625015",
+          "name": "THEKKADA NANJUNDA Bhavani",
+          "nation": "IND"
+        },
+        {
+          "place": 52,
+          "fis_competitor_id": "267566",
+          "fis_code": "3345030",
+          "name": "LOZOM Syrelle",
+          "nation": "LBN"
+        },
+        {
+          "place": 53,
+          "fis_competitor_id": "250369",
+          "fis_code": "3926004",
+          "name": "MARTI Celine",
+          "nation": "HAI"
+        },
+        {
+          "place": 54,
+          "fis_competitor_id": "286056",
+          "fis_code": "3315063",
+          "name": "TUCOVIC Vanja",
+          "nation": "SRB"
+        },
+        {
+          "place": 55,
+          "fis_competitor_id": "267359",
+          "fis_code": "3345029",
+          "name": "TAWK Jeanne Darc",
+          "nation": "LBN"
+        },
+        {
+          "place": 56,
+          "fis_competitor_id": "203824",
+          "fis_code": "3115006",
+          "name": "FUENTES Estefania Belen",
+          "nation": "CHI"
+        },
+        {
+          "place": 57,
+          "fis_competitor_id": "271121",
+          "fis_code": "3960754",
+          "name": "ISMAIL Khadijah",
+          "nation": "MAS"
+        },
+        {
+          "place": 58,
+          "fis_competitor_id": "272061",
+          "fis_code": "3345032",
+          "name": "SUCCAR Caren",
+          "nation": "LBN"
+        },
+        {
+          "place": 59,
+          "fis_competitor_id": "284848",
+          "fis_code": "3595005",
+          "name": "CABRITA Mariana",
+          "nation": "POR"
+        }
+      ]
+    },
+    {
+      "date": "2025-02-26",
+      "season": 2025,
+      "sex": "M",
+      "distance_km": 7.5,
+      "technique": "Classic",
+      "category": "WSCQUA",
+      "stage": "qualification",
+      "mass_start": false,
+      "fis_race_id": "46929",
+      "final_fis_race_id": "46937",
+      "city": "Trondheim (NOR)",
+      "source_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=CC&raceid=46929",
+      "source_sha256": "b14ee66fa409e30ab83118e527daa5675cccf2108c4ea786adf4153cf934c14f",
+      "discovery_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=CC&raceid=46937",
+      "discovery_sha256": "ef2b30d5b3d024e8fd2652c53f8de495b4ab54dbb2481e5605dd422aa30b0cfe",
+      "results": [
+        {
+          "place": 1,
+          "fis_competitor_id": "228778",
+          "fis_code": "3120134",
+          "name": "KUERBANJIANG Wuerkaixi",
+          "nation": "CHN"
+        },
+        {
+          "place": 2,
+          "fis_competitor_id": "250200",
+          "fis_code": "3120341",
+          "name": "LIU Rongsheng",
+          "nation": "CHN"
+        },
+        {
+          "place": 3,
+          "fis_competitor_id": "210264",
+          "fis_code": "3350011",
+          "name": "BUECHEL Micha",
+          "nation": "LIE"
+        },
+        {
+          "place": 4,
+          "fis_competitor_id": "199571",
+          "fis_code": "3170035",
+          "name": "WEEL ROSBO Joachim",
+          "nation": "DEN"
+        },
+        {
+          "place": 5,
+          "fis_competitor_id": "225659",
+          "fis_code": "3190621",
+          "name": "SAVART Stevenson",
+          "nation": "HAI"
+        },
+        {
+          "place": 6,
+          "fis_competitor_id": "261209",
+          "fis_code": "3250079",
+          "name": "KRISTINSSON Astmar Helgi",
+          "nation": "ISL"
+        },
+        {
+          "place": 7,
+          "fis_competitor_id": "265953",
+          "fis_code": "3060030",
+          "name": "MAES Samuel",
+          "nation": "BEL"
+        },
+        {
+          "place": 8,
+          "fis_competitor_id": "279127",
+          "fis_code": "3700158",
+          "name": "ADAMOV Jan",
+          "nation": "SVK"
+        },
+        {
+          "place": 9,
+          "fis_competitor_id": "262703",
+          "fis_code": "3550264",
+          "name": "SKOLNIEKS Jekabs",
+          "nation": "LAT"
+        },
+        {
+          "place": 10,
+          "fis_competitor_id": "253732",
+          "fis_code": "3170079",
+          "name": "TOBIASSEN Magnus",
+          "nation": "DEN"
+        },
+        {
+          "place": 11,
+          "fis_competitor_id": "273350",
+          "fis_code": "3550280",
+          "name": "KALNINS Davis",
+          "nation": "LAT"
+        },
+        {
+          "place": 12,
+          "fis_competitor_id": "233254",
+          "fis_code": "3720029",
+          "name": "OTGONLKHAGVA Zolbayar",
+          "nation": "MGL"
+        },
+        {
+          "place": 13,
+          "fis_competitor_id": "131909",
+          "fis_code": "3780015",
+          "name": "VAICIULIS Modestas",
+          "nation": "LTU"
+        },
+        {
+          "place": 14,
+          "fis_competitor_id": "249669",
+          "fis_code": "3250066",
+          "name": "GISLASON Einar Arni",
+          "nation": "ISL"
+        },
+        {
+          "place": 15,
+          "fis_competitor_id": "211438",
+          "fis_code": "3310062",
+          "name": "GRBOVIC Aleksandar",
+          "nation": "MNE"
+        },
+        {
+          "place": 16,
+          "fis_competitor_id": "226095",
+          "fis_code": "3080035",
+          "name": "SILVA Manex",
+          "nation": "BRA"
+        },
+        {
+          "place": 17,
+          "fis_competitor_id": "251110",
+          "fis_code": "3590013",
+          "name": "CABECA Jose",
+          "nation": "POR"
+        },
+        {
+          "place": 18,
+          "fis_competitor_id": "200880",
+          "fis_code": "3520064",
+          "name": "OGLAGO Amed",
+          "nation": "TUR"
+        },
+        {
+          "place": 19,
+          "fis_competitor_id": "225381",
+          "fis_code": "3070002",
+          "name": "GRONLUND Timo Juhani",
+          "nation": "BOL"
+        },
+        {
+          "place": 20,
+          "fis_competitor_id": "144795",
+          "fis_code": "3230069",
+          "name": "ANGELIS Apostolos",
+          "nation": "GRE"
+        },
+        {
+          "place": 21,
+          "fis_competitor_id": "235049",
+          "fis_code": "3550231",
+          "name": "KRAMPE Bruno",
+          "nation": "LAT"
+        },
+        {
+          "place": 22,
+          "fis_competitor_id": "238187",
+          "fis_code": "3030033",
+          "name": "SAUMA Mateo Lorenzo",
+          "nation": "ARG"
+        },
+        {
+          "place": 23,
+          "fis_competitor_id": "270713",
+          "fis_code": "3550274",
+          "name": "CIRCENS Indrikis Ints",
+          "nation": "LAT"
+        },
+        {
+          "place": 24,
+          "fis_competitor_id": "204270",
+          "fis_code": "3040131",
+          "name": "BURTON Liam",
+          "nation": "AUS"
+        },
+        {
+          "place": 25,
+          "fis_competitor_id": "193958",
+          "fis_code": "3230106",
+          "name": "TSOUREKAS Nikolaos",
+          "nation": "GRE"
+        },
+        {
+          "place": 26,
+          "fis_competitor_id": "253731",
+          "fis_code": "3170078",
+          "name": "KRISTENSEN Emil",
+          "nation": "DEN"
+        },
+        {
+          "place": 27,
+          "fis_competitor_id": "269371",
+          "fis_code": "3130015",
+          "name": "LEE Chieh-Han",
+          "nation": "TPE"
+        },
+        {
+          "place": 28,
+          "fis_competitor_id": "266288",
+          "fis_code": "10000570",
+          "name": "ALIREZA Rakan",
+          "nation": "KSA"
+        },
+        {
+          "place": 29,
+          "fis_competitor_id": "194537",
+          "fis_code": "3080019",
+          "name": "SANTOS Victor",
+          "nation": "BRA"
+        },
+        {
+          "place": 30,
+          "fis_competitor_id": "267252",
+          "fis_code": "3780114",
+          "name": "GRAZYS Matas",
+          "nation": "LTU"
+        },
+        {
+          "place": 31,
+          "fis_competitor_id": "267262",
+          "fis_code": "3780115",
+          "name": "JONIKAS Daujotas",
+          "nation": "LTU"
+        },
+        {
+          "place": 32,
+          "fis_competitor_id": "277324",
+          "fis_code": "3240051",
+          "name": "FERBAR Csongor",
+          "nation": "HUN"
+        },
+        {
+          "place": 33,
+          "fis_competitor_id": "217221",
+          "fis_code": "3260074",
+          "name": "SAVEHSHEMSHAKI Danyal",
+          "nation": "IRI"
+        },
+        {
+          "place": 34,
+          "fis_competitor_id": "202814",
+          "fis_code": "3080022",
+          "name": "BOMFIM Rhaick",
+          "nation": "BRA"
+        },
+        {
+          "place": 35,
+          "fis_competitor_id": "273775",
+          "fis_code": "3720042",
+          "name": "ARIUNJARGAL Khuslen",
+          "nation": "MGL"
+        },
+        {
+          "place": 36,
+          "fis_competitor_id": "240034",
+          "fis_code": "3260121",
+          "name": "TIR Mahdi",
+          "nation": "IRI"
+        },
+        {
+          "place": 37,
+          "fis_competitor_id": "260637",
+          "fis_code": "3540025",
+          "name": "CORONA Allan",
+          "nation": "MEX"
+        },
+        {
+          "place": 38,
+          "fis_competitor_id": "274818",
+          "fis_code": "3570009",
+          "name": "SMITH Matthew",
+          "nation": "RSA"
+        },
+        {
+          "place": 39,
+          "fis_competitor_id": "283431",
+          "fis_code": "3620052",
+          "name": "LUNDUP Stanzin",
+          "nation": "IND"
+        },
+        {
+          "place": 40,
+          "fis_competitor_id": "266635",
+          "fis_code": "3100602",
+          "name": "MALLETT Theo",
+          "nation": "HAI"
+        },
+        {
+          "place": 41,
+          "fis_competitor_id": "278577",
+          "fis_code": "3310093",
+          "name": "TOSIC Andrija",
+          "nation": "SRB"
+        },
+        {
+          "place": 42,
+          "fis_competitor_id": "260925",
+          "fis_code": "3502414",
+          "name": "LUNDBLAD TOERMAE Rafael",
+          "nation": "COL"
+        },
+        {
+          "place": 42,
+          "fis_competitor_id": "283417",
+          "fis_code": "3620049",
+          "name": "NAMGAIL Padma",
+          "nation": "IND"
+        },
+        {
+          "place": 44,
+          "fis_competitor_id": "277573",
+          "fis_code": "3380079",
+          "name": "STIMAC Matija",
+          "nation": "CRO"
+        },
+        {
+          "place": 45,
+          "fis_competitor_id": "270987",
+          "fis_code": "3770033",
+          "name": "SAPARBEKOV Artur",
+          "nation": "KGZ"
+        },
+        {
+          "place": 46,
+          "fis_competitor_id": "270237",
+          "fis_code": "3900039",
+          "name": "NGOEICHAI Thanakorn",
+          "nation": "THA"
+        },
+        {
+          "place": 47,
+          "fis_competitor_id": "279299",
+          "fis_code": "3270023",
+          "name": "LONGRIDGE Dylan",
+          "nation": "IRL"
+        },
+        {
+          "place": 48,
+          "fis_competitor_id": "231114",
+          "fis_code": "3260102",
+          "name": "SEYD Seyed Ahmad Reza",
+          "nation": "IRI"
+        },
+        {
+          "place": 49,
+          "fis_competitor_id": "277575",
+          "fis_code": "3380080",
+          "name": "STEFANCIC Boris",
+          "nation": "CRO"
+        },
+        {
+          "place": 50,
+          "fis_competitor_id": "120620",
+          "fis_code": "3230055",
+          "name": "KARAMICHOS Ioannis",
+          "nation": "GRE"
+        },
+        {
+          "place": 51,
+          "fis_competitor_id": "75099",
+          "fis_code": "3260007",
+          "name": "MOGHDID Alireza",
+          "nation": "IRI"
+        },
+        {
+          "place": 52,
+          "fis_competitor_id": "249408",
+          "fis_code": "3770031",
+          "name": "RAKHMANBERDI UULU Musa",
+          "nation": "KGZ"
+        },
+        {
+          "place": 53,
+          "fis_competitor_id": "224366",
+          "fis_code": "3620034",
+          "name": "PARIHAR Shubam",
+          "nation": "IND"
+        },
+        {
+          "place": 54,
+          "fis_competitor_id": "184663",
+          "fis_code": "3110005",
+          "name": "FERNANDEZ Yonathan Jesus",
+          "nation": "CHI"
+        },
+        {
+          "place": 55,
+          "fis_competitor_id": "285649",
+          "fis_code": "3280011",
+          "name": "KERTESZ Attila Mihaly",
+          "nation": "ISR"
+        },
+        {
+          "place": 56,
+          "fis_competitor_id": "212508",
+          "fis_code": "3950004",
+          "name": "HUERTA OSORIO Jaime Luis",
+          "nation": "PER"
+        },
+        {
+          "place": 57,
+          "fis_competitor_id": "212964",
+          "fis_code": "3340014",
+          "name": "TAWK Samer",
+          "nation": "LBN"
+        },
+        {
+          "place": 58,
+          "fis_competitor_id": "267321",
+          "fis_code": "3340069",
+          "name": "TAWK Marcelino",
+          "nation": "LBN"
+        },
+        {
+          "place": 59,
+          "fis_competitor_id": "94992",
+          "fis_code": "3750007",
+          "name": "DAMJANOVSKI Darko",
+          "nation": "MKD"
+        },
+        {
+          "place": 60,
+          "fis_competitor_id": "281740",
+          "fis_code": "3450007",
+          "name": "SANCET Simon",
+          "nation": "SMR"
+        },
+        {
+          "place": 61,
+          "fis_competitor_id": "270986",
+          "fis_code": "3770032",
+          "name": "KADYROV Eldar",
+          "nation": "KGZ"
+        },
+        {
+          "place": 62,
+          "fis_competitor_id": "230294",
+          "fis_code": "3110018",
+          "name": "UBERUAGA Juan Luis",
+          "nation": "CHI"
+        },
+        {
+          "place": 63,
+          "fis_competitor_id": "200169",
+          "fis_code": "3230108",
+          "name": "PAPASIS Panagiotis",
+          "nation": "GRE"
+        },
+        {
+          "place": 64,
+          "fis_competitor_id": "285219",
+          "fis_code": "3380083",
+          "name": "PELKO Ivano",
+          "nation": "CRO"
+        },
+        {
+          "place": 65,
+          "fis_competitor_id": "270233",
+          "fis_code": "3900037",
+          "name": "BUNRIT Thanatip",
+          "nation": "THA"
+        },
+        {
+          "place": 66,
+          "fis_competitor_id": "240232",
+          "fis_code": "3540010",
+          "name": "MONTES DE OCA Pedro",
+          "nation": "MEX"
+        },
+        {
+          "place": 67,
+          "fis_competitor_id": "262415",
+          "fis_code": "3920034",
+          "name": "RACERO Guillermo",
+          "nation": "VEN"
+        },
+        {
+          "place": 68,
+          "fis_competitor_id": "280774",
+          "fis_code": "3340084",
+          "name": "TAWK Elie",
+          "nation": "LBN"
+        },
+        {
+          "place": 69,
+          "fis_competitor_id": "252503",
+          "fis_code": "3540023",
+          "name": "AYALA ZAVALETA Juan Carlos",
+          "nation": "MEX"
+        },
+        {
+          "place": 70,
+          "fis_competitor_id": "226389",
+          "fis_code": "3340021",
+          "name": "KEYROUZ Paul",
+          "nation": "LBN"
+        },
+        {
+          "place": 71,
+          "fis_competitor_id": "253494",
+          "fis_code": "3310085",
+          "name": "PAUNOVIC Djordje",
+          "nation": "SRB"
+        },
+        {
+          "place": 72,
+          "fis_competitor_id": "266364",
+          "fis_code": "3720041",
+          "name": "TSERENDENDEV Zolbayar",
+          "nation": "MGL"
+        },
+        {
+          "place": 73,
+          "fis_competitor_id": "259093",
+          "fis_code": "3960208",
+          "name": "MONCHABLON Tristan",
+          "nation": "DMA"
+        },
+        {
+          "place": 74,
+          "fis_competitor_id": "211760",
+          "fis_code": "3961101",
+          "name": "JUNGBLUTH RODRIGUEZ Klaus",
+          "nation": "ECU"
+        },
+        {
+          "place": 75,
+          "fis_competitor_id": "213982",
+          "fis_code": "3590003",
+          "name": "CABRITA Filipe",
+          "nation": "POR"
+        },
+        {
+          "place": 76,
+          "fis_competitor_id": "284491",
+          "fis_code": "3950012",
+          "name": "OLSGARD Victor Domingo",
+          "nation": "PER"
+        },
+        {
+          "place": 77,
+          "fis_competitor_id": "202253",
+          "fis_code": "3960900",
+          "name": "MORONGE Dennis",
+          "nation": "KEN"
+        },
+        {
+          "place": 78,
+          "fis_competitor_id": "256613",
+          "fis_code": "3920030",
+          "name": "ARTEAGA Eduardo",
+          "nation": "VEN"
+        },
+        {
+          "place": 79,
+          "fis_competitor_id": "220324",
+          "fis_code": "3540006",
+          "name": "PINEYRO Antonio",
+          "nation": "MEX"
+        },
+        {
+          "place": 80,
+          "fis_competitor_id": "224701",
+          "fis_code": "3960501",
+          "name": "LAU Nicholas",
+          "nation": "TTO"
+        },
+        {
+          "place": 81,
+          "fis_competitor_id": "280142",
+          "fis_code": "3110044",
+          "name": "CORNEJO Nicolas",
+          "nation": "CHI"
+        },
+        {
+          "place": 82,
+          "fis_competitor_id": "261065",
+          "fis_code": "3959207",
+          "name": "CROSETTO Frederick Arthur",
+          "nation": "MLT"
+        }
+      ]
+    }
+  ]
+}

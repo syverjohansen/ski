@@ -84,6 +84,8 @@ class FISResultsParser(HTMLParser):
         self.selected_race_label = ""
         self.has_rank_header = False
         self.has_sprint_final = False
+        self.excluded_qualification_rows: list[dict[str, str]] = []
+        self._classification_section = "main"
         self._heading: tuple[str, list[str]] | None = None
         self._option: tuple[str, bool, list[str]] | None = None
         self._row: dict[str, str] | None = None
@@ -116,6 +118,8 @@ class FISResultsParser(HTMLParser):
             self._capture = (tag, field, [])
 
     def handle_data(self, data: str) -> None:
+        if data.strip().casefold() == "did not qualify for final race":
+            self._classification_section = "qualification_only"
         if self._heading:
             self._heading[1].append(data)
         if self._option:
@@ -148,7 +152,10 @@ class FISResultsParser(HTMLParser):
                 self._row[field] = " ".join("".join(parts).split())
             self._capture = None
         if tag == "a" and self._row is not None:
-            self.rows.append(self._row)
+            if self._classification_section == "qualification_only":
+                self.excluded_qualification_rows.append(self._row)
+            else:
+                self.rows.append(self._row)
             self._row = None
 
     @property
@@ -252,6 +259,8 @@ def validate_official_classification(html: bytes, gap: ScheduleRace) -> None:
             raise BackfillError(
                 "FIS selected race does not match the scheduled date and sex"
             )
+    if page.selected_race_label.rsplit("|", 1)[-1].strip().endswith("QUA"):
+        raise BackfillError("qualification is a separate race; cannot accept it as a main result")
     if gap.distance == "Sprint":
         if (
             "Sprint Final" not in page.selected_race_label
@@ -366,6 +375,7 @@ def acquire_backfill(
 
     all_rows: list[dict[str, object]] = []
     evidence: list[RaceEvidence] = []
+    qualification_races: list[dict[str, object]] = []
     for gap in audit.missing:
         validate_results_url(gap.results_url)
         source_url = gap.results_url
@@ -383,6 +393,14 @@ def acquire_backfill(
             output_dir / "sources" / f"{gap.sex}-{gap.season}-{gap.race:03d}.html",
             html.decode("utf-8"),
         )
+        # Full qualification fields have their own date, distance and source ID.
+        # Keep them outside the main-race CSV and Elo replay boundary.
+        if parse_fis_page(html).excluded_qualification_rows:
+            from cross_country_qualification_results import acquire_qualifications
+
+            qualification_races.extend(acquire_qualifications(
+                html, source_url, fetcher=fetcher, output_dir=output_dir
+            ))
         parsed = parse_classified_results(html)
         rows = [
             {
@@ -410,6 +428,12 @@ def acquire_backfill(
         )
 
     _atomic_text(output_dir / "results.csv", _csv_text(all_rows))
+    if qualification_races:
+        from cross_country_qualification_results import merge_qualifications
+
+        _atomic_text(output_dir / "qualification_results.json", json.dumps(
+            merge_qualifications([], qualification_races), indent=2, ensure_ascii=False
+        ) + "\n")
     report: dict[str, object] = {
         "schema_version": "nordicnumbers.cross-country-results-backfill/v1",
         "as_of": as_of.isoformat(),
@@ -418,6 +442,7 @@ def acquire_backfill(
         "acquired_race_count": len(evidence),
         "acquired_result_rows": len(all_rows),
         "identity_status": "unmapped",
+        "qualification_race_ids": sorted({r["fis_race_id"] for r in qualification_races}),
         "races": [asdict(item) for item in evidence],
     }
     _atomic_text(
