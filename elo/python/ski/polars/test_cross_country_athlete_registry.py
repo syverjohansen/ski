@@ -294,3 +294,90 @@ class ReviewedLocalAliasTests(unittest.TestCase):
         with self.assertRaises(ValueError):group_resolved_results([],event_fields=(),result_fields=('Place',))
         self.assertIsNone(lookup(self.people(),sex='M',fis_competitor_id='18928'))
         with self.assertRaises(RegistryConflict):lookup(self.people(),sex='M',canonical_athlete_id='18928',fis_code='DIFFERENT')
+
+
+class ReviewedFisSourceAliasTests(unittest.TestCase):
+    def people(self):
+        return [dict(sex="M",canonical_athlete_id="100",fis_competitor_id="211475",fis_code="3250038",display_name="Snorri Einarsson")]
+
+    def test_both_profiles_both_codes_and_exact_historical_pairs(self):
+        rows=self.people()
+        for field,value in [("fis_competitor_id","211475"),("fis_competitor_id","110464"),("fis_code","3250038"),("fis_code","3420468")]:
+            self.assertEqual(lookup(rows,sex="M",**{field:value}),rows[0])
+        for native,code in [("211475","3250038"),("211475","3420468"),("110464","3420468")]:
+            self.assertEqual(lookup(rows,sex="M",fis_competitor_id=native,fis_code=code),rows[0])
+        self.assertEqual(canonical_view(rows),rows)
+        from cross_country_athlete_registry import FIS_SOURCE_ALIASES
+        self.assertEqual({(a["fis_competitor_id"],a["fis_code"]) for a in FIS_SOURCE_ALIASES}, {("211475","3250038"),("211475","3420468"),("110464","3420468")})
+        self.assertTrue(all(a["evidence"] for a in FIS_SOURCE_ALIASES))
+
+    def test_conflicting_person_and_unreviewed_pair_rejected(self):
+        for query in [dict(fis_competitor_id="110464",fis_code="3250038"),dict(fis_competitor_id="999",fis_code="3420468"),dict(fis_competitor_id="211475",fis_code="999"),dict(fis_competitor_id="110464",canonical_athlete_id="99")]:
+            with self.assertRaises(RegistryConflict): lookup(self.people(),sex="M",**query)
+        with self.assertRaises(RegistryConflict): lookup(self.people(),sex="L",fis_code="3420468")
+        other=dict(sex="M",canonical_athlete_id="99",fis_competitor_id="110464",fis_code="123")
+        with self.assertRaises(RegistryConflict):lookup(self.people()+[other],sex="M",fis_code="3420468")
+        from cross_country_athlete_registry import FIS_SOURCE_ALIASES
+        aliases=[*FIS_SOURCE_ALIASES,dict(FIS_SOURCE_ALIASES[0],canonical_athlete_id="99")]
+        with self.assertRaises(RegistryConflict):lookup(self.people(),sex="M",fis_code="3420468",source_aliases=aliases)
+
+    def test_same_event_dedup_retains_original_provider_provenance(self):
+        from cross_country_athlete_registry import group_resolved_results
+        sources=[]
+        for native,code in [("211475","3420468"),("110464","3420468")]:
+            person=lookup(self.people(),sex="M",fis_competitor_id=native,fis_code=code)
+            sources.append(dict(Sex="M",ID=person["canonical_athlete_id"],Event="fixture-race",Place="10",native=native,code=code))
+        groups=group_resolved_results(sources,event_fields=("Event",),result_fields=("Place",))
+        self.assertEqual(len(groups),1);self.assertEqual(groups[0]["source_rows"],sources)
+        self.assertEqual([r["native"] for r in groups[0]["source_rows"]],["211475","110464"])
+
+
+class ReviewedFisConsumerTests(unittest.TestCase):
+    def test_prediction_consumer_uses_same_existing_rating_row(self):
+        class Athlete(tuple):
+            fis_competitor_id="110464"
+            fis_code="3420468"
+        class Scores:
+            def to_dict(self, orient):
+                return [dict(ID="100",Skier="Accepted name",Nation="Norway",Elo=1450)]
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            people=ReviewedFisSourceAliasTests().people()
+            with (root/legacy.REGISTRY).open("w",newline="") as f:
+                w=csv.DictWriter(f,list(people[0]));w.writeheader();w.writerows(people)
+            (root/"fis_identity_aliases.csv").write_text("sex,fis_code,fis_competitor_id,fis_name,canonical_id\n")
+            result=legacy.prediction_identity(Athlete(("Captured old name","Norway")),Scores(),"men",root,"2011-11-21")
+            self.assertEqual(result,dict(ID="100",Skier="Accepted name",Nation="Norway",Elo=1450))
+            Athlete.fis_code="3250038"
+            with self.assertRaises(legacy.PredictionIdentityHold):
+                legacy.prediction_identity(Athlete(("Name","Norway")),Scores(),"men",root,"2011-11-21",allow_unrated=False)
+
+    def test_results_consumer_preserves_raw_pair_and_single_primary_binding(self):
+        import cross_country_results_identity as identities
+        with tempfile.TemporaryDirectory() as tmp:
+            output=Path(tmp)/"out"
+            root=Path(tmp)/"inputs";root.mkdir()
+            def write(name,rows,fields=None):
+                path=root/name
+                with path.open("w",newline="") as f:
+                    w=csv.DictWriter(f,fields or list(rows[0]));w.writeheader();w.writerows(rows)
+                return path
+            men=write("men.csv",[dict(ID="100",Skier="Accepted name",Nation="Norway",Date="2011-01-01")])
+            women=write("ladies.csv",[],["ID","Skier","Nation","Date"])
+            write(legacy.REGISTRY,ReviewedFisSourceAliasTests().people())
+            aliases=write("aliases.csv",[],["sex","fis_code","fis_competitor_id","fis_name","canonical_id"])
+            results=write("source.csv",[dict(sex="M",fis_competitor_id=native,fis_code=code,name="Snorri Einarsson",nation="NOR",date=day) for native,code,day in [("110464","3420468","2011-11-20"),("211475","3420468","2011-01-01"),("211475","3250038","2020-01-01")]])
+            old=identities.load_nation_names
+            nation= root/"nations.json";nation.write_text('{"nations":[{"code":"NOR","name":"Norway"}]}')
+            identities.load_nation_names=lambda:old(nation)
+            try:
+                report=identities.map_identities(results=results,men_chrono=men,ladies_chrono=women,aliases_path=aliases,output_dir=output)
+            finally:identities.load_nation_names=old
+            persisted=legacy.read_registry(output/legacy.REGISTRY)
+            self.assertEqual(len(persisted),1)
+            self.assertEqual((persisted[0]["fis_competitor_id"],persisted[0]["fis_code"],persisted[0]["canonical_athlete_id"]),("211475","3250038","100"))
+            with (output/"mapped_results.csv").open() as handle:
+                mapped=list(csv.DictReader(handle))
+            self.assertEqual(len(mapped),3)
+            self.assertEqual([(r["fis_competitor_id"],r["fis_code"]) for r in mapped],[("110464","3420468"),("211475","3420468"),("211475","3250038")])
+            self.assertEqual((mapped[0]["fis_competitor_id"],mapped[0]["fis_code"],mapped[0]["canonical_athlete_id"]),("110464","3420468","100"))

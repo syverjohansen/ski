@@ -307,7 +307,7 @@ def map_identities(
     prediction_identities = load_prediction_identities(prediction_ledger)
     nation_names = load_nation_names()
     mapped_rows: list[dict[str, str]] = []
-    identity_rows: dict[tuple[str, str], dict[str, str]] = {}
+    identity_rows: dict[tuple[str, ...], dict[str, str]] = {}
     method_counts: dict[str, int] = defaultdict(int)
     review_required: dict[tuple[str, str], dict[str, object]] = {}
     unresolved = 0
@@ -321,10 +321,16 @@ def map_identities(
             if sex not in {"M", "L"} or not competitor_id or not fis_code or not fis_name:
                 raise IdentityError(f"{results}:{row_number}: incomplete FIS identity")
 
-            if any(r["sex"] == sex and r["fis_competitor_id"] == competitor_id and r["fis_code"] != fis_code for r in persisted):
+            from cross_country_athlete_registry import reviewed_fis_binding, RegistryConflict
+            try:
+                reviewed_binding = reviewed_fis_binding(persisted, sex=sex,
+                    fis_competitor_id=competitor_id, fis_code=fis_code)
+            except RegistryConflict as error:
+                raise IdentityError(str(error)) from error
+            if reviewed_binding is None and any(r["sex"] == sex and r["fis_competitor_id"] == competitor_id and r["fis_code"] != fis_code for r in persisted):
                 raise IdentityError(f"Persisted FIS page changed code: {sex}/{competitor_id}")
             archive_metadata = {}
-            binding = persisted_by_code.get((sex, fis_code))
+            binding = reviewed_binding or persisted_by_code.get((sex, fis_code))
             alias = aliases.get((sex, fis_code))
             if binding and alias and binding["canonical_athlete_id"] != alias.canonical_id:
                 raise IdentityError(f"Persisted FIS binding conflicts with reviewed alias: {sex}/{fis_code}")
@@ -421,7 +427,7 @@ def map_identities(
             }
             mapped_rows.append(mapped)
             method_counts[method] += 1
-            identity_key = (sex, competitor_id)
+            identity_key = (sex, competitor_id, fis_code) if reviewed_binding is not None else (sex, competitor_id)
             identity = {
                 "sex": sex,
                 "fis_competitor_id": competitor_id,
@@ -436,7 +442,10 @@ def map_identities(
             if previous and previous != identity:
                 raise IdentityError(f"conflicting identity rows for {identity_key}")
             identity_rows[identity_key] = identity
-            previous_binding = bindings.get((sex, fis_code))
+            # Persist the one primary binding; raw rows and identity-map retain
+            # their exact historical source pair and evidence.
+            binding_code = reviewed_binding["fis_code"] if reviewed_binding is not None else fis_code
+            previous_binding = bindings.get((sex, binding_code))
             if previous_binding and previous_binding["canonical_athlete_id"] != canonical.athlete_id:
                 raise IdentityError(f"FIS binding changed: {sex}/{fis_code}")
             previous_binding = previous_binding or {}
@@ -450,8 +459,10 @@ def map_identities(
                     if Path(path).name == archive_metadata.get("identity_archive_source")
                 },
             }
-            bindings[(sex, fis_code)] = {
+            bindings[(sex, binding_code)] = {
                 **identity,
+                "fis_competitor_id": reviewed_binding["fis_competitor_id"] if reviewed_binding is not None else competitor_id,
+                "fis_code": binding_code,
                 "binding_date": previous_binding.get("binding_date") or row.get("date", ""),
                 "binding_method": previous_binding.get("binding_method") or previous_binding.get("identity_match_method") or method,
                 "binding_evidence": previous_binding.get("binding_evidence") or json.dumps(evidence, sort_keys=True),

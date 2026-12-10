@@ -218,7 +218,12 @@ def prediction_identity(
     code = getattr(athlete, "fis_code", "")
     page = getattr(athlete, "fis_competitor_id", "")
     registry = read_registry(root / REGISTRY)
-    stable = [
+    from cross_country_athlete_registry import reviewed_fis_binding, RegistryConflict
+    try:
+        reviewed = reviewed_fis_binding(registry, sex=sex, fis_competitor_id=page, fis_code=code)
+    except RegistryConflict as error:
+        identity_hold(str(error))
+    stable = [reviewed] if reviewed is not None else [
         r
         for r in registry
         if r["sex"] == sex
@@ -244,7 +249,10 @@ def prediction_identity(
     }
     if len(bound_ids) > 1:
         identity_hold(f"Conflicting prediction bindings: {sex}/{name}")
-    if code and any(r["fis_code"] != code for r in stable + aliases):
+    if code and (any(r["fis_code"] != code for r in stable if reviewed is None)
+                 or any(r["fis_code"] != code and not (
+                     reviewed is not None and r["canonical_id"] == reviewed["canonical_athlete_id"])
+                        for r in aliases)):
         identity_hold(f"Prediction FIS code changed: {sex}/{name}")
     records = scores.to_dict("records")
     by_id = {str(r["ID"]).removesuffix(".0"): r for r in records}

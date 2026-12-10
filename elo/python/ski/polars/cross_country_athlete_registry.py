@@ -188,6 +188,66 @@ LOCAL_ID_ALIASES = (
 )
 
 
+
+# User-reviewed provider history, not a numeric-code or nationality inference.
+# Each exact source pair retains its own witness; the CSV holds one current pair.
+FIS_SOURCE_ALIASES = (
+    dict(sector="CC", sex="M", fis_competitor_id="211475", fis_code="3420468",
+         canonical_athlete_id="100", primary_competitor_id="211475", primary_code="3250038",
+         evidence="audit/xc-results-first-ten-seasons-20261210/user-confirmed-snorri-profiles.json#race17509"),
+    dict(sector="CC", sex="M", fis_competitor_id="110464", fis_code="3420468",
+         canonical_athlete_id="100", primary_competitor_id="211475", primary_code="3250038",
+         evidence="audit/xc-results-first-ten-seasons-20261210/user-confirmed-snorri-profiles.json#race19174"),
+    dict(sector="CC", sex="M", fis_competitor_id="211475", fis_code="3250038",
+         canonical_athlete_id="100", primary_competitor_id="211475", primary_code="3250038",
+         evidence="audit/xc-results-first-ten-seasons-20261210/user-confirmed-snorri-profiles.json#primary_own_profile"),
+)
+
+
+def _fis_source_binding(rows, identifiers, *, sex, sector, source_aliases=None):
+    aliases = FIS_SOURCE_ALIASES if source_aliases is None else source_aliases
+    index = {}
+    fields = {"sector", "sex", "fis_competitor_id", "fis_code", "canonical_athlete_id",
+              "primary_competitor_id", "primary_code", "evidence"}
+    for alias in aliases:
+        if set(alias) != fields or not alias["evidence"]:
+            raise RegistryConflict("source alias requires exact fields and reviewed evidence")
+        _scope(alias)
+        for field in fields - {"sector", "sex", "evidence"}:
+            if not isinstance(alias[field], str) or not re.fullmatch(
+                    r"-?[0-9]+" if field == "canonical_athlete_id" else r"[0-9]+", alias[field]):
+                raise RegistryConflict("invalid reviewed source alias identifier")
+        person = (alias["sector"], alias["sex"], alias["canonical_athlete_id"])
+        for field in ("fis_competitor_id", "fis_code"):
+            # FIS IDs are provider-global; sex remains an explicit check below.
+            key = (alias["sector"], field, alias[field])
+            if key in index and index[key] != person:
+                raise RegistryConflict("source alias maps one provider ID to different people")
+            index[key] = person
+            for row in rows:
+                if _scope(row)[0] == alias["sector"] and row.get(field) == alias[field] and (
+                        row["sex"], row.get("canonical_athlete_id")) != person[1:]:
+                    raise RegistryConflict("reviewed source alias conflicts with registry binding")
+    supplied = {f: identifiers[f] for f in ("fis_competitor_id", "fis_code") if identifiers.get(f)}
+    if not supplied:
+        return None
+    relevant = [a for a in aliases if a["sector"] == sector and
+                any(a[f] == value for f, value in supplied.items())]
+    if not relevant:
+        return None
+    matches = [a for a in relevant if a["sex"] == sex and all(a[f] == value for f, value in supplied.items())]
+    if not matches:
+        raise RegistryConflict("unreviewed source native/code/sex combination")
+    people = {(a["canonical_athlete_id"], a["primary_competitor_id"], a["primary_code"]) for a in matches}
+    if len(people) != 1:
+        raise RegistryConflict("ambiguous reviewed source identity")
+    local_id, native, code = people.pop()
+    targets = [r for r in rows if _scope(r) == (sector, sex) and r.get("canonical_athlete_id") == local_id]
+    if len(targets) != 1 or (targets[0].get("fis_competitor_id"), targets[0].get("fis_code")) != (native, code):
+        raise RegistryConflict("reviewed source alias requires the exact current registry binding")
+    return targets[0]
+
+
 def _local_alias_map(aliases=None):
     aliases = LOCAL_ID_ALIASES if aliases is None else aliases
     mapping = {}
@@ -250,12 +310,34 @@ def group_resolved_results(rows, *, event_fields, result_fields, aliases=None):
     return list(groups.values())
 
 
-def lookup(rows, *, sex, sector="CC", **identifiers):
+def reviewed_fis_binding(rows, *, sex, fis_competitor_id="", fis_code="", sector="CC"):
+    """Return one primary binding only for an exact reviewed provider alias.
+
+    Raw result/profile identifiers remain unchanged in source records. Callers
+    use this binding for identity, never to replace the captured provider pair.
+    """
+    validate_rows(rows)
+    binding = _fis_source_binding(rows, dict(fis_competitor_id=fis_competitor_id,
+                                  fis_code=fis_code), sex=sex, sector=sector)
+    return dict(binding) if binding is not None else None
+
+
+def lookup(rows, *, sex, sector="CC", source_aliases=None, **identifiers):
     """Exact, namespaced ID lookup; never use display names or fuzzy aliases."""
     validate_rows(rows)
     if set(identifiers) - set(IDENTIFIERS) or not any(identifiers.values()):
         raise ValueError("lookup requires known identifier kinds")
     identifiers = dict(identifiers)
+    source_binding = _fis_source_binding(rows, identifiers, sex=sex, sector=sector,
+                                         source_aliases=source_aliases)
+    if source_binding is not None:
+        for field in ("fis_competitor_id", "fis_code"):
+            if identifiers.get(field):
+                identifiers[field] = source_binding[field]
+        if identifiers.get("canonical_athlete_id") and resolve_local_id(
+                identifiers["canonical_athlete_id"], sex=sex, sector=sector) != source_binding["canonical_athlete_id"]:
+            raise RegistryConflict("reviewed provider alias disagrees with requested local identity")
+        identifiers["canonical_athlete_id"] = source_binding["canonical_athlete_id"]
     for field in ("canonical_athlete_id", "firstskisport_id"):
         if identifiers.get(field):
             old = identifiers[field]
