@@ -238,3 +238,59 @@ class LocalIDNamespaceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class ReviewedLocalAliasTests(unittest.TestCase):
+    def people(self):
+        return [dict(sex='M', canonical_athlete_id='12652', firstskisport_id='12652',
+                     display_name='Zhandui Ciren', country='China', fis_competitor_id='235439', fis_code='3120185'),
+                dict(sex='M', canonical_athlete_id='18928', firstskisport_id='18928',
+                     display_name='Cirenzhandui ??', country='China'),
+                dict(sex='L', canonical_athlete_id='3467', firstskisport_id='3467',
+                     display_name='Polina Seronosova', country='Belarus', fis_competitor_id='215892', fis_code='3665121'),
+                dict(sex='L', canonical_athlete_id='-201564', firstskisport_id='',
+                     display_name='Polina Seronosova', country='Russia')]
+
+    def test_existing_and_canonical_lookup_preserves_all_source_rows(self):
+        from copy import deepcopy
+        from cross_country_athlete_registry import resolve_local_id
+        rows = self.people(); before = deepcopy(rows)
+        for sex, old, target in [('M','18928','12652'),('L','-201564','3467')]:
+            self.assertEqual(resolve_local_id(old, sex=sex), target)
+            self.assertEqual(lookup(rows, sex=sex, canonical_athlete_id=old),
+                             lookup(rows, sex=sex, canonical_athlete_id=target))
+        self.assertEqual(lookup(rows, sex='M', firstskisport_id='18928')['canonical_athlete_id'], '12652')
+        self.assertEqual(rows, before)
+        self.assertEqual(len(canonical_view(rows)), 2)
+
+    def test_alias_upsert_keeps_canonical_id_and_legacy_record(self):
+        rows = self.people(); old = dict(rows[1]); updated = upsert(rows, old)
+        self.assertEqual(len(updated), 4)
+        self.assertEqual(updated[1], old)
+        self.assertEqual(updated[0]['canonical_athlete_id'], '12652')
+        self.assertEqual(updated[0]['display_name'], 'Zhandui Ciren')
+        self.assertEqual(upsert(updated, old), updated)
+
+    def test_cycle_collision_sector_and_self_rejection(self):
+        from cross_country_athlete_registry import resolve_local_id
+        a = dict(sector='CC',sex='M',legacy_local_id='1',canonical_local_id='2',evidence='user-decision')
+        for aliases in [[a,dict(a,canonical_local_id='3')], [a,dict(a,legacy_local_id='2',canonical_local_id='1')], [dict(a,canonical_local_id='1')]]:
+            with self.assertRaises(RegistryConflict): resolve_local_id('1', sex='M', aliases=aliases)
+        self.assertEqual(resolve_local_id('18928', sex='L'), '18928')
+        self.assertEqual(resolve_local_id('18928', sex='M', sector='AL'), '18928')
+
+    def test_same_event_one_group_retains_both_provenances(self):
+        from cross_country_athlete_registry import group_resolved_results
+        a = dict(Sex='M',ID='12652',Date='2022-02-11',Event='OWG-15C',Place='63',status='FINISHED',source='old.csv:1')
+        b = dict(a,ID='18928',source='other.csv:2')
+        groups = group_resolved_results([a,b],event_fields=('Date','Event'),result_fields=('Place','status'))
+        self.assertEqual(len(groups),1);self.assertEqual(groups[0]['canonical_local_id'],'12652')
+        self.assertEqual(groups[0]['source_rows'],[a,b])
+        with self.assertRaises(RegistryConflict):
+            group_resolved_results([a,dict(b,Place='62')],event_fields=('Date','Event'),result_fields=('Place','status'))
+        self.assertEqual(len(group_resolved_results([a,dict(b,Date='2022-02-12')],event_fields=('Date','Event'),result_fields=('Place','status'))),2)
+
+    def test_declared_event_key_required_and_source_ids_not_guessed(self):
+        from cross_country_athlete_registry import group_resolved_results
+        with self.assertRaises(ValueError):group_resolved_results([],event_fields=(),result_fields=('Place',))
+        self.assertIsNone(lookup(self.people(),sex='M',fis_competitor_id='18928'))
+        with self.assertRaises(RegistryConflict):lookup(self.people(),sex='M',canonical_athlete_id='18928',fis_code='DIFFERENT')

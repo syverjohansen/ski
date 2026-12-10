@@ -161,7 +161,93 @@ def load_registry(path: Path):
 def canonical_view(rows):
     """Existing XC callers receive only complete historical/FIS bindings."""
     validate_rows(rows)
-    return [dict(r) for r in rows if _scope(r)[0] == "CC" and r.get("canonical_athlete_id") and r.get("fis_code")]
+    result = []
+    for row in rows:
+        if _scope(row)[0] != "CC" or not row.get("canonical_athlete_id") or not row.get("fis_code"):
+            continue
+        canonical = resolve_local_id(row["canonical_athlete_id"], sex=row["sex"], sector=_scope(row)[0])
+        if canonical != row["canonical_athlete_id"]:
+            target = lookup(rows, sex=row["sex"], sector=_scope(row)[0], canonical_athlete_id=canonical)
+            if target is None:
+                raise RegistryConflict("reviewed local alias target missing from registry")
+            if any(row.get(f) and target.get(f) and row[f] != target[f]
+                   for f in ("fis_competitor_id", "fis_code", "flgr_competitor_id")):
+                raise RegistryConflict("local alias disagrees with provider identity")
+            continue
+        result.append(dict(row))
+    return result
+
+
+# Reviewed local aliases retain the original CSV/history rows. These are local
+# identity decisions, never a provider-ID or name-derived inference.
+LOCAL_ID_ALIASES = (
+    dict(sector="CC", sex="M", legacy_local_id="18928", canonical_local_id="12652",
+         evidence="audit/xc-duplicate-id-investigation-20261210/user-confirmed-duplicates.json#M18928"),
+    dict(sector="CC", sex="L", legacy_local_id="-201564", canonical_local_id="3467",
+         evidence="audit/xc-duplicate-id-investigation-20261210/user-confirmed-duplicates.json#L-201564"),
+)
+
+
+def _local_alias_map(aliases=None):
+    aliases = LOCAL_ID_ALIASES if aliases is None else aliases
+    mapping = {}
+    for row in aliases:
+        if set(row) != {"sector", "sex", "legacy_local_id", "canonical_local_id", "evidence"}:
+            raise RegistryConflict("unexpected local alias fields")
+        _scope(row)
+        if not row["evidence"] or any(not re.fullmatch(r"-?[0-9]+", row[f])
+                                      for f in ("legacy_local_id", "canonical_local_id")):
+            raise RegistryConflict("local alias requires exact IDs and reviewed evidence")
+        key = (row["sector"], row["sex"], row["legacy_local_id"])
+        if key in mapping:
+            raise RegistryConflict("duplicate/conflicting local alias")
+        mapping[key] = row["canonical_local_id"]
+    for sector, sex, start in mapping:
+        seen = set()
+        current = start
+        while (sector, sex, current) in mapping:
+            if current in seen:
+                raise RegistryConflict("cyclic local identity alias")
+            seen.add(current)
+            current = mapping[(sector, sex, current)]
+    return mapping
+
+
+def resolve_local_id(local_id, *, sex, sector="CC", aliases=None):
+    """Resolve a reviewed local alias without changing any stored source ID."""
+    _scope(dict(sector=sector, sex=sex))
+    if not isinstance(local_id, str) or not re.fullmatch(r"-?[0-9]+", local_id):
+        raise ValueError("local ID must retain its explicit integer namespace")
+    mapping = _local_alias_map(aliases)
+    while (sector, sex, local_id) in mapping:
+        local_id = mapping[(sector, sex, local_id)]
+    return local_id
+
+
+def group_resolved_results(rows, *, event_fields, result_fields, aliases=None):
+    """One identity/event group, retaining every original row as provenance.
+
+    Callers declare the physical event and result fields. Conflicting duplicate
+    results fail; dates, places and ratings are never repaired or recalculated.
+    """
+    if not event_fields or not result_fields or {"ID", "Sex"} & set(event_fields):
+        raise ValueError("explicit physical-event and result comparison fields required")
+    _local_alias_map(aliases)
+    groups = {}
+    for row in rows:
+        if any(f not in row for f in (*event_fields, *result_fields, "ID", "Sex")):
+            raise ValueError("missing declared result identity/event fields")
+        sector = row.get("sector", "CC")
+        local_id = resolve_local_id(row["ID"], sex=row["Sex"], sector=sector, aliases=aliases)
+        key = (sector, row["Sex"], local_id, *(row[f] for f in event_fields))
+        result = tuple(row[f] for f in result_fields)
+        if key in groups and groups[key]["result"] != result:
+            raise RegistryConflict("reviewed aliases have conflicting same-event results")
+        group = groups.setdefault(key, dict(sector=sector, sex=row["Sex"],
+            canonical_local_id=local_id, event={f: row[f] for f in event_fields},
+            result=result, source_rows=[]))
+        group["source_rows"].append(dict(row))
+    return list(groups.values())
 
 
 def lookup(rows, *, sex, sector="CC", **identifiers):
@@ -169,6 +255,17 @@ def lookup(rows, *, sex, sector="CC", **identifiers):
     validate_rows(rows)
     if set(identifiers) - set(IDENTIFIERS) or not any(identifiers.values()):
         raise ValueError("lookup requires known identifier kinds")
+    identifiers = dict(identifiers)
+    for field in ("canonical_athlete_id", "firstskisport_id"):
+        if identifiers.get(field):
+            old = identifiers[field]
+            resolved = resolve_local_id(old, sex=sex, sector=sector)
+            if resolved != old:
+                if identifiers.get("canonical_athlete_id") and resolve_local_id(
+                        identifiers["canonical_athlete_id"], sex=sex, sector=sector) != resolved:
+                    raise RegistryConflict("conflicting historical alias identifiers")
+                identifiers.pop(field, None)
+                identifiers["canonical_athlete_id"] = resolved
     query = dict(identifiers, sex=sex, sector=sector)
     keys = _keys(query)
     for row in rows:
@@ -202,6 +299,13 @@ def upsert(rows, incoming):
     current = lookup(rows, sex=sex, sector=sector, **ids)
     if current is None:
         return validate_rows([*(dict(r) for r in rows), dict(incoming)])
+    for field in ("canonical_athlete_id", "firstskisport_id"):
+        if incoming.get(field):
+            resolved = resolve_local_id(incoming[field], sex=sex, sector=sector)
+            if resolved != incoming[field]:
+                incoming[field] = current.get(field) or resolved
+                if incoming.get("display_name") and current.get("display_name"):
+                    incoming["display_name"] = current["display_name"]
     merged = dict(current)
     notes = _merge_notes(current.get("notes", ""), incoming.get("notes", ""))
     aliases = list(dict.fromkeys([*_aliases(current), *_aliases(incoming)]))
