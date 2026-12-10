@@ -311,6 +311,13 @@ class ReviewedFisSourceAliasTests(unittest.TestCase):
         self.assertEqual({(a["fis_competitor_id"],a["fis_code"]) for a in FIS_SOURCE_ALIASES}, {("211475","3250038"),("211475","3420468"),("110464","3420468")})
         self.assertTrue(all(a["evidence"] for a in FIS_SOURCE_ALIASES))
 
+    def test_existing_historical_registry_dictionary_remains_compatible(self):
+        rows=self.people();rows[0]["fis_code"]="3420468"
+        before=[dict(r) for r in rows]
+        self.assertEqual(lookup(rows,sex="M",fis_competitor_id="211475",fis_code="3250038"),rows[0])
+        self.assertEqual(lookup(rows,sex="M",fis_competitor_id="110464",fis_code="3420468"),rows[0])
+        self.assertEqual(canonical_view(rows),before);self.assertEqual(rows,before)
+
     def test_conflicting_person_and_unreviewed_pair_rejected(self):
         for query in [dict(fis_competitor_id="110464",fis_code="3250038"),dict(fis_competitor_id="999",fis_code="3420468"),dict(fis_competitor_id="211475",fis_code="999"),dict(fis_competitor_id="110464",canonical_athlete_id="99")]:
             with self.assertRaises(RegistryConflict): lookup(self.people(),sex="M",**query)
@@ -332,6 +339,14 @@ class ReviewedFisSourceAliasTests(unittest.TestCase):
         self.assertEqual([r["native"] for r in groups[0]["source_rows"]],["211475","110464"])
 
 
+def write_unified_snorri(root):
+    from cross_country_athlete_registry import SEED_FIELDS_WITH_LOCAL_ID
+    item={f:"" for f in SEED_FIELDS_WITH_LOCAL_ID}
+    item.update(Name="Snorri Einarsson",Country="Norway",Sex="M",LocalID="100",FirstSkiSportID="100",FIScompetitorID="211475",FIScode="3250038")
+    with (root/"athlete_registry.csv").open("w",newline="") as f:
+        w=csv.DictWriter(f,SEED_FIELDS_WITH_LOCAL_ID);w.writeheader();w.writerow(item)
+
+
 class ReviewedFisConsumerTests(unittest.TestCase):
     def test_prediction_consumer_uses_same_existing_rating_row(self):
         class Athlete(tuple):
@@ -342,7 +357,8 @@ class ReviewedFisConsumerTests(unittest.TestCase):
                 return [dict(ID="100",Skier="Accepted name",Nation="Norway",Elo=1450)]
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
-            people=ReviewedFisSourceAliasTests().people()
+            people=[dict(sex="M",canonical_athlete_id="10",fis_competitor_id="123",fis_code="3000001",display_name="Legacy unrelated")]
+            write_unified_snorri(root)
             with (root/legacy.REGISTRY).open("w",newline="") as f:
                 w=csv.DictWriter(f,list(people[0]));w.writeheader();w.writerows(people)
             (root/"fis_identity_aliases.csv").write_text("sex,fis_code,fis_competitor_id,fis_name,canonical_id\n")
@@ -352,7 +368,7 @@ class ReviewedFisConsumerTests(unittest.TestCase):
             with self.assertRaises(legacy.PredictionIdentityHold):
                 legacy.prediction_identity(Athlete(("Name","Norway")),Scores(),"men",root,"2011-11-21",allow_unrated=False)
 
-    def test_results_consumer_preserves_raw_pair_and_single_primary_binding(self):
+    def _results_consumer_fixture(self, stale):
         import cross_country_results_identity as identities
         with tempfile.TemporaryDirectory() as tmp:
             output=Path(tmp)/"out"
@@ -364,7 +380,10 @@ class ReviewedFisConsumerTests(unittest.TestCase):
                 return path
             men=write("men.csv",[dict(ID="100",Skier="Accepted name",Nation="Norway",Date="2011-01-01")])
             women=write("ladies.csv",[],["ID","Skier","Nation","Date"])
-            write(legacy.REGISTRY,ReviewedFisSourceAliasTests().people())
+            old_rows=[dict(sex="M",canonical_athlete_id="10",fis_competitor_id="123",fis_code="3000001",display_name="Legacy unrelated")]
+            if stale:old_rows.append(dict(old_rows[0],canonical_athlete_id="100",fis_competitor_id="211475",fis_code="3420468"))
+            write(legacy.REGISTRY,old_rows)
+            write_unified_snorri(root)
             aliases=write("aliases.csv",[],["sex","fis_code","fis_competitor_id","fis_name","canonical_id"])
             results=write("source.csv",[dict(sex="M",fis_competitor_id=native,fis_code=code,name="Snorri Einarsson",nation="NOR",date=day) for native,code,day in [("110464","3420468","2011-11-20"),("211475","3420468","2011-01-01"),("211475","3250038","2020-01-01")]])
             old=identities.load_nation_names
@@ -374,10 +393,54 @@ class ReviewedFisConsumerTests(unittest.TestCase):
                 report=identities.map_identities(results=results,men_chrono=men,ladies_chrono=women,aliases_path=aliases,output_dir=output)
             finally:identities.load_nation_names=old
             persisted=legacy.read_registry(output/legacy.REGISTRY)
-            self.assertEqual(len(persisted),1)
+            self.assertEqual(len(persisted),2)
+            self.assertTrue(any(r["canonical_athlete_id"]=="10" and r["fis_code"]=="3000001" for r in persisted))
+            persisted=[r for r in persisted if r["canonical_athlete_id"]=="100"]
             self.assertEqual((persisted[0]["fis_competitor_id"],persisted[0]["fis_code"],persisted[0]["canonical_athlete_id"]),("211475","3250038","100"))
             with (output/"mapped_results.csv").open() as handle:
                 mapped=list(csv.DictReader(handle))
             self.assertEqual(len(mapped),3)
             self.assertEqual([(r["fis_competitor_id"],r["fis_code"]) for r in mapped],[("110464","3420468"),("211475","3420468"),("211475","3250038")])
             self.assertEqual((mapped[0]["fis_competitor_id"],mapped[0]["fis_code"],mapped[0]["canonical_athlete_id"]),("110464","3420468","100"))
+
+    def test_results_consumer_preserves_raw_pair_and_single_primary_binding(self):
+        for stale in [False,True]:
+            with self.subTest(stale=stale):self._results_consumer_fixture(stale)
+
+
+
+class RuntimeRegistryLayoutTests(unittest.TestCase):
+    def test_sibling_current_registry_plus_absent_or_stale_legacy_person(self):
+        for stale in [False,True]:
+            with self.subTest(stale=stale), tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp);write_unified_snorri(root)
+                unrelated=dict(sex="M",canonical_athlete_id="10",fis_competitor_id="123",fis_code="3000001",display_name="Retain this reviewed dictionary",binding_evidence="original-proof")
+                people=[unrelated]
+                if stale:people.append(dict(unrelated,canonical_athlete_id="100",fis_competitor_id="211475",fis_code="3420468"))
+                with (root/legacy.REGISTRY).open("w",newline="") as f:
+                    w=csv.DictWriter(f,list(unrelated));w.writeheader();w.writerows(people)
+                (root/"fis_identity_aliases.csv").write_text("sex,fis_code,fis_competitor_id,fis_name,canonical_id\n")
+                class Athlete(tuple):
+                    fis_competitor_id="110464"
+                    fis_code="3420468"
+                class Scores:
+                    def to_dict(self, orient):return [dict(ID="100",Skier="Accepted",Nation="Norway",Elo=1450)]
+                self.assertEqual(legacy.prediction_identity(Athlete(("Source name","Norway")),Scores(),"men",root,"2011-11-21")["ID"],"100")
+                combined=legacy.read_registry(root/legacy.REGISTRY)
+                self.assertIn(unrelated,combined);self.assertEqual(len(combined),2)
+                for native,code in [("211475","3250038"),("211475","3420468"),("110464","3420468")]:
+                    result=lookup(combined,sex="M",fis_competitor_id=native,fis_code=code)
+                    self.assertEqual(result["canonical_athlete_id"],"100")
+                    self.assertEqual((result["fis_competitor_id"],result["fis_code"]),("211475","3250038"))
+                combined[0]["display_name"]="external mutation"
+                self.assertIn(unrelated,legacy.read_registry(root/legacy.REGISTRY))
+
+    def test_conflicting_sibling_binding_rejected_and_cache_invalidates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);write_unified_snorri(root)
+            old=dict(sex="M",canonical_athlete_id="99",fis_competitor_id="211475",fis_code="3250038")
+            path=root/legacy.REGISTRY
+            self.assertEqual(len(legacy.read_registry(path)),1)
+            with path.open("w",newline="") as f:
+                w=csv.DictWriter(f,list(old));w.writeheader();w.writerow(old)
+            with self.assertRaises(RegistryConflict):legacy.read_registry(path)

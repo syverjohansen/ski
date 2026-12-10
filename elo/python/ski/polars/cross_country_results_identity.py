@@ -302,7 +302,10 @@ def map_identities(
     archive = None
     persisted = read_registry(men_chrono.parent / REGISTRY)
     persisted_by_code = {(r["sex"], r["fis_code"]): r for r in persisted}
-    bindings = dict(persisted_by_code)
+    # The unified CSV has user metadata columns absent from the legacy derived
+    # binding transport. Export its closed schema without dropping any identity.
+    bindings = {key: {field: row.get(field, "") for field in REGISTRY_FIELDS}
+                for key, row in persisted_by_code.items()}
     aliases = load_aliases(aliases_path, athletes, names_by_id)
     prediction_identities = load_prediction_identities(prediction_ledger)
     nation_names = load_nation_names()

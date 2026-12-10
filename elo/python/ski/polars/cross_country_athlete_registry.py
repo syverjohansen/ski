@@ -243,8 +243,11 @@ def _fis_source_binding(rows, identifiers, *, sex, sector, source_aliases=None):
         raise RegistryConflict("ambiguous reviewed source identity")
     local_id, native, code = people.pop()
     targets = [r for r in rows if _scope(r) == (sector, sex) and r.get("canonical_athlete_id") == local_id]
-    if len(targets) != 1 or (targets[0].get("fis_competitor_id"), targets[0].get("fis_code")) != (native, code):
-        raise RegistryConflict("reviewed source alias requires the exact current registry binding")
+    approved_pairs = {(a["fis_competitor_id"], a["fis_code"]) for a in aliases
+                      if (a["sector"], a["sex"], a["canonical_athlete_id"]) == (sector, sex, local_id)
+                      and (a["primary_competitor_id"], a["primary_code"]) == (native, code)}
+    if len(targets) != 1 or (targets[0].get("fis_competitor_id"), targets[0].get("fis_code")) not in approved_pairs:
+        raise RegistryConflict("reviewed source alias requires an explicitly bound registry identity")
     return targets[0]
 
 
@@ -311,7 +314,7 @@ def group_resolved_results(rows, *, event_fields, result_fields, aliases=None):
 
 
 def reviewed_fis_binding(rows, *, sex, fis_competitor_id="", fis_code="", sector="CC"):
-    """Return one primary binding only for an exact reviewed provider alias.
+    """Return the existing registry binding for an exact reviewed provider alias.
 
     Raw result/profile identifiers remain unchanged in source records. Callers
     use this binding for identity, never to replace the captured provider pair.

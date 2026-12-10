@@ -150,13 +150,64 @@ class ArchiveIndex:
         return self.names.get((sex, normalized_name(name)), set())
 
 
-def read_registry(path: Path) -> list[dict[str, str]]:
-    if not path.is_file():
-        return []
-    from cross_country_athlete_registry import canonical_view, load_registry
+def _reconcile_registry_bindings(legacy, current):
+    """Keep legacy evidence; add reviewed current-file bindings without guessing.
 
-    # Provider-only and other-sector rows never enter the legacy canonical path.
-    rows = canonical_view(load_registry(path))
+    Exact existing pairs retain their legacy dictionary. Only explicitly reviewed
+    provider-history aliases may replace a stale pair with the current-file pair.
+    """
+    from cross_country_athlete_registry import reviewed_fis_binding, RegistryConflict
+
+    merged = list(legacy)
+    for incoming in current:
+        same_person = [r for r in merged if (r["sex"], r["canonical_athlete_id"]) ==
+                       (incoming["sex"], incoming["canonical_athlete_id"])]
+        replace = []
+        for previous in same_person:
+            if (previous["fis_competitor_id"], previous["fis_code"]) == (
+                    incoming["fis_competitor_id"], incoming["fis_code"]):
+                continue
+            reviewed = reviewed_fis_binding([incoming], sex=incoming["sex"],
+                fis_competitor_id=previous["fis_competitor_id"], fis_code=previous["fis_code"])
+            if reviewed is not None:
+                replace.append(previous)
+        remaining = [r for r in merged if r not in replace]
+        overlaps = [r for r in remaining if r["fis_code"] == incoming["fis_code"] or (
+            r["fis_competitor_id"] and r["fis_competitor_id"] == incoming["fis_competitor_id"])]
+        identity = lambda r: (r["sex"], r["canonical_athlete_id"], r["fis_competitor_id"], r["fis_code"])
+        if any(identity(r) != identity(incoming) for r in overlaps):
+            raise RegistryConflict("current and legacy registry source bindings disagree")
+        merged = remaining
+        if not overlaps:
+            merged.append(dict(incoming))
+    return merged
+
+
+def read_registry(path: Path) -> list[dict[str, str]]:
+    path = Path(path).resolve()
+    files = [path]
+    if path.name == REGISTRY:
+        files.append(path.with_name("athlete_registry.csv"))
+    signature = tuple((str(p), *(getattr(p.stat(), k) for k in
+        ("st_dev", "st_ino", "st_size", "st_mtime_ns", "st_ctime_ns")))
+        if p.is_file() else (str(p), None) for p in files)
+    # A fresh defensive copy preserves the existing mutable-list API. File
+    # changes invalidate the cache; forecasts need not reparse it per athlete.
+    return [dict(row) for row in _read_registry_snapshot(str(path), signature)]
+
+
+@lru_cache(maxsize=8)
+def _read_registry_snapshot(path_string, signature):
+    from cross_country_athlete_registry import canonical_view, load_registry
+    path = Path(path_string)
+
+    # Runtime callers still request the legacy filename. The sibling unified
+    # registry is the reviewed enrichment source, not a replacement that drops
+    # older reviewed bindings absent from the new file.
+    rows = canonical_view(load_registry(path)) if path.is_file() else []
+    unified = path.with_name("athlete_registry.csv")
+    if path.name == REGISTRY and unified.is_file():
+        rows = _reconcile_registry_bindings(rows, canonical_view(load_registry(unified)))
     seen, pages = {}, {}
     for row in rows:
         sex, code, aid = row["sex"], row["fis_code"], row["canonical_athlete_id"]
