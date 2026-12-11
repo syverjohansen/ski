@@ -716,5 +716,43 @@ class UserConfirmedFourIdentityTests(unittest.TestCase):
             self.assertEqual(len(persisted),1);self.assertEqual((persisted[0]['fis_competitor_id'],persisted[0]['fis_code']),('38','1149547'))
 
 
+class ProviderUniverseTests(unittest.TestCase):
+    def seed(self, **updates):
+        value = dict.fromkeys(__import__('cross_country_athlete_registry').SEED_FIELDS_WITH_LOCAL_ID, '')
+        value.update(Name='SOURCE Name', Sex='', Country='', **{'A-tier':'0'}, FIScompetitorID='990001', FIScode='9900001')
+        value.update(updates)
+        return value
+
+    def test_unknown_scope_roundtrip_and_canonical_exclusion(self):
+        source=self.seed(); parsed=from_seed_row(source)
+        self.assertEqual(seed_view([parsed]),[source])
+        self.assertEqual(canonical_view([parsed]),[])
+        self.assertEqual(lookup([parsed],sex='',fis_competitor_id='990001'),parsed)
+        for sex in ['M','L']:
+            with self.assertRaises(RegistryConflict):lookup([parsed],sex=sex,fis_competitor_id='990001')
+        once=upsert([parsed],parsed)
+        self.assertEqual(upsert(once,parsed),once)
+
+    def test_unknown_sex_requires_native_no_historical_ids_or_A(self):
+        for update in [dict(LocalID='1'),dict(FirstSkiSportID='1'),dict(FIScompetitorID=''),
+                       {'A-tier':'1'},dict(FirstrecordedAdate='2020-01-01'),dict(Sex='X')]:
+            with self.subTest(update=update),self.assertRaises(ValueError):from_seed_row(self.seed(**update))
+        with self.assertRaises(ValueError):
+            validate_rows([dict(sex='',fis_competitor_id='990001',has_A='0',first_A_date='2020-01-01')])
+
+    def test_nullable_country_only_A0_provider_native(self):
+        from_seed_row(self.seed(Sex='L'))
+        for update in [dict(Sex='M',LocalID='1'),dict(Sex='M',FirstSkiSportID='1'),dict(Sex='M',**{'A-tier':'1'})]:
+            with self.subTest(update=update),self.assertRaises(ValueError):from_seed_row(self.seed(**update))
+        with self.assertRaises(ValueError):from_seed_row(self.seed(Name=''))
+
+    def test_provider_ids_remain_global_not_gender_allocations(self):
+        a=from_seed_row(self.seed());b=from_seed_row(self.seed(Sex='L'))
+        with self.assertRaises(RegistryConflict):validate_rows([a,b])
+        with self.assertRaises(RegistryConflict):upsert([a],b)
+        from cross_country_athlete_registry import resolve_local_id
+        with self.assertRaises(ValueError):resolve_local_id('1',sex='')
+
+
 if __name__ == '__main__':
     unittest.main()

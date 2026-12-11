@@ -34,8 +34,11 @@ def from_seed_row(row):
         converted["firstskisport_id"] = converted["canonical_athlete_id"]
         converted["canonical_athlete_id"] = row["LocalID"]
         converted["_seed_explicit_local_id"] = "1"
-    if not converted["display_name"].strip() or not converted["country"].strip():
-        raise ValueError("seed requires athlete Name and Country")
+    if not converted["display_name"].strip() or (not converted["country"].strip() and not _provider_only(converted)):
+        raise ValueError("seed requires Name and Country (Country may be unknown for provider-only records)")
+    if not converted["country"].strip() and (converted.get("has_A") != "0"
+            or converted.get("first_recorded_A_date") or converted.get("first_A_date")):
+        raise ValueError("unknown-country provider record requires A0 and no A dates")
     if converted["birthday"]:
         _day(converted["birthday"])
     validate_rows([converted])
@@ -80,11 +83,18 @@ def _day(value: str) -> date:
     return parsed
 
 
+def _provider_only(row):
+    return (not row.get("canonical_athlete_id") and not row.get("firstskisport_id")
+            and bool(row.get("fis_competitor_id") or row.get("flgr_competitor_id")))
+
+
 def _scope(row):
     sector = row.get("sector", "CC")
-    if not re.fullmatch(r"[A-Z]{2}", sector) or row.get("sex") not in {"M", "L"}:
-        raise ValueError("registry requires explicit sector/sex scope (legacy sector=CC)")
-    return sector, row["sex"]
+    sex = row.get("sex")
+    unknown_provider = sex == "" and _provider_only(row)
+    if not re.fullmatch(r"[A-Z]{2}", sector) or (sex not in {"M", "L"} and not unknown_provider):
+        raise ValueError("registry requires explicit sector/sex; unknown sex only for provider-native records")
+    return sector, sex
 
 
 def _aliases(row):
@@ -107,6 +117,9 @@ def validate_rows(rows):
         if not isinstance(row, dict) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in row.items()):
             raise ValueError("registry cells must be strings; malformed CSV row")
         _scope(row)
+        if row.get("sex") == "" and (row.get("has_A") != "0"
+                or row.get("first_A_date") or row.get("first_recorded_A_date")):
+            raise ValueError("unknown-sex provider record requires A0 and no A dates")
         if not any(row.get(field) for field in NATIVE_IDENTIFIERS):
             raise ValueError("at least one namespaced native/historical ID is required")
         for field in IDENTIFIERS:
