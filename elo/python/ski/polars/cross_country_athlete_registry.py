@@ -41,7 +41,7 @@ def from_seed_row(row):
         raise ValueError("unknown-country provider record requires A0 and no A dates")
     if converted["birthday"]:
         _day(converted["birthday"])
-    validate_rows([converted])
+    validate_rows([converted], allow_unresolved_record_links=True)
     return converted
 
 
@@ -97,12 +97,107 @@ def _scope(row):
     return sector, sex
 
 
-def _aliases(row):
+def _alias_entries(row):
+    """Names plus one reviewed exact provider-record link; never name-cast objects.
+
+    This extension is CC-only (the existing legacy sector default), not a new
+    person-ID namespace. Evidence is an opaque provenance pointer, not a file
+    dependency or a self-issued review decision.
+    """
     raw = row.get("other_names", "")
-    aliases = json.loads(raw) if raw else []
-    if not isinstance(aliases, list) or any(not isinstance(n, str) or not n.strip() for n in aliases):
-        raise ValueError("other_names must be a JSON list of nonempty names")
-    return aliases
+    entries = json.loads(raw) if raw else []
+    if not isinstance(entries, list):
+        raise ValueError("other_names must be a JSON list")
+    links = []
+    for entry in entries:
+        if isinstance(entry, str) and entry.strip():
+            continue
+        if not isinstance(entry, dict) or set(entry) != {"record_link"}:
+            raise ValueError("unrecognized alias entry")
+        link = entry["record_link"]
+        required = {"source_kind", "source_id", "target_kind", "target_id",
+                    "fis_competitor_id", "fis_code", "method", "evidence"}
+        if not isinstance(link, dict) or set(link) != required or any(
+                not isinstance(v, str) or not v.strip() for v in link.values()):
+            raise ValueError("malformed provider record link")
+        if (link["source_kind"] != "flgr_competitor_id"
+                or link["target_kind"] not in {"canonical_athlete_id", "fis_competitor_id"}
+                or link["method"] not in {"source_corrob", "user_reviewed"}):
+            raise ValueError("unsupported provider record namespace/method")
+        for field in ("source_id", "target_id", "fis_competitor_id", "fis_code"):
+            pattern = r"-?[0-9]+" if field == "target_id" and link["target_kind"] == "canonical_athlete_id" else r"[0-9]+"
+            if not re.fullmatch(pattern, link[field]):
+                raise ValueError("invalid provider record link identifier")
+        if (_scope(row)[0] != "CC" or row.get("sex") not in {"M", "L"}
+                or not _provider_only(row) or row.get("fis_competitor_id") or row.get("fis_code")
+                or row.get("flgr_competitor_id") != link["source_id"]
+                or row.get("has_A") != "0" or row.get("first_A_date")
+                or row.get("first_recorded_A_date")):
+            raise RegistryConflict("record link must belong to its exact known-sex CC FLGR-only A0 source row")
+        links.append(link)
+    if len(links) > 1:
+        raise RegistryConflict("one source record cannot link to multiple targets")
+    return entries
+
+
+def _aliases(row):
+    # All name readers must take this string-only view, not str(dict).
+    return [entry for entry in _alias_entries(row) if isinstance(entry, str)]
+
+
+def name_aliases(row):
+    """Public string-only name alias view for ingestion/name indexes."""
+    row = from_seed_row(row) if "Aliases" in row else row
+    return list(_aliases(row))
+
+
+def _record_link_index(rows):
+    links = {}
+    for index, row in enumerate(rows):
+        for entry in _alias_entries(row):
+            if isinstance(entry, dict):
+                links[index] = entry["record_link"]
+    if not links:
+        return {}, {}
+    keys = {}
+    for index, row in enumerate(rows):
+        for key in _keys(row):
+            keys.setdefault(key, []).append(index)
+    resolved, reverse = {}, {}
+    for source, link in links.items():
+        row = rows[source]
+        target_id = link["target_id"]
+        if link["target_kind"] == "canonical_athlete_id":
+            target_id = resolve_local_id(target_id, sex=row["sex"], sector="CC")
+        matches = keys.get(("CC", row["sex"], link["target_kind"], target_id), [])
+        if len(matches) != 1:
+            raise RegistryConflict("provider record link target missing/ambiguous or wrong sex")
+        target = matches[0]
+        if target == source or target in links:
+            raise RegistryConflict("nested/cyclic provider record links are not supported")
+        endpoint = rows[target]
+        if any(endpoint.get(field) != link[field] for field in ("fis_competitor_id", "fis_code")):
+            raise RegistryConflict("provider record link contradicts its exact FIS target pair")
+        if endpoint.get("flgr_competitor_id"):
+            raise RegistryConflict("target already has a FLGR primary; provider peers need separate review")
+        if target in reverse:
+            raise RegistryConflict("multiple FLGR records target one person; provider peers need separate review")
+        resolved[source], reverse[target] = target, source
+    return resolved, reverse
+
+
+def _record_view(rows, index, reverse):
+    result = dict(rows[index])
+    if index in reverse:
+        result["flgr_competitor_id"] = rows[reverse[index]]["flgr_competitor_id"]
+    return result
+
+
+def resolved_records(rows):
+    """Logical identity iteration; CSV/export retains every raw provider row."""
+    validate_rows(rows)
+    links, reverse = _record_link_index(rows)
+    return [_record_view(rows, index, reverse) for index in range(len(rows)) if index not in links]
 
 
 def _keys(row):
@@ -110,7 +205,7 @@ def _keys(row):
     return {(sector, sex, field, row[field]) for field in IDENTIFIERS if row.get(field)}
 
 
-def validate_rows(rows):
+def validate_rows(rows, *, allow_unresolved_record_links=False):
     """Validate without rewriting legacy dictionaries or allocating person IDs."""
     seen = {}
     for index, row in enumerate(rows):
@@ -151,6 +246,8 @@ def validate_rows(rows):
             if source_key in seen:
                 raise RegistryConflict(f"duplicate/conflicting source ID: {key}")
             seen[source_key] = index
+    if not allow_unresolved_record_links:
+        _record_link_index(rows)
     return rows
 
 
@@ -175,9 +272,11 @@ def canonical_view(rows):
     """Existing XC callers receive only complete historical/FIS bindings."""
     validate_rows(rows)
     result = []
-    for row in rows:
-        if _scope(row)[0] != "CC" or not row.get("canonical_athlete_id") or not row.get("fis_code"):
+    links, reverse = _record_link_index(rows)
+    for index, raw in enumerate(rows):
+        if index in links or _scope(raw)[0] != "CC" or not raw.get("canonical_athlete_id") or not raw.get("fis_code"):
             continue
+        row = _record_view(rows, index, reverse)
         canonical = resolve_local_id(row["canonical_athlete_id"], sex=row["sex"], sector=_scope(row)[0])
         if canonical != row["canonical_athlete_id"]:
             target = lookup(rows, sex=row["sex"], sector=_scope(row)[0], canonical_athlete_id=canonical)
@@ -454,15 +553,22 @@ def lookup(rows, *, sex, sector="CC", source_aliases=None, **identifiers):
             for field, value in identifiers.items()
         ):
             raise RegistryConflict("source native/code sex conflict")
-    matches = [r for r in rows if _keys(r) & keys]
+    links, reverse = _record_link_index(rows)
+    matches = {links.get(index, index) for index, row in enumerate(rows) if _keys(row) & keys}
     if len(matches) > 1:
         raise RegistryConflict("identifiers match multiple rows; no automatic merge")
     if not matches:
         return None
-    row = matches[0]
-    if any(value and row.get(field) and value != row[field] for field, value in identifiers.items()):
-        raise RegistryConflict("provided identifier disagrees with existing row")
-    return dict(row)
+    index = next(iter(matches))
+    row = _record_view(rows, index, reverse)
+    for field, value in identifiers.items():
+        if not value or not row.get(field) or value == row[field]:
+            continue
+        supplied = [i for i, candidate in enumerate(rows)
+                    if _scope(candidate) == (sector, sex) and candidate.get(field) == value]
+        if not supplied or any(links.get(i, i) != index for i in supplied):
+            raise RegistryConflict("provided identifier disagrees with existing row")
+    return row
 
 
 def upsert(rows, incoming):
@@ -473,10 +579,40 @@ def upsert(rows, incoming):
     """
     validate_rows(rows)
     incoming = from_seed_row(incoming) if "Sex" in incoming else dict(incoming)
-    validate_rows([incoming])
+    validate_rows([incoming], allow_unresolved_record_links=True)
     sector, sex = _scope(incoming)
     ids = {field: incoming[field] for field in IDENTIFIERS if incoming.get(field)}
-    current = lookup(rows, sex=sex, sector=sector, **ids)
+    raw_indexes = [i for i, r in enumerate(rows) if _keys(r) & _keys(incoming)]
+    links, reverse = _record_link_index(rows)
+    incoming_link = any(isinstance(e, dict) for e in _alias_entries(incoming))
+    if incoming_link or any(i in links for i in raw_indexes):
+        terminals = {links.get(i, i) for i in raw_indexes}
+        if len(terminals) > 1 or (incoming_link and len(raw_indexes) > 1):
+            raise RegistryConflict("upsert cannot combine unrelated provider and target rows")
+        if len(raw_indexes) == 1 or incoming_link:
+            current = dict(rows[raw_indexes[0]]) if raw_indexes else None
+        elif raw_indexes:
+            terminal = next(iter(terminals))
+            current = dict(rows[terminal])
+            # A resolved lookup view carries this read-only joined key. Keep
+            # its one authoritative scalar on the retained source CSV row.
+            source = rows[reverse[terminal]]
+            if incoming.get("flgr_competitor_id") == source["flgr_competitor_id"]:
+                incoming.pop("flgr_competitor_id")
+                ids.pop("flgr_competitor_id", None)
+        else:
+            current = None
+        if current is not None and any(value and current.get(field) and value != current[field]
+                                       for field, value in ids.items()):
+            raise RegistryConflict("upsert source identifier conflicts with retained row")
+    else:
+        current = lookup(rows, sex=sex, sector=sector, **ids)
+        if current is not None:
+            # Never persist a composed provider key on two source records.
+            target = next((i for i in reverse if rows[i].get("fis_competitor_id") ==
+                           current.get("fis_competitor_id")), None)
+            if target is not None:
+                current = dict(rows[target])
     if current is None:
         return validate_rows([*(dict(r) for r in rows), dict(incoming)])
     for field in ("canonical_athlete_id", "firstskisport_id"):
@@ -489,7 +625,12 @@ def upsert(rows, incoming):
                     incoming["display_name"] = current["display_name"]
     merged = dict(current)
     notes = _merge_notes(current.get("notes", ""), incoming.get("notes", ""))
-    aliases = list(dict.fromkeys([*_aliases(current), *_aliases(incoming)]))
+    aliases = []
+    for entry in [*_alias_entries(current), *_alias_entries(incoming)]:
+        if entry not in aliases:
+            aliases.append(entry)
+    if sum(isinstance(entry, dict) for entry in aliases) > 1:
+        raise RegistryConflict("provider link/provenance change requires explicit review")
     for field in NAMES:
         old, new = current.get(field), incoming.get(field)
         if old and new and old != new and old not in aliases:
@@ -547,7 +688,7 @@ def observe_participation(rows, query, observation):
 
 def a_role_asof(row, cutoff, observations=()):
     """Current has_A alone never establishes historical eligibility."""
-    validate_rows([row])
+    validate_rows([row], allow_unresolved_record_links=True)
     day = _day(cutoff)
     first = _day(row["first_A_date"]) if row.get("first_A_date") else None
     recorded = _day(row["first_recorded_A_date"]) if row.get("first_recorded_A_date") else None
