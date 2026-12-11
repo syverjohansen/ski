@@ -622,5 +622,24 @@ class ConfirmedRegistryCompletionTests(unittest.TestCase):
         self.assertEqual(upsert(self.people(),dict(self.people()[1])),upsert(upsert(self.people(),dict(self.people()[1])),dict(self.people()[1])))
 
 
+class IndexedRegistryReconciliationTests(unittest.TestCase):
+    def test_large_addition_order_legacy_evidence_and_defensive_copy(self):
+        original=dict(sex="M",canonical_athlete_id="900000",fis_competitor_id="900000",fis_code="9000000",evidence="original reviewed witness")
+        current=[dict(sex="M",canonical_athlete_id=str(900000+i),fis_competitor_id=str(900000+i),fis_code=str(9000000+i)) for i in range(2500)]
+        merged=legacy._reconcile_registry_bindings([original],current)
+        self.assertEqual(merged,[original,*current[1:]])
+        self.assertEqual(merged[0],original)
+        merged[1]['evidence']='caller mutation'
+        self.assertNotIn('evidence',current[1])
+        conflict=dict(current[1],canonical_athlete_id='999999')
+        with self.assertRaises(RegistryConflict):legacy._reconcile_registry_bindings([current[1]],[conflict])
+
+    def test_reviewed_replacement_retains_other_same_person_source_evidence(self):
+        current=dict(sex='M',canonical_athlete_id='100',fis_competitor_id='211475',fis_code='3250038')
+        unrelated=dict(sex='M',canonical_athlete_id='100',fis_competitor_id='900001',fis_code='9000001',evidence='retain independent legacy alias')
+        old=dict(current,fis_code='3420468')
+        self.assertEqual(legacy._reconcile_registry_bindings([unrelated,old],[current]),[unrelated,current])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -151,36 +151,47 @@ class ArchiveIndex:
 
 
 def _reconcile_registry_bindings(legacy, current):
-    """Keep legacy evidence; add reviewed current-file bindings without guessing.
+    """Retain legacy evidence and reconcile reviewed bindings with exact indexes.
 
-    Exact existing pairs retain their legacy dictionary. Only explicitly reviewed
-    provider-history aliases may replace a stale pair with the current-file pair.
+    Preserve original ordering/dictionaries. Indexing avoids a full growing-list
+    scan per athlete when the unified registry contains the complete directory.
     """
     from cross_country_athlete_registry import reviewed_fis_binding, RegistryConflict
 
-    merged = list(legacy)
+    merged, active = [], set()
+    people, codes, pages = {}, {}, {}
+
+    def append(row):
+        index = len(merged)
+        merged.append(row)
+        active.add(index)
+        people.setdefault((row["sex"], row["canonical_athlete_id"]), set()).add(index)
+        codes.setdefault(row["fis_code"], set()).add(index)
+        if row["fis_competitor_id"]:
+            pages.setdefault(row["fis_competitor_id"], set()).add(index)
+
+    def identity(row):
+        return (row["sex"], row["canonical_athlete_id"], row["fis_competitor_id"], row["fis_code"])
+
+    for row in legacy:
+        append(row)
     for incoming in current:
-        same_person = [r for r in merged if (r["sex"], r["canonical_athlete_id"]) ==
-                       (incoming["sex"], incoming["canonical_athlete_id"])]
-        replace = []
-        for previous in same_person:
-            if (previous["fis_competitor_id"], previous["fis_code"]) == (
-                    incoming["fis_competitor_id"], incoming["fis_code"]):
+        same_person = people.get((incoming["sex"], incoming["canonical_athlete_id"]), set()) & active
+        for index in same_person:
+            previous = merged[index]
+            if identity(previous)[2:] == identity(incoming)[2:]:
                 continue
             reviewed = reviewed_fis_binding([incoming], sex=incoming["sex"],
                 fis_competitor_id=previous["fis_competitor_id"], fis_code=previous["fis_code"])
             if reviewed is not None:
-                replace.append(previous)
-        remaining = [r for r in merged if r not in replace]
-        overlaps = [r for r in remaining if r["fis_code"] == incoming["fis_code"] or (
-            r["fis_competitor_id"] and r["fis_competitor_id"] == incoming["fis_competitor_id"])]
-        identity = lambda r: (r["sex"], r["canonical_athlete_id"], r["fis_competitor_id"], r["fis_code"])
-        if any(identity(r) != identity(incoming) for r in overlaps):
+                active.remove(index)
+        overlaps = (codes.get(incoming["fis_code"], set()) |
+                    pages.get(incoming["fis_competitor_id"], set())) & active
+        if any(identity(merged[index]) != identity(incoming) for index in overlaps):
             raise RegistryConflict("current and legacy registry source bindings disagree")
-        merged = remaining
         if not overlaps:
-            merged.append(dict(incoming))
-    return merged
+            append(dict(incoming))
+    return [row for index, row in enumerate(merged) if index in active]
 
 
 def read_registry(path: Path) -> list[dict[str, str]]:
