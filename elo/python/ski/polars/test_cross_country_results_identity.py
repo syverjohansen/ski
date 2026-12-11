@@ -2,6 +2,7 @@ import csv
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from cross_country_results_identity import (
@@ -178,15 +179,19 @@ class CrossCountryResultsIdentityTests(unittest.TestCase):
                     "nation": "UKR",
                 }],
             )
-            report = map_identities(
-                results=results,
-                men_chrono=data / "men_chrono.csv",
-                ladies_chrono=data / "ladies_chrono.csv",
-                aliases_path=data / "fis_identity_aliases.csv",
-                men_reference_history=relay / "men_chrono.csv",
-                ladies_reference_history=relay / "ladies_chrono.csv",
-                output_dir=root / "output",
-            )
+            # Exercise the reference-history fallback independently of the
+            # unified registry, which may already contain this reviewed athlete.
+            with patch("cross_country_results_identity.read_registry", return_value=[]):
+                report = map_identities(
+                    results=results,
+                    men_chrono=data / "men_chrono.csv",
+                    ladies_chrono=data / "ladies_chrono.csv",
+                    aliases_path=data / "fis_identity_aliases.csv",
+                    men_reference_history=relay / "men_chrono.csv",
+                    ladies_reference_history=relay / "ladies_chrono.csv",
+                    output_dir=root / "output",
+                )
+
             self.assertEqual(report["match_methods"], {"unique_normalized_name": 1})
             with (root / "output/mapped_results.csv").open(
                 newline="", encoding="utf-8"
