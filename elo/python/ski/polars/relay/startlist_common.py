@@ -187,8 +187,8 @@ def get_fantasy_prices() -> Dict[str, int]:
         print(f"Error getting Fantasy XC prices: {e}")
         return {}
 
-def get_latest_elo_scores(file_path: str) -> pd.DataFrame:
-    """Gets most recent ELO scores for each athlete with quartile imputation"""
+def get_latest_elo_scores(file_path: str, *, canonical_ids=None, as_of=None) -> pd.DataFrame:
+    """Legacy name view, or requested canonical rows with the same quartile policy."""
     try:
         # Read file using polars with schema inference settings
         # Use low_memory=False and explicit null_values for better handling of mixed types
@@ -245,8 +245,10 @@ def get_latest_elo_scores(file_path: str) -> pd.DataFrame:
                                                'Sprint_C_Elo', 'Sprint_F_Elo', 'Classic_Elo', 
                                                'Freestyle_Elo'])
         
+        # Preserve actual rows before the legacy name-based/imputation view.
+        accepted_rows = df if canonical_ids is not None else None
+
         # Sort by date if available
-# Sort by date if available
         if 'Date' in df.columns:
             df = df.sort_values('Date')
             # Remove future dates (any date after today)
@@ -315,10 +317,29 @@ def get_latest_elo_scores(file_path: str) -> pd.DataFrame:
                 print(f"WARNING: '{col}' column not found in ELO data!")
         
         result_df = latest_scores[all_columns]
+        if canonical_ids is not None:
+            from team_accepted_state import latest_canonical_rows
+            requested_ids = {str(value).removesuffix('.0') for value in canonical_ids}
+            requested_rows = accepted_rows[accepted_rows['ID'].map(
+                lambda value: str(value).removesuffix('.0')).isin(requested_ids)]
+            selected = latest_canonical_rows(requested_rows.to_dict('records'), requested_ids,
+                as_of=as_of or datetime.now(timezone.utc).date().isoformat())
+            # Preserve the existing full-population fallback, not a startlist quartile.
+            consumer_quartiles = {col: pd.to_numeric(result_df[col], errors='coerce').quantile(.25)
+                                  for col in elo_columns}
+            canonical_scores = pd.DataFrame(selected, columns=list(accepted_rows.columns))
+            for col in elo_columns:
+                canonical_scores[col] = pd.to_numeric(canonical_scores[col], errors='coerce').fillna(q1_values[col])
+            # Leave legacy name matching available for identities without a reviewed provider binding.
+            legacy_rest = result_df[~result_df['ID'].map(lambda value: str(value).removesuffix('.0')).isin(requested_ids)]
+            result_df = pd.concat([legacy_rest, canonical_scores], ignore_index=True)
+            result_df.attrs['team_fallback_quartiles'] = consumer_quartiles
         print(f"Returning ELO data with {len(result_df)} rows and columns: {result_df.columns.tolist()}")
         return result_df
         
     except Exception as e:
+        if canonical_ids is not None:
+            raise  # A canonical-state guard must stop before prediction.
         print(f"Error getting ELO scores: {e}")
         traceback.print_exc()
         # Return an empty dataframe with expected columns
