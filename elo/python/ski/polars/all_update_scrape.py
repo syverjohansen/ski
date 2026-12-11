@@ -1,3 +1,4 @@
+from cross_country_historical_identity_repairs import HistoricalIdentityRepairError
 import polars as pl
 import logging
 from datetime import datetime
@@ -73,12 +74,14 @@ def process_race(link: List[Any], sex: str, metadata: Dict) -> Optional[Tuple]:
             logging.info(f"Skipping existing race: {race_key}")
             return None
             
-        race_results = get_race_results(link, sex)
+        race_results = get_race_results(link, sex, table_data)
         if not race_results:
             return None
             
         return (table_data, race_results)
         
+    except HistoricalIdentityRepairError:
+        raise
     except Exception as e:
         logging.error(f"Error processing race {link}: {e}")
         return None

@@ -27283,9 +27283,9 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2014-02-11,Sóchi,Russia,Olympic Winter Games,Sprint,0,F,2014,26,L,56,Tatyana Ossipova,Kazakhstan,198,1987-09-23T00:00:00.000000,26.38740588637919,90
 2014-02-13,Sóchi,Russia,Olympic Winter Games,10,0,C,2014,27,L,50,Tatyana Ossipova,Kazakhstan,198,1987-09-23T00:00:00.000000,26.392881587953458,91
 2014-02-22,Sóchi,Russia,Olympic Winter Games,30,1,F,2014,30,L,49,Tatyana Ossipova,Kazakhstan,198,1987-09-23T00:00:00.000000,26.417522245037645,92
-2007-01-21,Rybinsk,Russia,World Cup,Sprint,0,F,2007,18,L,33,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,23.0362765229295,1
-2007-12-16,Rybinsk,Russia,World Cup,Sprint,0,F,2008,10,L,44,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,23.93702943189596,2
-2009-01-31,Rybinsk,Russia,World Cup,Sprint,0,F,2009,25,L,26,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,25.065023956194388,3
+2007-01-21,Rybinsk,Russia,World Cup,Sprint,0,F,2007,18,L,33,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,21.412731006160165,1
+2007-12-16,Rybinsk,Russia,World Cup,Sprint,0,F,2008,10,L,44,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,22.313483915126625,2
+2009-01-31,Rybinsk,Russia,World Cup,Sprint,0,F,2009,25,L,26,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,25.065023956194388,1
 1999-12-27,Engelberg,Switzerland,World Cup,Sprint,0,C,2000,8,L,39,Marit Bjørgen,Norway,2,1980-03-21T00:00:00.000000,19.76728268309377,1
 1999-12-28,Garmisch-Partenkirchen,Germany,World Cup,Sprint,0,F,2000,9,L,33,Marit Bjørgen,Norway,2,1980-03-21T00:00:00.000000,19.770020533880903,2
 1999-12-29,Kitzbühel,Austria,World Cup,Sprint,0,F,2000,10,L,37,Marit Bjørgen,Norway,2,1980-03-21T00:00:00.000000,19.772758384668034,3
@@ -58801,7 +58801,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2025-02-01,Cogne,Italy,World Cup,Sprint,0,C,2025,24,L,52,Viktoriya Olekh,Ukraine,540,1993-10-02T00:00:00.000000,31.3347022587269,47
 2025-02-02,Cogne,Italy,World Cup,10,0,F,2025,25,L,55,Viktoriya Olekh,Ukraine,540,1993-10-02T00:00:00.000000,31.33744010951403,48
 2025-03-07,Trondheim,Norway,World Championship,Rel,0,N/A,2025,33,L,15,Viktoriya Olekh,Ukraine,540,1993-10-02T00:00:00.000000,31.42778918548939,49
-2009-01-31,Rybinsk,Russia,World Cup,Sprint,0,F,2009,25,L,42,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,23.44147843942505,1
+2009-01-31,Rybinsk,Russia,World Cup,Sprint,0,F,2009,25,L,42,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,23.44147843942505,3
 2019-03-22,"Québec, QC",Canada,World Cup Final,Sprint,0,F,2019,39,L,73,Anne-Marie Petitclerc,Canada,5404,2001-05-11T00:00:00.000000,17.861738535249827,1
 2019-03-23,"Québec, QC",Canada,World Cup Final,10,1,C,2019,40,L,63,Anne-Marie Petitclerc,Canada,5404,2001-05-11T00:00:00.000000,17.864476386036962,2
 2019-03-24,"Québec, QC",Canada,World Cup Final,10,0,F,2019,41,L,69,Anne-Marie Petitclerc,Canada,5404,2001-05-11T00:00:00.000000,17.867214236824093,3
