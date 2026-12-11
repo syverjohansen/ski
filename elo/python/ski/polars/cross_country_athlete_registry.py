@@ -185,12 +185,14 @@ LOCAL_ID_ALIASES = (
          evidence="audit/xc-duplicate-id-investigation-20261210/user-confirmed-duplicates.json#M18928"),
     dict(sector="CC", sex="L", legacy_local_id="-201564", canonical_local_id="3467",
          evidence="audit/xc-duplicate-id-investigation-20261210/user-confirmed-duplicates.json#L-201564"),
+    dict(sector="CC", sex="M", legacy_local_id="460", canonical_local_id="314",
+         evidence="audit/xc-results-first-seasons2001-2010-20261210/user-priority-five-decisions.json#case82"),
 )
 
 
 
 # User-reviewed provider history, not a numeric-code or nationality inference.
-# Each exact source pair retains its own witness; the CSV holds one current pair.
+# Each exact source pair retains its own witness; the CSV holds one primary pair.
 FIS_SOURCE_ALIASES = (
     dict(sector="CC", sex="M", fis_competitor_id="211475", fis_code="3420468",
          canonical_athlete_id="100", primary_competitor_id="211475", primary_code="3250038",
@@ -201,6 +203,14 @@ FIS_SOURCE_ALIASES = (
     dict(sector="CC", sex="M", fis_competitor_id="211475", fis_code="3250038",
          canonical_athlete_id="100", primary_competitor_id="211475", primary_code="3250038",
          evidence="audit/xc-results-first-ten-seasons-20261210/user-confirmed-snorri-profiles.json#primary_own_profile"),
+    # Scalar primary is the retained classified identifier with explicit1977
+    # Year; no claim about a current provider-preferred profile or change date.
+    dict(sector="CC", sex="L", fis_competitor_id="151417", fis_code="3665018",
+         canonical_athlete_id="1299", primary_competitor_id="151417", primary_code="3665018",
+         evidence="audit/xc-results-first-seasons2001-2010-20261210/user-priority-five-decisions.json#case67; race7957 sha256:9a832c7e2b8a25cd72b4c8eb127d38c511d2fce4b5593f7a632e61e3ea7640b1"),
+    dict(sector="CC", sex="L", fis_competitor_id="109430", fis_code="3665018",
+         canonical_athlete_id="1299", primary_competitor_id="151417", primary_code="3665018",
+         evidence="audit/xc-results-first-seasons2001-2010-20261210/user-priority-five-decisions.json#case66; teamrace8950 sha256:6d2941f31123cb016a85a84025f0dbebaeec45a011f2ef2cad2d586d974a67b6"),
 )
 
 

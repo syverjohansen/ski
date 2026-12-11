@@ -308,7 +308,7 @@ class ReviewedFisSourceAliasTests(unittest.TestCase):
             self.assertEqual(lookup(rows,sex="M",fis_competitor_id=native,fis_code=code),rows[0])
         self.assertEqual(canonical_view(rows),rows)
         from cross_country_athlete_registry import FIS_SOURCE_ALIASES
-        self.assertEqual({(a["fis_competitor_id"],a["fis_code"]) for a in FIS_SOURCE_ALIASES}, {("211475","3250038"),("211475","3420468"),("110464","3420468")})
+        self.assertEqual({(a["fis_competitor_id"],a["fis_code"]) for a in FIS_SOURCE_ALIASES if a["sex"]=="M" and a["canonical_athlete_id"]=="100"}, {("211475","3250038"),("211475","3420468"),("110464","3420468")})
         self.assertTrue(all(a["evidence"] for a in FIS_SOURCE_ALIASES))
 
     def test_existing_historical_registry_dictionary_remains_compatible(self):
@@ -444,3 +444,62 @@ class RuntimeRegistryLayoutTests(unittest.TestCase):
             with path.open("w",newline="") as f:
                 w=csv.DictWriter(f,list(old));w.writeheader();w.writerow(old)
             with self.assertRaises(RegistryConflict):legacy.read_registry(path)
+
+
+class PriorityReviewedIdentityTests(unittest.TestCase):
+    def people(self):
+        return [dict(sex="M",canonical_athlete_id="314",firstskisport_id="314",fis_competitor_id="32130",fis_code="1369446",display_name="Alexey Kuritsyn",country="Belarus"),
+                dict(sex="M",canonical_athlete_id="460",firstskisport_id="460",display_name="Alexey Kouritsyn",country="Russia"),
+                dict(sex="L",canonical_athlete_id="1299",fis_competitor_id="151417",fis_code="3665018",display_name="Ekaterina Vinogradova",birthday="1977-09-03",country="Belarus"),
+                dict(sex="L",canonical_athlete_id="5002",display_name="Ekaterina Ivanova",birthday="1996-09-30",country="Russia")]
+
+    def test_kouritsyn_old_ids_resolve_without_country_or_source_row_rewrite(self):
+        from cross_country_athlete_registry import resolve_local_id
+        people=self.people();before=[dict(r) for r in people]
+        self.assertEqual(resolve_local_id("460",sex="M"),"314")
+        self.assertEqual(lookup(people,sex="M",canonical_athlete_id="460"),lookup(people,sex="M",canonical_athlete_id="314"))
+        self.assertEqual(lookup(people,sex="M",firstskisport_id="460")["canonical_athlete_id"],"314")
+        self.assertEqual(lookup(people,sex="M",fis_competitor_id="32130")["canonical_athlete_id"],"314")
+        self.assertEqual(people,before);self.assertEqual(people[1]["country"],"Russia")
+        self.assertEqual(resolve_local_id("460",sex="L"),"460")
+        self.assertEqual(resolve_local_id("460",sex="M",sector="AL"),"460")
+
+    def test_vinogradova_both_provider_profiles_only_resolve_1977_person(self):
+        people=self.people();before=[dict(r) for r in people]
+        for native in ["109430","151417"]:
+            resolved=lookup(people,sex="L",fis_competitor_id=native,fis_code="3665018")
+            self.assertEqual((resolved["canonical_athlete_id"],resolved["birthday"]),("1299","1977-09-03"))
+        self.assertEqual(lookup(people,sex="L",fis_code="3665018")["canonical_athlete_id"],"1299")
+        self.assertEqual(lookup(people,sex="L",canonical_athlete_id="5002"),people[3])
+        self.assertEqual(people,before)
+        self.assertEqual(len([r for r in canonical_view(people) if r["sex"]=="L"]),1)
+        with self.assertRaises(RegistryConflict):lookup(people,sex="L",fis_competitor_id="109430",canonical_athlete_id="5002")
+        with self.assertRaises(RegistryConflict):lookup(people,sex="M",fis_competitor_id="109430")
+        attacked=[dict(r) for r in people];attacked[3]["fis_competitor_id"]="109430"
+        with self.assertRaises(RegistryConflict):lookup(attacked,sex="L",fis_code="3665018")
+
+    def test_alias_same_event_dedup_keeps_provenance_and_rejects_conflicts(self):
+        from cross_country_athlete_registry import group_resolved_results
+        a=dict(Sex="M",ID="460",Date="fixture",Event="WC-15F",Place="10",Nation="Russia")
+        b=dict(a,ID="314",Nation="Belarus")
+        grouped=group_resolved_results([a,b],event_fields=("Date","Event"),result_fields=("Place",))
+        self.assertEqual(len(grouped),1);self.assertEqual(grouped[0]["canonical_local_id"],"314");self.assertEqual(grouped[0]["source_rows"],[a,b])
+        with self.assertRaises(RegistryConflict):group_resolved_results([a,dict(b,Place="11")],event_fields=("Date","Event"),result_fields=("Place",))
+
+    def test_actual_prediction_consumer_uses_older_bound_person_not_homonym(self):
+        class Athlete(tuple):
+            fis_competitor_id="109430"
+            fis_code="3665018"
+        class Scores:
+            def to_dict(self, orient):return [dict(ID="1299",Skier="Bound older person",Nation="Belarus",Elo=1450),dict(ID="5002",Skier="Younger homonym",Nation="Russia",Elo=1500)]
+        from cross_country_athlete_registry import SEED_FIELDS_WITH_LOCAL_ID
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with (root/"athlete_registry.csv").open("w",newline="") as f:
+                w=csv.DictWriter(f,SEED_FIELDS_WITH_LOCAL_ID);w.writeheader()
+                for person in self.people():
+                    row={k:"" for k in SEED_FIELDS_WITH_LOCAL_ID};row.update(Name=person["display_name"],Country=person["country"],Sex=person["sex"],LocalID=person["canonical_athlete_id"],FirstSkiSportID=person["canonical_athlete_id"],Birthday=person.get("birthday",""),FIScompetitorID=person.get("fis_competitor_id",""),FIScode=person.get("fis_code",""));w.writerow(row)
+            (root/legacy.REGISTRY).write_text("sex,fis_competitor_id,fis_code,canonical_athlete_id\n")
+            (root/"fis_identity_aliases.csv").write_text("sex,fis_code,fis_competitor_id,fis_name,canonical_id\n")
+            result=legacy.prediction_identity(Athlete(("IVANOVA Ekaterina","Belarus")),Scores(),"ladies",root,"2005-10-24")
+            self.assertEqual(result["ID"],"1299");self.assertEqual(result["Skier"],"Bound older person")
