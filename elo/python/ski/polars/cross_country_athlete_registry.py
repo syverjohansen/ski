@@ -370,7 +370,10 @@ def latest_resolved_state(records, *, sex, local_id, sector="CC"):
             raw = str(row.get("Date", ""))
             if not raw:
                 raise RegistryConflict("aliased accepted states require explicit dates")
-            day = _day(raw[:10]).isoformat()
+            try:
+                day = _day(raw[:10]).isoformat()
+            except ValueError as error:
+                raise RegistryConflict("invalid accepted-state date") from error
             dated.append((day, row))
         latest = max(day for day, _ in dated)
         matches = [r for day, r in dated if day == latest]
@@ -379,7 +382,9 @@ def latest_resolved_state(records, *, sex, local_id, sector="CC"):
         if any(state(r) != state(matches[0]) for r in matches[1:]):
             raise RegistryConflict("reviewed aliases have conflicting latest accepted states")
     selected = next((r for r in matches if str(r["ID"]).removesuffix(".0") == target), matches[0])
-    return dict(selected, ID=target)
+    if str(selected["ID"]).removesuffix(".0") == target:
+        return dict(selected)
+    return dict(selected, ID=int(target) if isinstance(selected["ID"], int) else target)
 
 
 def reviewed_fis_binding(rows, *, sex, fis_competitor_id="", fis_code="", sector="CC"):

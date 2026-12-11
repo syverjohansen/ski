@@ -183,7 +183,6 @@ def load_history(
             observed_date = (row.get("Date") or "").strip()
             if not athlete_id or not name:
                 raise IdentityError(f"{path}:{row_number}: missing ID or Skier")
-            from cross_country_athlete_registry import resolve_local_id
             athlete_id = resolve_local_id(athlete_id, sex=sex)
             key = (sex, athlete_id)
             names_by_id[key].add(name)
@@ -223,7 +222,6 @@ def load_aliases(
             raise IdentityError(f"{path}:{row_number}: incomplete alias")
         if key in aliases:
             raise IdentityError(f"{path}:{row_number}: duplicate alias {key}")
-        from cross_country_athlete_registry import resolve_local_id
         resolved_id = resolve_local_id(alias.canonical_id, sex=alias.sex)
         if resolved_id != alias.canonical_id:
             alias = Alias(alias.sex, alias.fis_competitor_id, alias.fis_code,

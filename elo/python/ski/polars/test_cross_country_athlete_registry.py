@@ -562,7 +562,11 @@ class ConfirmedRegistryCompletionTests(unittest.TestCase):
                 before=[dict(r) for r in rows]
                 self.assertEqual(latest_resolved_state(rows,sex=sex,local_id=old),dict(ID=current,Date='2026-01-01',Elo=1512))
                 self.assertEqual(rows,before)
-        for rows in [[dict(ID='1654',Elo=1400),dict(ID='1876',Elo=1500)],
+        ordinary=dict(ID=999,Skier='Legacy',Elo=1400)
+        self.assertEqual(latest_resolved_state([ordinary],sex='M',local_id='999'),ordinary)
+        self.assertIsInstance(latest_resolved_state([ordinary],sex='M',local_id='999')['ID'],int)
+        for rows in [[dict(ID='1654',Date='not-a-date',Elo=1400),dict(ID='1876',Date='2026-01-01',Elo=1500)],
+                     [dict(ID='1654',Elo=1400),dict(ID='1876',Elo=1500)],
                      [dict(ID='1654',Date='2026-01-01',Elo=1400),dict(ID='1876',Date='2026-01-01',Elo=1500)]]:
             with self.assertRaises(RegistryConflict):latest_resolved_state(rows,sex='L',local_id='1876')
 
