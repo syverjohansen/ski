@@ -9,6 +9,7 @@ import json
 import os
 import subprocess
 from datetime import date, datetime
+from collections import Counter
 
 
 def normal_prefix_eligibility(schedule, preparation, logical_date, *, source_revision, source_repository=None, witness_keys=()):
@@ -82,6 +83,27 @@ def normal_prefix_eligibility(schedule, preparation, logical_date, *, source_rev
     witness_keys = frozenset(witness_keys)
     keys = set()
     histories = {}
+    def metadata_key(row, sex):
+        if row.get('Sex') != sex:
+            raise ValueError('eligibility prefix sex mismatch')
+        stamp = row.get('Date', '')
+        try:
+            parsed = date.fromisoformat(stamp[:10])
+            if len(stamp) > 10:
+                if stamp[10] not in {'T', ' '}:
+                    raise ValueError('unsupported date separator')
+                datetime.fromisoformat(stamp)
+            if len(stamp) < 10:
+                raise ValueError('incomplete history date')
+        except (TypeError, ValueError) as exc:
+            raise ValueError('eligibility prefix date mismatch') from exc
+        local = str(row.get('ID', '')).strip()
+        if not local:
+            raise ValueError('eligibility source ID missing')
+        if local.lstrip('-').isdigit():
+            local = resolve(local, sex)
+        return sex, local, parsed.isoformat()
+
     for gender, sex in [('men', 'M'), ('ladies', 'L')]:
         declared = proof['histories'][gender]
         primary = data / (gender + '_chrono.csv')
@@ -89,45 +111,44 @@ def normal_prefix_eligibility(schedule, preparation, logical_date, *, source_rev
         require_source('excel365/' + primary.name, primary_raw)
         if hashlib.sha256(primary_raw).hexdigest() != declared['primary_sha256']:
             raise ValueError('eligibility accepted primary hash mismatch')
+        # The preparation receipt is not authority for eligibility by itself.
+        # Independently reconstruct the strict-prior metadata multiset from
+        # the Git-authenticated primary, without interpreting rating values.
+        primary_metadata = Counter()
+        for row in csv.DictReader(io.StringIO(primary_raw.decode('utf-8-sig'))):
+            key = metadata_key(row, sex)
+            if key[2] < logical_date.isoformat():
+                primary_metadata[key] += 1
         runtime = data / (gender + '_chrono_elevation.csv')
         content = runtime.read_bytes()
         digest = hashlib.sha256(content).hexdigest()
         if digest != declared['runtime_sha256']:
             raise ValueError('eligibility prepared prefix hash mismatch')
         count = 0
+        runtime_metadata = Counter()
         for row in csv.DictReader(io.StringIO(content.decode('utf-8-sig'))):
             count += 1
-            if row.get('Sex') != sex:
-                raise ValueError('eligibility prefix sex mismatch')
-            stamp = row.get('Date', '')
-            try:
-                parsed = date.fromisoformat(stamp[:10])
-                if len(stamp) > 10:
-                    if stamp[10] not in {'T', ' '}:
-                        raise ValueError('unsupported date separator')
-                    datetime.fromisoformat(stamp)
-                if len(stamp) < 10:
-                    raise ValueError('incomplete history date')
-            except (TypeError, ValueError) as exc:
-                raise ValueError('eligibility prefix date mismatch') from exc
-            if parsed >= logical_date:
+            key = metadata_key(row, sex)
+            if key[2] >= logical_date.isoformat():
                 raise ValueError('eligibility prefix date mismatch')
-            local = str(row.get('ID', '')).strip()
-            if not local:
-                raise ValueError('eligibility source ID missing')
-            # Same exact reviewed alias resolver as load_history/promoter.
-            if local.lstrip('-').isdigit():
-                local = resolve(local, sex)
+            runtime_metadata[key] += 1
+            local = key[1]
             keys.add((sex, local))
             if (sex, local) in witness_keys:
                 prior = witnesses.get((sex, local))
-                if prior is None or parsed.isoformat() >= prior['date']:
+                if prior is None or key[2] >= prior['date']:
                     witnesses[(sex, local)] = {'sex':sex, 'canonical_athlete_id':local,
-                        'source_ID':str(row['ID']), 'date':parsed.isoformat(),
+                        'source_ID':str(row['ID']), 'date':key[2],
                         'Skier':row.get('Skier',''), 'Nation':row.get('Nation','')}
         if count != declared['retained_rows']:
             raise ValueError('eligibility prefix row count mismatch')
-        histories[gender] = {'sex': sex, 'rows': count, 'primary_sha256': declared['primary_sha256'], 'runtime_sha256': digest}
+        if runtime_metadata != primary_metadata:
+            raise ValueError('eligibility prepared prefix differs from accepted primary metadata')
+        metadata_bytes = json.dumps(sorted((*key, value) for key, value in primary_metadata.items()), separators=(',', ':')).encode()
+        histories[gender] = {'sex': sex, 'rows': count, 'primary_sha256': declared['primary_sha256'], 'runtime_sha256': digest,
+            'strict_prior_primary_rows': sum(primary_metadata.values()),
+            'metadata_multiset_sha256': hashlib.sha256(metadata_bytes).hexdigest(),
+            'accepted_primary_metadata_exact': True}
     key_bytes = json.dumps(sorted(keys), separators=(',', ':')).encode()
     result = {
         'rule': 'present_in_supplied_accepted_prediction_chronology',

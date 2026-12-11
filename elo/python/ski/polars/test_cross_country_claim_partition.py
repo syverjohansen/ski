@@ -81,6 +81,22 @@ class ClaimPartitionTests(unittest.TestCase):
         self.write_prefix();j=json.loads(self.receipt.read_text());j['histories']['men']['retained_rows']=2;self.receipt.write_text(json.dumps(j))
         with self.assertRaisesRegex(ValueError,'row count'):self.eligible()
 
+    def test_rehashed_prefix_cannot_hide_or_substitute_accepted_identity(self):
+        self.write_prefix(male_id='10')
+        path = self.data / 'men_chrono_elevation.csv'
+        original = path.read_bytes()
+        for forged, count in [(original.splitlines(keepends=True)[0], 0),
+                              (original.replace(b'10,M', b'99,M'), 1),
+                              (original.replace(b'2026-12-06', b'2026-12-05'), 1)]:
+            with self.subTest(forged=forged):
+                path.write_bytes(forged)
+                proof = json.loads(self.receipt.read_text())
+                proof['histories']['men']['runtime_sha256'] = hashlib.sha256(forged).hexdigest()
+                proof['histories']['men']['retained_rows'] = count
+                self.receipt.write_text(json.dumps(proof))
+                with self.assertRaisesRegex(ValueError, 'accepted primary metadata'):
+                    self.eligible()
+
     def test_normal_iso_timestamp_dates_are_preserved_and_supported(self):
         for stamp in ['2026-12-06T12:34:56', '2026-12-06 12:34:56']:
             self.write_prefix(stamp=stamp)
