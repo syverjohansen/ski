@@ -1960,7 +1960,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-17,Oberstdorf,Germany,World Championship,10,0,F,2005,88,L,18,Arianna Follis,Italy,6,1977-11-11T00:00:00.000000,27.26899383983573,89
 2005-02-21,Oberstdorf,Germany,World Championship,Rel,0,N/A,2005,94,L,3,Arianna Follis,Italy,6,1977-11-11T00:00:00.000000,27.279945242984258,90
 2005-02-25,Oberstdorf,Germany,World Championship,Ts,0,N/A,2005,96,L,5,Arianna Follis,Italy,6,1977-11-11T00:00:00.000000,27.290896646132786,91
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,38,Arianna Follis,Italy,6,1977-11-11T00:00:00.000000,27.315537303216974,92
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,39,Arianna Follis,Italy,6,1977-11-11T00:00:00.000000,27.315537303216974,92
 2005-10-22,Düsseldorf,Germany,World Cup,Sprint,0,F,2006,1,L,7,Arianna Follis,Italy,6,1977-11-11T00:00:00.000000,27.94524298425736,93
 2005-10-23,Düsseldorf,Germany,World Cup,Ts,0,N/A,2006,2,L,4,Arianna Follis,Italy,6,1977-11-11T00:00:00.000000,27.94798083504449,94
 2005-11-19,Beitostølen,Norway,World Cup,10,0,C,2006,4,L,51,Arianna Follis,Italy,6,1977-11-11T00:00:00.000000,28.021902806297057,95
@@ -3213,7 +3213,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-22,Oberstdorf,Germany,World Championship,Sprint,0,C,2005,95,L,8,Aino-Kaisa Saarinen,Finland,10,1979-02-01T00:00:00.000000,26.05886379192334,109
 2005-02-26,Oberstdorf,Germany,World Championship,30,1,C,2005,97,L,4,Aino-Kaisa Saarinen,Finland,10,1979-02-01T00:00:00.000000,26.069815195071868,110
 2005-03-05,Lahti,Finland,World Cup,Sprint,0,C,2005,103,L,8,Aino-Kaisa Saarinen,Finland,10,1979-02-01T00:00:00.000000,26.088980150581794,111
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,24,Aino-Kaisa Saarinen,Finland,10,1979-02-01T00:00:00.000000,26.091718001368925,112
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,25,Aino-Kaisa Saarinen,Finland,10,1979-02-01T00:00:00.000000,26.091718001368925,112
 2005-03-09,Drammen,Norway,World Cup,Sprint,0,C,2005,106,L,13,Aino-Kaisa Saarinen,Finland,10,1979-02-01T00:00:00.000000,26.099931553730322,113
 2005-03-12,Holmenkollen,Norway,World Cup,30,0,C,2005,107,L,5,Aino-Kaisa Saarinen,Finland,10,1979-02-01T00:00:00.000000,26.10814510609172,114
 2005-03-16,Göteborg,Sweden,World Cup,Sprint,0,F,2005,109,L,2,Aino-Kaisa Saarinen,Finland,10,1979-02-01T00:00:00.000000,26.119096509240247,115
@@ -5068,7 +5068,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-19,Oberstdorf,Germany,World Championship,Duathlon,1,P,2005,89,L,8,Riitta-Liisa Roponen,Finland,15,1978-05-06T00:00:00.000000,26.79260780287474,43
 2005-02-21,Oberstdorf,Germany,World Championship,Rel,0,N/A,2005,94,L,5,Riitta-Liisa Roponen,Finland,15,1978-05-06T00:00:00.000000,26.798083504449007,44
 2005-02-25,Oberstdorf,Germany,World Championship,Ts,0,N/A,2005,96,L,2,Riitta-Liisa Roponen,Finland,15,1978-05-06T00:00:00.000000,26.809034907597535,45
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,13,Riitta-Liisa Roponen,Finland,15,1978-05-06T00:00:00.000000,26.833675564681723,46
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,14,Riitta-Liisa Roponen,Finland,15,1978-05-06T00:00:00.000000,26.833675564681723,46
 2005-03-16,Göteborg,Sweden,World Cup,Sprint,0,F,2005,109,L,13,Riitta-Liisa Roponen,Finland,15,1978-05-06T00:00:00.000000,26.861054072553046,47
 2005-03-19,Falun,Sweden,World Cup,Duathlon,1,P,2005,110,L,15,Riitta-Liisa Roponen,Finland,15,1978-05-06T00:00:00.000000,26.869267624914443,48
 2005-03-20,Falun,Sweden,World Cup,Rel,0,N/A,2005,112,L,1,Riitta-Liisa Roponen,Finland,15,1978-05-06T00:00:00.000000,26.872005475701574,49
@@ -6759,7 +6759,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-01-22,Pragelato,Italy,World Cup,Duathlon,1,P,2005,60,L,9,Valentina Shevchenko,Ukraine,20,1975-10-02T00:00:00.000000,29.308692676249144,163
 2005-02-17,Oberstdorf,Germany,World Championship,10,0,F,2005,88,L,14,Valentina Shevchenko,Ukraine,20,1975-10-02T00:00:00.000000,29.37987679671458,164
 2005-02-19,Oberstdorf,Germany,World Championship,Duathlon,1,P,2005,89,L,14,Valentina Shevchenko,Ukraine,20,1975-10-02T00:00:00.000000,29.385352498288842,165
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,19,Valentina Shevchenko,Ukraine,20,1975-10-02T00:00:00.000000,29.426420260095824,166
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,20,Valentina Shevchenko,Ukraine,20,1975-10-02T00:00:00.000000,29.426420260095824,166
 2005-03-12,Holmenkollen,Norway,World Cup,30,0,C,2005,107,L,25,Valentina Shevchenko,Ukraine,20,1975-10-02T00:00:00.000000,29.44284736481862,167
 2005-03-19,Falun,Sweden,World Cup,Duathlon,1,P,2005,110,L,18,Valentina Shevchenko,Ukraine,20,1975-10-02T00:00:00.000000,29.46201232032854,168
 2005-11-19,Beitostølen,Norway,World Cup,10,0,C,2006,4,L,16,Valentina Shevchenko,Ukraine,20,1975-10-02T00:00:00.000000,30.132785763175907,169
@@ -8731,7 +8731,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-01-19,Seefeld in Tirol,Austria,Universiade,Rel,0,N/A,2005,56,L,9,Riikka Sarasoja-Lilja,Finland,27,1982-02-23T00:00:00.000000,22.90485968514716,36
 2005-02-27,Lapinlahti,Finland,Scandinavian Cup,10,0,F,2005,101,L,14,Riikka Sarasoja-Lilja,Finland,27,1982-02-23T00:00:00.000000,23.01163586584531,37
 2005-03-05,Lahti,Finland,World Cup,Sprint,0,C,2005,103,L,43,Riikka Sarasoja-Lilja,Finland,27,1982-02-23T00:00:00.000000,23.028062970568104,38
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,50,Riikka Sarasoja-Lilja,Finland,27,1982-02-23T00:00:00.000000,23.030800821355236,39
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,51,Riikka Sarasoja-Lilja,Finland,27,1982-02-23T00:00:00.000000,23.030800821355236,39
 2005-10-22,Düsseldorf,Germany,World Cup,Sprint,0,F,2006,1,L,11,Riikka Sarasoja-Lilja,Finland,27,1982-02-23T00:00:00.000000,23.66050650239562,40
 2005-10-23,Düsseldorf,Germany,World Cup,Ts,0,N/A,2006,2,L,14,Riikka Sarasoja-Lilja,Finland,27,1982-02-23T00:00:00.000000,23.66324435318275,41
 2005-11-19,Beitostølen,Norway,World Cup,10,0,C,2006,4,L,40,Riikka Sarasoja-Lilja,Finland,27,1982-02-23T00:00:00.000000,23.737166324435318,42
@@ -10102,7 +10102,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-17,Oberstdorf,Germany,World Championship,10,0,F,2005,88,L,35,Maria Rydqvist,Sweden,32,1983-03-22T00:00:00.000000,21.911019849418206,26
 2005-02-19,Oberstdorf,Germany,World Championship,Duathlon,1,P,2005,89,L,21,Maria Rydqvist,Sweden,32,1983-03-22T00:00:00.000000,21.91649555099247,27
 2005-02-21,Oberstdorf,Germany,World Championship,Rel,0,N/A,2005,94,L,8,Maria Rydqvist,Sweden,32,1983-03-22T00:00:00.000000,21.921971252566735,28
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,47,Maria Rydqvist,Sweden,32,1983-03-22T00:00:00.000000,21.95756331279945,29
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,48,Maria Rydqvist,Sweden,32,1983-03-22T00:00:00.000000,21.95756331279945,29
 2005-11-19,Beitostølen,Norway,World Cup,10,0,C,2006,4,L,42,Maria Rydqvist,Sweden,32,1983-03-22T00:00:00.000000,22.663928815879533,30
 2005-11-27,Ruka,Finland,World Cup,10,0,F,2006,9,L,46,Maria Rydqvist,Sweden,32,1983-03-22T00:00:00.000000,22.68583162217659,31
 2005-12-16,Vuokatti,Finland,Scandinavian Cup,10,0,F,2006,17,L,31,Maria Rydqvist,Sweden,32,1983-03-22T00:00:00.000000,22.7378507871321,32
@@ -14034,7 +14034,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-22,Oberstdorf,Germany,World Championship,Sprint,0,C,2005,95,L,18,Stefanie Böhler,Germany,46,1981-02-27T00:00:00.000000,23.98631074606434,81
 2005-02-26,Oberstdorf,Germany,World Championship,30,1,C,2005,97,L,27,Stefanie Böhler,Germany,46,1981-02-27T00:00:00.000000,23.99726214921287,82
 2005-03-05,Lahti,Finland,World Cup,Sprint,0,C,2005,103,L,27,Stefanie Böhler,Germany,46,1981-02-27T00:00:00.000000,24.01642710472279,83
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,22,Stefanie Böhler,Germany,46,1981-02-27T00:00:00.000000,24.019164955509925,84
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,23,Stefanie Böhler,Germany,46,1981-02-27T00:00:00.000000,24.019164955509925,84
 2005-03-09,Drammen,Norway,World Cup,Sprint,0,C,2005,106,L,26,Stefanie Böhler,Germany,46,1981-02-27T00:00:00.000000,24.02737850787132,85
 2005-03-12,Holmenkollen,Norway,World Cup,30,0,C,2005,107,L,34,Stefanie Böhler,Germany,46,1981-02-27T00:00:00.000000,24.035592060232716,86
 2005-03-16,Göteborg,Sweden,World Cup,Sprint,0,F,2005,109,L,27,Stefanie Böhler,Germany,46,1981-02-27T00:00:00.000000,24.046543463381244,87
@@ -17919,7 +17919,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-21,Oberstdorf,Germany,World Championship,Rel,0,N/A,2005,94,L,7,Elena Kolomina,Kazakhstan,63,1981-01-24T00:00:00.000000,24.076659822039698,56
 2005-02-22,Oberstdorf,Germany,World Championship,Sprint,0,C,2005,95,L,36,Elena Kolomina,Kazakhstan,63,1981-01-24T00:00:00.000000,24.07939767282683,57
 2005-02-26,Oberstdorf,Germany,World Championship,30,1,C,2005,97,L,35,Elena Kolomina,Kazakhstan,63,1981-01-24T00:00:00.000000,24.090349075975357,58
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,31,Elena Kolomina,Kazakhstan,63,1981-01-24T00:00:00.000000,24.112251882272417,59
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,32,Elena Kolomina,Kazakhstan,63,1981-01-24T00:00:00.000000,24.112251882272417,59
 2005-03-12,Holmenkollen,Norway,World Cup,30,0,C,2005,107,L,28,Elena Kolomina,Kazakhstan,63,1981-01-24T00:00:00.000000,24.128678986995208,60
 2005-03-19,Falun,Sweden,World Cup,Duathlon,1,P,2005,110,L,36,Elena Kolomina,Kazakhstan,63,1981-01-24T00:00:00.000000,24.147843942505133,61
 2005-11-19,Beitostølen,Norway,World Cup,10,0,C,2006,4,L,37,Elena Kolomina,Kazakhstan,63,1981-01-24T00:00:00.000000,24.818617385352496,62
@@ -18572,7 +18572,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-21,Oberstdorf,Germany,World Championship,Rel,0,N/A,2005,94,L,7,Svetlana Malakhova-Shishkina,Kazakhstan,66,1977-03-27T00:00:00.000000,27.906913073237508,107
 2005-02-25,Oberstdorf,Germany,World Championship,Ts,0,N/A,2005,96,L,7,Svetlana Malakhova-Shishkina,Kazakhstan,66,1977-03-27T00:00:00.000000,27.917864476386036,108
 2005-02-26,Oberstdorf,Germany,World Championship,30,1,C,2005,97,L,29,Svetlana Malakhova-Shishkina,Kazakhstan,66,1977-03-27T00:00:00.000000,27.920602327173167,109
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,18,Svetlana Malakhova-Shishkina,Kazakhstan,66,1977-03-27T00:00:00.000000,27.942505133470224,110
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,19,Svetlana Malakhova-Shishkina,Kazakhstan,66,1977-03-27T00:00:00.000000,27.942505133470224,110
 2005-03-12,Holmenkollen,Norway,World Cup,30,0,C,2005,107,L,11,Svetlana Malakhova-Shishkina,Kazakhstan,66,1977-03-27T00:00:00.000000,27.958932238193018,111
 2005-03-19,Falun,Sweden,World Cup,Duathlon,1,P,2005,110,L,29,Svetlana Malakhova-Shishkina,Kazakhstan,66,1977-03-27T00:00:00.000000,27.978097193702943,112
 2005-11-19,Beitostølen,Norway,World Cup,10,0,C,2006,4,L,35,Svetlana Malakhova-Shishkina,Kazakhstan,66,1977-03-27T00:00:00.000000,28.648870636550306,113
@@ -20771,7 +20771,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-22,Oberstdorf,Germany,World Championship,Sprint,0,C,2005,95,L,32,Olga Korneeva Savialova,Russia,77,1972-08-24T00:00:00.000000,32.498288843258045,202
 2005-02-26,Oberstdorf,Germany,World Championship,30,1,C,2005,97,L,9,Olga Korneeva Savialova,Russia,77,1972-08-24T00:00:00.000000,32.50924024640657,203
 2005-03-05,Lahti,Finland,World Cup,Sprint,0,C,2005,103,L,36,Olga Korneeva Savialova,Russia,77,1972-08-24T00:00:00.000000,32.52840520191649,204
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,23,Olga Korneeva Savialova,Russia,77,1972-08-24T00:00:00.000000,32.53114305270363,205
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,24,Olga Korneeva Savialova,Russia,77,1972-08-24T00:00:00.000000,32.53114305270363,205
 2005-12-10,"Vernon, BC",Canada,World Cup,Duathlon,1,P,2006,11,L,6,Olga Korneeva Savialova,Russia,77,1972-08-24T00:00:00.000000,33.295003422313485,206
 2005-12-15,"Canmore, AB",Canada,World Cup,10,0,F,2006,15,L,8,Olga Korneeva Savialova,Russia,77,1972-08-24T00:00:00.000000,33.308692676249144,207
 2006-02-12,Pragelato,Italy,Olympic Winter Games,Duathlon,1,P,2006,85,L,7,Olga Korneeva Savialova,Russia,77,1972-08-24T00:00:00.000000,33.47022587268994,208
@@ -23276,7 +23276,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-19,Oberstdorf,Germany,World Championship,Duathlon,1,P,2005,89,L,18,Antonella Confortola Wyatt,Italy,90,1975-10-16T00:00:00.000000,29.347022587268995,160
 2005-02-21,Oberstdorf,Germany,World Championship,Rel,0,N/A,2005,94,L,3,Antonella Confortola Wyatt,Italy,90,1975-10-16T00:00:00.000000,29.352498288843258,161
 2005-02-26,Oberstdorf,Germany,World Championship,30,1,C,2005,97,L,20,Antonella Confortola Wyatt,Italy,90,1975-10-16T00:00:00.000000,29.366187542778917,162
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,51,Antonella Confortola Wyatt,Italy,90,1975-10-16T00:00:00.000000,29.388090349075974,163
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,52,Antonella Confortola Wyatt,Italy,90,1975-10-16T00:00:00.000000,29.388090349075974,163
 2005-03-12,Holmenkollen,Norway,World Cup,30,0,C,2005,107,L,42,Antonella Confortola Wyatt,Italy,90,1975-10-16T00:00:00.000000,29.404517453798768,164
 2005-03-19,Falun,Sweden,World Cup,Duathlon,1,P,2005,110,L,42,Antonella Confortola Wyatt,Italy,90,1975-10-16T00:00:00.000000,29.423682409308693,165
 2005-03-20,Falun,Sweden,World Cup,Rel,0,N/A,2005,112,L,4,Antonella Confortola Wyatt,Italy,90,1975-10-16T00:00:00.000000,29.426420260095824,166
@@ -28683,7 +28683,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-01-19,Seefeld in Tirol,Austria,Universiade,Rel,0,N/A,2005,56,L,9,Mirva Rintala,Finland,128,1979-12-05T00:00:00.000000,25.125256673511295,19
 2005-02-26,Lapinlahti,Finland,Scandinavian Cup,Sprint,0,F,2005,98,L,12,Mirva Rintala,Finland,128,1979-12-05T00:00:00.000000,25.229295003422312,20
 2005-03-05,Lahti,Finland,World Cup,Sprint,0,C,2005,103,L,37,Mirva Rintala,Finland,128,1979-12-05T00:00:00.000000,25.248459958932237,21
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,63,Mirva Rintala,Finland,128,1979-12-05T00:00:00.000000,25.25119780971937,22
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,64,Mirva Rintala,Finland,128,1979-12-05T00:00:00.000000,25.25119780971937,22
 2005-12-16,Vuokatti,Finland,Scandinavian Cup,10,0,F,2006,17,L,44,Mirva Rintala,Finland,128,1979-12-05T00:00:00.000000,26.031485284052017,23
 2006-11-25,Ruka,Finland,World Cup,Sprint,0,C,2007,8,L,20,Mirva Rintala,Finland,128,1979-12-05T00:00:00.000000,26.973305954825463,24
 2006-12-16,Vuokatti,Finland,Scandinavian Cup,Sprint,0,C,2007,24,L,18,Mirva Rintala,Finland,128,1979-12-05T00:00:00.000000,27.030800821355236,25
@@ -29569,7 +29569,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-22,Oberstdorf,Germany,World Championship,Sprint,0,C,2005,95,L,19,Oxana Jatskaja,Kazakhstan,132,1978-09-22T00:00:00.000000,26.420260095824776,127
 2005-02-25,Oberstdorf,Germany,World Championship,Ts,0,N/A,2005,96,L,7,Oxana Jatskaja,Kazakhstan,132,1978-09-22T00:00:00.000000,26.428473648186174,128
 2005-02-26,Oberstdorf,Germany,World Championship,30,1,C,2005,97,L,8,Oxana Jatskaja,Kazakhstan,132,1978-09-22T00:00:00.000000,26.431211498973305,129
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,16,Oxana Jatskaja,Kazakhstan,132,1978-09-22T00:00:00.000000,26.45311430527036,130
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,17,Oxana Jatskaja,Kazakhstan,132,1978-09-22T00:00:00.000000,26.45311430527036,130
 2005-03-12,Holmenkollen,Norway,World Cup,30,0,C,2005,107,L,13,Oxana Jatskaja,Kazakhstan,132,1978-09-22T00:00:00.000000,26.469541409993155,131
 2005-03-19,Falun,Sweden,World Cup,Duathlon,1,P,2005,110,L,14,Oxana Jatskaja,Kazakhstan,132,1978-09-22T00:00:00.000000,26.48870636550308,132
 2005-11-19,Beitostølen,Norway,World Cup,10,0,C,2006,4,L,27,Oxana Jatskaja,Kazakhstan,132,1978-09-22T00:00:00.000000,27.159479808350444,133
@@ -30088,7 +30088,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-01-08,Otepää,Estonia,World Cup,10,0,C,2005,46,L,40,Irina Khazova,Russia,134,1984-03-20T00:00:00.000000,20.804928131416837,28
 2005-02-12,Reit im Winkl,Germany,World Cup,10,0,F,2005,84,L,24,Irina Khazova,Russia,134,1984-03-20T00:00:00.000000,20.90075290896646,29
 2005-02-13,Reit im Winkl,Germany,World Cup,Sprint,0,C,2005,86,L,46,Irina Khazova,Russia,134,1984-03-20T00:00:00.000000,20.903490759753595,30
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,25,Irina Khazova,Russia,134,1984-03-20T00:00:00.000000,20.960985626283367,31
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,26,Irina Khazova,Russia,134,1984-03-20T00:00:00.000000,20.960985626283367,31
 2005-03-12,Holmenkollen,Norway,World Cup,30,0,C,2005,107,L,37,Irina Khazova,Russia,134,1984-03-20T00:00:00.000000,20.97741273100616,32
 2005-03-19,Falun,Sweden,World Cup,Duathlon,1,P,2005,110,L,35,Irina Khazova,Russia,134,1984-03-20T00:00:00.000000,20.996577686516083,33
 2005-03-20,Falun,Sweden,World Cup,Rel,0,N/A,2005,112,L,7,Irina Khazova,Russia,134,1984-03-20T00:00:00.000000,20.999315537303218,34
@@ -30445,7 +30445,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-22,Oberstdorf,Germany,World Championship,Sprint,0,C,2005,95,L,5,Virpi Kuitunen Sarasvuo,Finland,136,1976-05-20T00:00:00.000000,28.761122518822724,88
 2005-02-26,Oberstdorf,Germany,World Championship,30,1,C,2005,97,L,2,Virpi Kuitunen Sarasvuo,Finland,136,1976-05-20T00:00:00.000000,28.772073921971252,89
 2005-03-05,Lahti,Finland,World Cup,Sprint,0,C,2005,103,L,3,Virpi Kuitunen Sarasvuo,Finland,136,1976-05-20T00:00:00.000000,28.791238877481177,90
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,15,Virpi Kuitunen Sarasvuo,Finland,136,1976-05-20T00:00:00.000000,28.79397672826831,91
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,16,Virpi Kuitunen Sarasvuo,Finland,136,1976-05-20T00:00:00.000000,28.79397672826831,91
 2005-03-09,Drammen,Norway,World Cup,Sprint,0,C,2005,106,L,1,Virpi Kuitunen Sarasvuo,Finland,136,1976-05-20T00:00:00.000000,28.802190280629706,92
 2005-03-12,Holmenkollen,Norway,World Cup,30,0,C,2005,107,L,3,Virpi Kuitunen Sarasvuo,Finland,136,1976-05-20T00:00:00.000000,28.810403832991103,93
 2005-03-16,Göteborg,Sweden,World Cup,Sprint,0,F,2005,109,L,3,Virpi Kuitunen Sarasvuo,Finland,136,1976-05-20T00:00:00.000000,28.82135523613963,94
@@ -31591,7 +31591,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-25,Oberstdorf,Germany,World Championship,Ts,0,N/A,2005,96,L,4,Claudia Künzel Nystad,Germany,141,1978-02-01T00:00:00.000000,27.06639288158795,130
 2005-02-26,Oberstdorf,Germany,World Championship,30,1,C,2005,97,L,6,Claudia Künzel Nystad,Germany,141,1978-02-01T00:00:00.000000,27.069130732375086,131
 2005-03-05,Lahti,Finland,World Cup,Sprint,0,C,2005,103,L,5,Claudia Künzel Nystad,Germany,141,1978-02-01T00:00:00.000000,27.088295687885008,132
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,21,Claudia Künzel Nystad,Germany,141,1978-02-01T00:00:00.000000,27.091033538672143,133
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,22,Claudia Künzel Nystad,Germany,141,1978-02-01T00:00:00.000000,27.091033538672143,133
 2005-03-09,Drammen,Norway,World Cup,Sprint,0,C,2005,106,L,18,Claudia Künzel Nystad,Germany,141,1978-02-01T00:00:00.000000,27.09924709103354,134
 2005-03-12,Holmenkollen,Norway,World Cup,30,0,C,2005,107,L,6,Claudia Künzel Nystad,Germany,141,1978-02-01T00:00:00.000000,27.107460643394933,135
 2005-03-16,Göteborg,Sweden,World Cup,Sprint,0,F,2005,109,L,12,Claudia Künzel Nystad,Germany,141,1978-02-01T00:00:00.000000,27.11841204654346,136
@@ -33277,7 +33277,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-22,Oberstdorf,Germany,World Championship,Sprint,0,C,2005,95,L,3,Sara Renner,Canada,149,1976-04-10T00:00:00.000000,28.870636550308006,115
 2005-02-25,Oberstdorf,Germany,World Championship,Ts,0,N/A,2005,96,L,10,Sara Renner,Canada,149,1976-04-10T00:00:00.000000,28.878850102669404,116
 2005-03-05,Lahti,Finland,World Cup,Sprint,0,C,2005,103,L,17,Sara Renner,Canada,149,1976-04-10T00:00:00.000000,28.90075290896646,117
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,45,Sara Renner,Canada,149,1976-04-10T00:00:00.000000,28.90349075975359,118
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,46,Sara Renner,Canada,149,1976-04-10T00:00:00.000000,28.90349075975359,118
 2005-03-09,Drammen,Norway,World Cup,Sprint,0,C,2005,106,L,11,Sara Renner,Canada,149,1976-04-10T00:00:00.000000,28.91170431211499,119
 2005-03-12,Holmenkollen,Norway,World Cup,30,0,C,2005,107,L,24,Sara Renner,Canada,149,1976-04-10T00:00:00.000000,28.919917864476385,120
 2005-03-16,Göteborg,Sweden,World Cup,Sprint,0,F,2005,109,L,17,Sara Renner,Canada,149,1976-04-10T00:00:00.000000,28.930869267624914,121
@@ -33471,7 +33471,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-12,Reit im Winkl,Germany,World Cup,10,0,F,2005,84,L,31,Kristin Mürer Stemland,Norway,151,1981-01-08T00:00:00.000000,24.095824777549623,41
 2005-02-17,Oberstdorf,Germany,World Championship,10,0,F,2005,88,L,22,Kristin Mürer Stemland,Norway,151,1981-01-08T00:00:00.000000,24.109514031485283,42
 2005-02-26,Oberstdorf,Germany,World Championship,30,1,C,2005,97,L,26,Kristin Mürer Stemland,Norway,151,1981-01-08T00:00:00.000000,24.134154688569474,43
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,36,Kristin Mürer Stemland,Norway,151,1981-01-08T00:00:00.000000,24.15605749486653,44
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,37,Kristin Mürer Stemland,Norway,151,1981-01-08T00:00:00.000000,24.15605749486653,44
 2005-03-12,Holmenkollen,Norway,World Cup,30,0,C,2005,107,L,17,Kristin Mürer Stemland,Norway,151,1981-01-08T00:00:00.000000,24.17248459958932,45
 2005-03-19,Falun,Sweden,World Cup,Duathlon,1,P,2005,110,L,17,Kristin Mürer Stemland,Norway,151,1981-01-08T00:00:00.000000,24.191649555099247,46
 2005-03-20,Falun,Sweden,World Cup,Rel,0,N/A,2005,112,L,2,Kristin Mürer Stemland,Norway,151,1981-01-08T00:00:00.000000,24.194387405886378,47
@@ -35729,7 +35729,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-21,Oberstdorf,Germany,World Championship,Rel,0,N/A,2005,94,L,13,Kaili Sirge,Estonia,170,1983-07-23T00:00:00.000000,21.585215605749486,11
 2005-02-22,Oberstdorf,Germany,World Championship,Sprint,0,C,2005,95,L,48,Kaili Sirge,Estonia,170,1983-07-23T00:00:00.000000,21.587953456536617,12
 2005-03-05,Lahti,Finland,World Cup,Sprint,0,C,2005,103,L,40,Kaili Sirge,Estonia,170,1983-07-23T00:00:00.000000,21.61806981519507,13
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,59,Kaili Sirge,Estonia,170,1983-07-23T00:00:00.000000,21.620807665982202,14
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,60,Kaili Sirge,Estonia,170,1983-07-23T00:00:00.000000,21.620807665982202,14
 2005-10-22,Düsseldorf,Germany,World Cup,Sprint,0,F,2006,1,L,42,Kaili Sirge,Estonia,170,1983-07-23T00:00:00.000000,22.250513347022586,15
 2005-10-23,Düsseldorf,Germany,World Cup,Ts,0,N/A,2006,2,L,21,Kaili Sirge,Estonia,170,1983-07-23T00:00:00.000000,22.253251197809718,16
 2005-11-19,Beitostølen,Norway,World Cup,10,0,C,2006,4,L,65,Kaili Sirge,Estonia,170,1983-07-23T00:00:00.000000,22.327173169062284,17
@@ -35904,7 +35904,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-22,Oberstdorf,Germany,World Championship,Sprint,0,C,2005,95,L,33,Seraina Mischol,Switzerland,172,1981-12-01T00:00:00.000000,23.227926078028748,62
 2005-02-25,Oberstdorf,Germany,World Championship,Ts,0,N/A,2005,96,L,8,Seraina Mischol,Switzerland,172,1981-12-01T00:00:00.000000,23.236139630390145,63
 2005-03-05,Lahti,Finland,World Cup,Sprint,0,C,2005,103,L,20,Seraina Mischol,Switzerland,172,1981-12-01T00:00:00.000000,23.2580424366872,64
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,49,Seraina Mischol,Switzerland,172,1981-12-01T00:00:00.000000,23.260780287474333,65
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,50,Seraina Mischol,Switzerland,172,1981-12-01T00:00:00.000000,23.260780287474333,65
 2005-03-09,Drammen,Norway,World Cup,Sprint,0,C,2005,106,L,27,Seraina Mischol,Switzerland,172,1981-12-01T00:00:00.000000,23.26899383983573,66
 2005-03-16,Göteborg,Sweden,World Cup,Sprint,0,F,2005,109,L,30,Seraina Mischol,Switzerland,172,1981-12-01T00:00:00.000000,23.28815879534565,67
 2005-03-20,Falun,Sweden,World Cup,Rel,0,N/A,2005,112,L,9,Seraina Mischol,Switzerland,172,1981-12-01T00:00:00.000000,23.29911019849418,68
@@ -36493,7 +36493,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-17,Oberstdorf,Germany,World Championship,10,0,F,2005,88,L,30,Cecile Storti,France,177,1983-04-05T00:00:00.000000,21.872689938398356,16
 2005-02-21,Oberstdorf,Germany,World Championship,Rel,0,N/A,2005,94,L,9,Cecile Storti,France,177,1983-04-05T00:00:00.000000,21.883641341546884,17
 2005-02-27,Schilpario,Italy,Alpen Cup,5,0,F,2005,102,L,6,Cecile Storti,France,177,1983-04-05T00:00:00.000000,21.900068446269678,18
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,42,Cecile Storti,France,177,1983-04-05T00:00:00.000000,21.919233401779604,19
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,43,Cecile Storti,France,177,1983-04-05T00:00:00.000000,21.919233401779604,19
 2005-03-19,Falun,Sweden,World Cup,Duathlon,1,P,2005,110,L,54,Cecile Storti,France,177,1983-04-05T00:00:00.000000,21.95482546201232,20
 2005-03-20,Falun,Sweden,World Cup,Rel,0,N/A,2005,112,L,6,Cecile Storti,France,177,1983-04-05T00:00:00.000000,21.95756331279945,21
 2005-11-20,Beitostølen,Norway,World Cup,Rel,0,N/A,2006,5,L,12,Cecile Storti,France,177,1983-04-05T00:00:00.000000,22.628336755646817,22
@@ -36612,7 +36612,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-20,St. Jakob im Rosental,Austria,Alpen Cup,10,0,C,2005,93,L,8,Coraline Hugue,France,179,1984-03-11T00:00:00.000000,20.947296372347708,19
 2005-02-26,Schilpario,Italy,Alpen Cup,Sprint,0,C,2005,100,L,14,Coraline Hugue,France,179,1984-03-11T00:00:00.000000,20.9637234770705,20
 2005-02-27,Schilpario,Italy,Alpen Cup,5,0,F,2005,102,L,2,Coraline Hugue,France,179,1984-03-11T00:00:00.000000,20.96646132785763,21
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,48,Coraline Hugue,France,179,1984-03-11T00:00:00.000000,20.985626283367555,22
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,49,Coraline Hugue,France,179,1984-03-11T00:00:00.000000,20.985626283367555,22
 2005-03-19,Falun,Sweden,World Cup,Duathlon,1,P,2005,110,L,53,Coraline Hugue,France,179,1984-03-11T00:00:00.000000,21.021218343600275,23
 2005-03-20,Falun,Sweden,World Cup,Rel,0,N/A,2005,112,L,6,Coraline Hugue,France,179,1984-03-11T00:00:00.000000,21.023956194387406,24
 2005-12-10,Toblach / Dobbiaco,Italy,Alpen Cup,5,0,C,2006,12,L,36,Coraline Hugue,France,179,1984-03-11T00:00:00.000000,21.749486652977414,25
@@ -37184,7 +37184,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-13,Reit im Winkl,Germany,World Cup,Sprint,0,C,2005,86,L,24,Manuela Henkel,Germany,182,1974-12-04T00:00:00.000000,30.195756331279945,190
 2005-02-22,Oberstdorf,Germany,World Championship,Sprint,0,C,2005,95,L,11,Manuela Henkel,Germany,182,1974-12-04T00:00:00.000000,30.220396988364133,191
 2005-03-05,Lahti,Finland,World Cup,Sprint,0,C,2005,103,L,12,Manuela Henkel,Germany,182,1974-12-04T00:00:00.000000,30.250513347022586,192
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,54,Manuela Henkel,Germany,182,1974-12-04T00:00:00.000000,30.253251197809718,193
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,55,Manuela Henkel,Germany,182,1974-12-04T00:00:00.000000,30.253251197809718,193
 2005-03-09,Drammen,Norway,World Cup,Sprint,0,C,2005,106,L,20,Manuela Henkel,Germany,182,1974-12-04T00:00:00.000000,30.261464750171115,194
 2005-10-22,Düsseldorf,Germany,World Cup,Sprint,0,F,2006,1,L,17,Manuela Henkel,Germany,182,1974-12-04T00:00:00.000000,30.882956878850102,195
 2005-10-23,Düsseldorf,Germany,World Cup,Ts,0,N/A,2006,2,L,9,Manuela Henkel,Germany,182,1974-12-04T00:00:00.000000,30.885694729637233,196
@@ -38570,7 +38570,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-26,Schilpario,Italy,Alpen Cup,Sprint,0,C,2005,100,L,1,Elodie Bourgeois Pin,France,195,1982-03-02T00:00:00.000000,22.989733059548254,52
 2005-02-27,Schilpario,Italy,Alpen Cup,5,0,F,2005,102,L,5,Elodie Bourgeois Pin,France,195,1982-03-02T00:00:00.000000,22.992470910335385,53
 2005-03-05,Lahti,Finland,World Cup,Sprint,0,C,2005,103,L,35,Elodie Bourgeois Pin,France,195,1982-03-02T00:00:00.000000,23.00889801505818,54
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,53,Elodie Bourgeois Pin,France,195,1982-03-02T00:00:00.000000,23.01163586584531,55
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,54,Elodie Bourgeois Pin,France,195,1982-03-02T00:00:00.000000,23.01163586584531,55
 2005-10-22,Düsseldorf,Germany,World Cup,Sprint,0,F,2006,1,L,41,Elodie Bourgeois Pin,France,195,1982-03-02T00:00:00.000000,23.641341546885695,56
 2005-10-23,Düsseldorf,Germany,World Cup,Ts,0,N/A,2006,2,L,24,Elodie Bourgeois Pin,France,195,1982-03-02T00:00:00.000000,23.644079397672826,57
 2005-11-19,Beitostølen,Norway,World Cup,10,0,C,2006,4,L,57,Elodie Bourgeois Pin,France,195,1982-03-02T00:00:00.000000,23.718001368925393,58
@@ -38982,34 +38982,34 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2015-01-25,Štrbské Pleso,Slovakia,Universiade,Sprint,0,F,2015,99,L,23,Tatyana Ossipova,Kazakhstan,198,1987-09-23T00:00:00.000000,27.340177960301162,134
 2015-01-28,Štrbské Pleso,Slovakia,Universiade,5,0,C,2015,103,L,16,Tatyana Ossipova,Kazakhstan,198,1987-09-23T00:00:00.000000,27.34839151266256,135
 2015-01-31,Štrbské Pleso,Slovakia,Universiade,15,1,F,2015,115,L,15,Tatyana Ossipova,Kazakhstan,198,1987-09-23T00:00:00.000000,27.356605065023956,136
-2007-01-21,Rybinsk,Russia,World Cup,Sprint,0,F,2007,60,L,33,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,23.0362765229295,1
-2007-11-22,Vershina Tea,Russia,Eastern Europe Cup,5,0,F,2008,6,L,21,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,23.871321013004792,2
-2007-11-23,Vershina Tea,Russia,Eastern Europe Cup,Sprint,0,F,2008,7,L,3,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,23.874058863791923,3
-2007-11-24,Vershina Tea,Russia,Eastern Europe Cup,5,0,C,2008,10,L,21,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,23.876796714579054,4
-2007-12-16,Rybinsk,Russia,World Cup,Sprint,0,F,2008,36,L,44,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,23.93702943189596,5
-2007-12-20,Krasnogorsk,Russia,Eastern Europe Cup,10,0,C,2008,42,L,64,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,23.94798083504449,6
-2007-12-21,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,C,2008,43,L,7,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,23.95071868583162,7
-2007-12-22,Krasnogorsk,Russia,Eastern Europe Cup,10,0,F,2008,45,L,32,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,23.953456536618752,8
-2007-12-23,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,F,2008,47,L,31,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,23.956194387405887,9
-2008-02-16,Rybinsk,Russia,Eastern Europe Cup,Sprint,0,C,2008,116,L,39,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,24.10677618069815,10
-2008-02-17,Rybinsk,Russia,Eastern Europe Cup,Duathlon,1,P,2008,121,L,59,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,24.109514031485283,11
-2008-02-20,Rybinsk,Russia,Eastern Europe Cup,15,0,F,2008,123,L,30,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,24.11772758384668,12
-2008-12-24,Krasnogorsk,Russia,Eastern Europe Cup,10,0,C,2009,40,L,78,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,24.960985626283367,13
-2008-12-25,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,C,2009,41,L,13,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,24.9637234770705,14
-2008-12-27,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,F,2009,44,L,13,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,24.969199178644764,15
-2008-12-28,Krasnogorsk,Russia,Eastern Europe Cup,15,0,F,2009,47,L,33,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,24.971937029431896,16
-2009-01-31,Rybinsk,Russia,World Cup,Sprint,0,F,2009,100,L,26,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,25.065023956194388,17
-2009-02-16,Rybinsk,Russia,Eastern Europe Cup,Sprint,0,F,2009,128,L,13,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,25.1088295687885,18
-2009-02-17,Rybinsk,Russia,Eastern Europe Cup,Duathlon,1,P,2009,130,L,30,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,25.111567419575632,19
-2009-02-20,Rybinsk,Russia,Eastern Europe Cup,10,0,C,2009,136,L,39,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,25.11978097193703,20
-2009-11-20,Vershina Tea,Russia,Eastern Europe Cup,Sprint,0,C,2010,4,L,24,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,25.867214236824093,21
-2009-11-23,Vershina Tea,Russia,Eastern Europe Cup,Sprint,0,F,2010,8,L,9,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,25.87542778918549,22
-2009-11-24,Vershina Tea,Russia,Eastern Europe Cup,10,0,F,2010,9,L,41,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,25.87816563997262,23
-2009-12-23,Krasnogorsk,Russia,Eastern Europe Cup,10,0,F,2010,42,L,51,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,25.95756331279945,24
-2009-12-24,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,F,2010,43,L,27,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,25.960301163586585,25
-2009-12-26,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,C,2010,44,L,55,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,25.965776865160848,26
-2010-02-17,Rybinsk,Russia,Eastern Europe Cup,Sprint,0,C,2010,125,L,19,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,26.11088295687885,27
-2010-02-21,Rybinsk,Russia,Eastern Europe Cup,Duathlon,1,P,2010,136,L,24,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,26.12183436002738,28
+2007-01-21,Rybinsk,Russia,World Cup,Sprint,0,F,2007,60,L,33,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,21.412731006160165,1
+2007-11-22,Vershina Tea,Russia,Eastern Europe Cup,5,0,F,2008,6,L,21,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,23.871321013004792,1
+2007-11-23,Vershina Tea,Russia,Eastern Europe Cup,Sprint,0,F,2008,7,L,3,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,23.874058863791923,2
+2007-11-24,Vershina Tea,Russia,Eastern Europe Cup,5,0,C,2008,10,L,21,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,23.876796714579054,3
+2007-12-16,Rybinsk,Russia,World Cup,Sprint,0,F,2008,36,L,44,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,22.313483915126625,2
+2007-12-20,Krasnogorsk,Russia,Eastern Europe Cup,10,0,C,2008,42,L,64,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,23.94798083504449,4
+2007-12-21,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,C,2008,43,L,7,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,23.95071868583162,5
+2007-12-22,Krasnogorsk,Russia,Eastern Europe Cup,10,0,F,2008,45,L,32,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,23.953456536618752,6
+2007-12-23,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,F,2008,47,L,31,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,23.956194387405887,7
+2008-02-16,Rybinsk,Russia,Eastern Europe Cup,Sprint,0,C,2008,116,L,39,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,24.10677618069815,8
+2008-02-17,Rybinsk,Russia,Eastern Europe Cup,Duathlon,1,P,2008,121,L,59,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,24.109514031485283,9
+2008-02-20,Rybinsk,Russia,Eastern Europe Cup,15,0,F,2008,123,L,30,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,24.11772758384668,10
+2008-12-24,Krasnogorsk,Russia,Eastern Europe Cup,10,0,C,2009,40,L,78,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,24.960985626283367,11
+2008-12-25,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,C,2009,41,L,13,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,24.9637234770705,12
+2008-12-27,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,F,2009,44,L,13,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,24.969199178644764,13
+2008-12-28,Krasnogorsk,Russia,Eastern Europe Cup,15,0,F,2009,47,L,33,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,24.971937029431896,14
+2009-01-31,Rybinsk,Russia,World Cup,Sprint,0,F,2009,100,L,26,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,25.065023956194388,15
+2009-02-16,Rybinsk,Russia,Eastern Europe Cup,Sprint,0,F,2009,128,L,13,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,25.1088295687885,16
+2009-02-17,Rybinsk,Russia,Eastern Europe Cup,Duathlon,1,P,2009,130,L,30,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,25.111567419575632,17
+2009-02-20,Rybinsk,Russia,Eastern Europe Cup,10,0,C,2009,136,L,39,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,25.11978097193703,18
+2009-11-20,Vershina Tea,Russia,Eastern Europe Cup,Sprint,0,C,2010,4,L,24,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,25.867214236824093,19
+2009-11-23,Vershina Tea,Russia,Eastern Europe Cup,Sprint,0,F,2010,8,L,9,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,25.87542778918549,20
+2009-11-24,Vershina Tea,Russia,Eastern Europe Cup,10,0,F,2010,9,L,41,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,25.87816563997262,21
+2009-12-23,Krasnogorsk,Russia,Eastern Europe Cup,10,0,F,2010,42,L,51,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,25.95756331279945,22
+2009-12-24,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,F,2010,43,L,27,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,25.960301163586585,23
+2009-12-26,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,C,2010,44,L,55,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,25.965776865160848,24
+2010-02-17,Rybinsk,Russia,Eastern Europe Cup,Sprint,0,C,2010,125,L,19,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,26.11088295687885,25
+2010-02-21,Rybinsk,Russia,Eastern Europe Cup,Duathlon,1,P,2010,136,L,24,Tatjana Kuznetsova,Russia,199,1984-01-08T00:00:00.000000,26.12183436002738,26
 2008-12-25,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,C,2009,41,L,38,Lilia Stepanova,Russia,200,1985-05-09T00:00:00.000000,23.630390143737166,1
 2008-12-27,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,F,2009,44,L,5,Lilia Stepanova,Russia,200,1985-05-09T00:00:00.000000,23.63586584531143,2
 2009-01-31,Rybinsk,Russia,World Cup,Sprint,0,F,2009,100,L,30,Lilia Stepanova,Russia,200,1985-05-09T00:00:00.000000,23.731690622861052,3
@@ -42834,7 +42834,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-01-15,Nové Město na Moravě,Czechia,World Cup,10,0,F,2005,53,L,26,Elena Burukhina,Russia,235,1977-03-09T00:00:00.000000,27.854893908281998,61
 2005-01-16,Nové Město na Moravě,Czechia,World Cup,Sprint,0,F,2005,54,L,50,Elena Burukhina,Russia,235,1977-03-09T00:00:00.000000,27.85763175906913,62
 2005-02-12,Reit im Winkl,Germany,World Cup,10,0,F,2005,84,L,10,Elena Burukhina,Russia,235,1977-03-09T00:00:00.000000,27.931553730321696,63
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,37,Elena Burukhina,Russia,235,1977-03-09T00:00:00.000000,27.991786447638603,64
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,38,Elena Burukhina,Russia,235,1977-03-09T00:00:00.000000,27.991786447638603,64
 2005-12-10,"Vernon, BC",Canada,World Cup,Duathlon,1,P,2006,11,L,7,Elena Burukhina,Russia,235,1977-03-09T00:00:00.000000,28.755646817248458,65
 2005-12-15,"Canmore, AB",Canada,World Cup,10,0,F,2006,15,L,7,Elena Burukhina,Russia,235,1977-03-09T00:00:00.000000,28.76933607118412,66
 2006-02-12,Pragelato,Italy,Olympic Winter Games,Duathlon,1,P,2006,85,L,37,Elena Burukhina,Russia,235,1977-03-09T00:00:00.000000,28.930869267624914,67
@@ -44380,7 +44380,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-17,Oberstdorf,Germany,World Championship,10,0,F,2005,88,L,28,Sumiko Yokoyama,Japan,250,1974-03-25T00:00:00.000000,30.902121834360027,209
 2005-02-21,Oberstdorf,Germany,World Championship,Rel,0,N/A,2005,94,L,12,Sumiko Yokoyama,Japan,250,1974-03-25T00:00:00.000000,30.913073237508556,210
 2005-02-26,Oberstdorf,Germany,World Championship,30,1,C,2005,97,L,22,Sumiko Yokoyama,Japan,250,1974-03-25T00:00:00.000000,30.926762491444215,211
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,29,Sumiko Yokoyama,Japan,250,1974-03-25T00:00:00.000000,30.94866529774127,212
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,30,Sumiko Yokoyama,Japan,250,1974-03-25T00:00:00.000000,30.94866529774127,212
 2005-03-12,Holmenkollen,Norway,World Cup,30,0,C,2005,107,L,29,Sumiko Yokoyama,Japan,250,1974-03-25T00:00:00.000000,30.965092402464066,213
 2005-03-19,Falun,Sweden,World Cup,Duathlon,1,P,2005,110,L,32,Sumiko Yokoyama,Japan,250,1974-03-25T00:00:00.000000,30.98425735797399,214
 2005-03-20,Falun,Sweden,World Cup,Rel,0,N/A,2005,112,L,10,Sumiko Yokoyama,Japan,250,1974-03-25T00:00:00.000000,30.986995208761122,215
@@ -44630,7 +44630,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-19,Oberstdorf,Germany,World Championship,Duathlon,1,P,2005,89,L,36,Chizuru Soneta,Japan,252,1978-02-15T00:00:00.000000,27.01163586584531,40
 2005-02-21,Oberstdorf,Germany,World Championship,Rel,0,N/A,2005,94,L,12,Chizuru Soneta,Japan,252,1978-02-15T00:00:00.000000,27.017111567419576,41
 2005-02-26,Oberstdorf,Germany,World Championship,30,1,C,2005,97,L,32,Chizuru Soneta,Japan,252,1978-02-15T00:00:00.000000,27.030800821355236,42
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,39,Chizuru Soneta,Japan,252,1978-02-15T00:00:00.000000,27.052703627652292,43
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,40,Chizuru Soneta,Japan,252,1978-02-15T00:00:00.000000,27.052703627652292,43
 2005-03-12,Holmenkollen,Norway,World Cup,30,0,C,2005,107,L,31,Chizuru Soneta,Japan,252,1978-02-15T00:00:00.000000,27.069130732375086,44
 2005-03-19,Falun,Sweden,World Cup,Duathlon,1,P,2005,110,L,39,Chizuru Soneta,Japan,252,1978-02-15T00:00:00.000000,27.088295687885008,45
 2005-03-20,Falun,Sweden,World Cup,Rel,0,N/A,2005,112,L,10,Chizuru Soneta,Japan,252,1978-02-15T00:00:00.000000,27.091033538672143,46
@@ -45121,7 +45121,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-19,Oberstdorf,Germany,World Championship,Duathlon,1,P,2005,89,L,46,Irina Terentjeva,Lithuania,258,1984-06-30T00:00:00.000000,20.640657084188913,32
 2005-02-22,Oberstdorf,Germany,World Championship,Sprint,0,C,2005,95,L,54,Irina Terentjeva,Lithuania,258,1984-06-30T00:00:00.000000,20.648870636550306,33
 2005-03-05,Lahti,Finland,World Cup,Sprint,0,C,2005,103,L,44,Irina Terentjeva,Lithuania,258,1984-06-30T00:00:00.000000,20.67898699520876,34
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,32,Irina Terentjeva,Lithuania,258,1984-06-30T00:00:00.000000,20.681724845995895,35
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,33,Irina Terentjeva,Lithuania,258,1984-06-30T00:00:00.000000,20.681724845995895,35
 2005-11-27,Ruka,Finland,World Cup,10,0,F,2006,9,L,25,Irina Terentjeva,Lithuania,258,1984-06-30T00:00:00.000000,21.409993155373034,36
 2005-12-16,Vuokatti,Finland,Scandinavian Cup,10,0,F,2006,17,L,16,Irina Terentjeva,Lithuania,258,1984-06-30T00:00:00.000000,21.46201232032854,37
 2005-12-17,Vuokatti,Finland,Scandinavian Cup,Sprint,0,C,2006,19,L,38,Irina Terentjeva,Lithuania,258,1984-06-30T00:00:00.000000,21.464750171115675,38
@@ -45875,7 +45875,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-26,Lapinlahti,Finland,Scandinavian Cup,Sprint,0,F,2005,98,L,6,Kati Venäläinen-Sundqvist,Finland,265,1975-02-15T00:00:00.000000,30.031485284052017,161
 2005-02-27,Lapinlahti,Finland,Scandinavian Cup,10,0,F,2005,101,L,7,Kati Venäläinen-Sundqvist,Finland,265,1975-02-15T00:00:00.000000,30.034223134839152,162
 2005-03-05,Lahti,Finland,World Cup,Sprint,0,C,2005,103,L,11,Kati Venäläinen-Sundqvist,Finland,265,1975-02-15T00:00:00.000000,30.050650239561943,163
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,34,Kati Venäläinen-Sundqvist,Finland,265,1975-02-15T00:00:00.000000,30.053388090349074,164
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,35,Kati Venäläinen-Sundqvist,Finland,265,1975-02-15T00:00:00.000000,30.053388090349074,164
 2005-03-09,Drammen,Norway,World Cup,Sprint,0,C,2005,106,L,19,Kati Venäläinen-Sundqvist,Finland,265,1975-02-15T00:00:00.000000,30.06160164271047,165
 2005-03-16,Göteborg,Sweden,World Cup,Sprint,0,F,2005,109,L,31,Kati Venäläinen-Sundqvist,Finland,265,1975-02-15T00:00:00.000000,30.080766598220396,166
 2005-11-26,Ruka,Finland,World Cup,10,0,C,2006,6,L,37,Kati Venäläinen-Sundqvist,Finland,265,1975-02-15T00:00:00.000000,30.77891854893908,167
@@ -46002,7 +46002,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-22,Oberstdorf,Germany,World Championship,Sprint,0,C,2005,95,L,22,Kirsi Välimaa Antila,Finland,266,1978-10-15T00:00:00.000000,26.357289527720738,71
 2005-02-26,Oberstdorf,Germany,World Championship,30,1,C,2005,97,L,21,Kirsi Välimaa Antila,Finland,266,1978-10-15T00:00:00.000000,26.368240930869266,72
 2005-03-05,Lahti,Finland,World Cup,Sprint,0,C,2005,103,L,2,Kirsi Välimaa Antila,Finland,266,1978-10-15T00:00:00.000000,26.38740588637919,73
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,41,Kirsi Välimaa Antila,Finland,266,1978-10-15T00:00:00.000000,26.390143737166323,74
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,42,Kirsi Välimaa Antila,Finland,266,1978-10-15T00:00:00.000000,26.390143737166323,74
 2005-03-09,Drammen,Norway,World Cup,Sprint,0,C,2005,106,L,12,Kirsi Välimaa Antila,Finland,266,1978-10-15T00:00:00.000000,26.39835728952772,75
 2005-03-19,Falun,Sweden,World Cup,Duathlon,1,P,2005,110,L,26,Kirsi Välimaa Antila,Finland,266,1978-10-15T00:00:00.000000,26.425735797399042,76
 2005-03-20,Falun,Sweden,World Cup,Rel,0,N/A,2005,112,L,1,Kirsi Välimaa Antila,Finland,266,1978-10-15T00:00:00.000000,26.428473648186174,77
@@ -46174,7 +46174,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2004-11-26,Ruka,Finland,World Cup,10,0,F,2005,9,L,47,Milla Jauho Saari,Finland,268,1975-07-10T00:00:00.000000,29.38261464750171,74
 2004-12-12,Veldre,Norway,Scandinavian Cup,10,0,F,2005,22,L,6,Milla Jauho Saari,Finland,268,1975-07-10T00:00:00.000000,29.426420260095824,75
 2005-02-26,Lapinlahti,Finland,Scandinavian Cup,Sprint,0,F,2005,98,L,10,Milla Jauho Saari,Finland,268,1975-07-10T00:00:00.000000,29.634496919917865,76
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,44,Milla Jauho Saari,Finland,268,1975-07-10T00:00:00.000000,29.65639972621492,77
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,45,Milla Jauho Saari,Finland,268,1975-07-10T00:00:00.000000,29.65639972621492,77
 2005-11-27,Ruka,Finland,World Cup,10,0,F,2006,9,L,59,Milla Jauho Saari,Finland,268,1975-07-10T00:00:00.000000,30.38466803559206,78
 2005-12-16,Vuokatti,Finland,Scandinavian Cup,10,0,F,2006,17,L,7,Milla Jauho Saari,Finland,268,1975-07-10T00:00:00.000000,30.43668720054757,79
 2005-12-18,Vuokatti,Finland,Scandinavian Cup,10,0,C,2006,23,L,7,Milla Jauho Saari,Finland,268,1975-07-10T00:00:00.000000,30.442162902121833,80
@@ -46550,7 +46550,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-22,Oberstdorf,Germany,World Championship,Sprint,0,C,2005,95,L,27,Kine Beate Bjørnås,Norway,282,1980-05-12T00:00:00.000000,24.78302532511978,63
 2005-02-26,Oberstdorf,Germany,World Championship,30,1,C,2005,97,L,30,Kine Beate Bjørnås,Norway,282,1980-05-12T00:00:00.000000,24.79397672826831,64
 2005-03-05,Lahti,Finland,World Cup,Sprint,0,C,2005,103,L,18,Kine Beate Bjørnås,Norway,282,1980-05-12T00:00:00.000000,24.813141683778234,65
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,14,Kine Beate Bjørnås,Norway,282,1980-05-12T00:00:00.000000,24.815879534565365,66
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,15,Kine Beate Bjørnås,Norway,282,1980-05-12T00:00:00.000000,24.815879534565365,66
 2005-03-09,Drammen,Norway,World Cup,Sprint,0,C,2005,106,L,28,Kine Beate Bjørnås,Norway,282,1980-05-12T00:00:00.000000,24.824093086926762,67
 2005-03-12,Holmenkollen,Norway,World Cup,30,0,C,2005,107,L,21,Kine Beate Bjørnås,Norway,282,1980-05-12T00:00:00.000000,24.83230663928816,68
 2005-03-19,Falun,Sweden,World Cup,Duathlon,1,P,2005,110,L,16,Kine Beate Bjørnås,Norway,282,1980-05-12T00:00:00.000000,24.851471594798085,69
@@ -46736,7 +46736,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-17,Oberstdorf,Germany,World Championship,10,0,F,2005,88,L,16,Natascia Leonardi Cortesi,Switzerland,283,1971-05-01T00:00:00.000000,33.80150581793292,117
 2005-02-21,Oberstdorf,Germany,World Championship,Rel,0,N/A,2005,94,L,11,Natascia Leonardi Cortesi,Switzerland,283,1971-05-01T00:00:00.000000,33.81245722108145,118
 2005-02-26,Oberstdorf,Germany,World Championship,30,1,C,2005,97,L,23,Natascia Leonardi Cortesi,Switzerland,283,1971-05-01T00:00:00.000000,33.82614647501711,119
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,20,Natascia Leonardi Cortesi,Switzerland,283,1971-05-01T00:00:00.000000,33.84804928131417,120
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,21,Natascia Leonardi Cortesi,Switzerland,283,1971-05-01T00:00:00.000000,33.84804928131417,120
 2005-03-13,Engadin Skimarathon,Switzerland,Long-distance,42,1,F,2005,108,L,1,Natascia Leonardi Cortesi,Switzerland,283,1971-05-01T00:00:00.000000,33.86721423682409,121
 2005-03-19,Falun,Sweden,World Cup,Duathlon,1,P,2005,110,L,20,Natascia Leonardi Cortesi,Switzerland,283,1971-05-01T00:00:00.000000,33.883641341546884,122
 2005-03-20,Falun,Sweden,World Cup,Rel,0,N/A,2005,112,L,9,Natascia Leonardi Cortesi,Switzerland,283,1971-05-01T00:00:00.000000,33.88637919233402,123
@@ -48348,7 +48348,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-21,Oberstdorf,Germany,World Championship,Rel,0,N/A,2005,94,L,9,Aurelie Storti Perrillat,France,295,1980-05-03T00:00:00.000000,24.804928131416837,73
 2005-02-25,Oberstdorf,Germany,World Championship,Ts,0,N/A,2005,96,L,6,Aurelie Storti Perrillat,France,295,1980-05-03T00:00:00.000000,24.815879534565365,74
 2005-02-26,Oberstdorf,Germany,World Championship,30,1,C,2005,97,L,25,Aurelie Storti Perrillat,France,295,1980-05-03T00:00:00.000000,24.818617385352496,75
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,26,Aurelie Storti Perrillat,France,295,1980-05-03T00:00:00.000000,24.840520191649556,76
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,27,Aurelie Storti Perrillat,France,295,1980-05-03T00:00:00.000000,24.840520191649556,76
 2005-03-12,Holmenkollen,Norway,World Cup,30,0,C,2005,107,L,22,Aurelie Storti Perrillat,France,295,1980-05-03T00:00:00.000000,24.856947296372347,77
 2005-03-19,Falun,Sweden,World Cup,Duathlon,1,P,2005,110,L,41,Aurelie Storti Perrillat,France,295,1980-05-03T00:00:00.000000,24.876112251882272,78
 2005-03-20,Falun,Sweden,World Cup,Rel,0,N/A,2005,112,L,6,Aurelie Storti Perrillat,France,295,1980-05-03T00:00:00.000000,24.878850102669404,79
@@ -48738,7 +48738,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-20,Sundsvall,Sweden,Scandinavian Cup,Duathlon,1,P,2005,92,L,1,Ann-Eli Tafjord,Norway,301,1976-07-28T00:00:00.000000,28.566735112936346,14
 2005-02-26,Lapinlahti,Finland,Scandinavian Cup,Sprint,0,F,2005,98,L,14,Ann-Eli Tafjord,Norway,301,1976-07-28T00:00:00.000000,28.583162217659137,15
 2005-02-27,Lapinlahti,Finland,Scandinavian Cup,10,0,F,2005,101,L,1,Ann-Eli Tafjord,Norway,301,1976-07-28T00:00:00.000000,28.585900068446268,16
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,16,Ann-Eli Tafjord,Norway,301,1976-07-28T00:00:00.000000,28.605065023956193,17
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,17,Ann-Eli Tafjord,Norway,301,1976-07-28T00:00:00.000000,28.605065023956193,17
 2005-03-12,Holmenkollen,Norway,World Cup,30,0,C,2005,107,L,19,Ann-Eli Tafjord,Norway,301,1976-07-28T00:00:00.000000,28.621492128678987,18
 2005-11-19,Beitostølen,Norway,World Cup,10,0,C,2006,4,L,49,Ann-Eli Tafjord,Norway,301,1976-07-28T00:00:00.000000,29.311430527036276,19
 2005-12-16,Vuokatti,Finland,Scandinavian Cup,10,0,F,2006,17,L,6,Ann-Eli Tafjord,Norway,301,1976-07-28T00:00:00.000000,29.385352498288842,20
@@ -48759,7 +48759,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2004-12-12,Veldre,Norway,Scandinavian Cup,10,0,F,2005,22,L,7,Katja Ruotsalainen Hiipakka,Finland,302,1977-09-17T00:00:00.000000,27.236139630390145,7
 2005-02-27,Lapinlahti,Finland,Scandinavian Cup,10,0,F,2005,101,L,5,Katja Ruotsalainen Hiipakka,Finland,302,1977-09-17T00:00:00.000000,27.446954140999313,8
 2005-03-05,Lahti,Finland,World Cup,Sprint,0,C,2005,103,L,29,Katja Ruotsalainen Hiipakka,Finland,302,1977-09-17T00:00:00.000000,27.463381245722108,9
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,58,Katja Ruotsalainen Hiipakka,Finland,302,1977-09-17T00:00:00.000000,27.46611909650924,10
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,59,Katja Ruotsalainen Hiipakka,Finland,302,1977-09-17T00:00:00.000000,27.46611909650924,10
 2005-11-26,Ruka,Finland,World Cup,10,0,C,2006,6,L,35,Katja Ruotsalainen Hiipakka,Finland,302,1977-09-17T00:00:00.000000,28.191649555099247,11
 2005-11-27,Ruka,Finland,World Cup,10,0,F,2006,9,L,41,Katja Ruotsalainen Hiipakka,Finland,302,1977-09-17T00:00:00.000000,28.194387405886378,12
 2005-12-16,Vuokatti,Finland,Scandinavian Cup,10,0,F,2006,17,L,3,Katja Ruotsalainen Hiipakka,Finland,302,1977-09-17T00:00:00.000000,28.246406570841888,13
@@ -48900,7 +48900,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-01-08,Otepää,Estonia,World Cup,10,0,C,2005,46,L,17,Annmari Hakola Viljanmaa,Finland,304,1973-07-10T00:00:00.000000,31.498973305954824,79
 2005-02-26,Oberstdorf,Germany,World Championship,30,1,C,2005,97,L,19,Annmari Hakola Viljanmaa,Finland,304,1973-07-10T00:00:00.000000,31.633127994524298,80
 2005-03-05,Lahti,Finland,World Cup,Sprint,0,C,2005,103,L,22,Annmari Hakola Viljanmaa,Finland,304,1973-07-10T00:00:00.000000,31.652292950034223,81
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,33,Annmari Hakola Viljanmaa,Finland,304,1973-07-10T00:00:00.000000,31.655030800821354,82
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,34,Annmari Hakola Viljanmaa,Finland,304,1973-07-10T00:00:00.000000,31.655030800821354,82
 2005-03-09,Drammen,Norway,World Cup,Sprint,0,C,2005,106,L,30,Annmari Hakola Viljanmaa,Finland,304,1973-07-10T00:00:00.000000,31.66324435318275,83
 2005-03-19,Birkebeinerrennet,Norway,Long-distance,54,1,C,2005,111,L,2,Annmari Hakola Viljanmaa,Finland,304,1973-07-10T00:00:00.000000,31.690622861054074,84
 2005-11-26,Ruka,Finland,World Cup,10,0,C,2006,6,L,47,Annmari Hakola Viljanmaa,Finland,304,1973-07-10T00:00:00.000000,32.38056125941136,85
@@ -49338,7 +49338,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-12,Reit im Winkl,Germany,World Cup,10,0,F,2005,84,L,21,Anke Reschwamm Schulze,Germany,308,1972-12-08T00:00:00.000000,32.180698151950715,161
 2005-02-17,Oberstdorf,Germany,World Championship,10,0,F,2005,88,L,20,Anke Reschwamm Schulze,Germany,308,1972-12-08T00:00:00.000000,32.19438740588638,162
 2005-02-19,Oberstdorf,Germany,World Championship,Duathlon,1,P,2005,89,L,41,Anke Reschwamm Schulze,Germany,308,1972-12-08T00:00:00.000000,32.199863107460644,163
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,28,Anke Reschwamm Schulze,Germany,308,1972-12-08T00:00:00.000000,32.24093086926762,164
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,29,Anke Reschwamm Schulze,Germany,308,1972-12-08T00:00:00.000000,32.24093086926762,164
 2005-03-16,Göteborg,Sweden,World Cup,Sprint,0,F,2005,109,L,24,Anke Reschwamm Schulze,Germany,308,1972-12-08T00:00:00.000000,32.26830937713895,165
 2005-03-19,Falun,Sweden,World Cup,Duathlon,1,P,2005,110,L,34,Anke Reschwamm Schulze,Germany,308,1972-12-08T00:00:00.000000,32.276522929500345,166
 2005-10-22,Düsseldorf,Germany,World Cup,Sprint,0,F,2006,1,L,32,Anke Reschwamm Schulze,Germany,308,1972-12-08T00:00:00.000000,32.87063655030801,167
@@ -49643,7 +49643,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2003-01-25,Oberhof,Germany,World Cup,10,1,C,2003,20,L,3,Kaisa Varis,Finland,311,1975-09-21T00:00:00.000000,27.345653661875428,67
 2005-02-26,Lapinlahti,Finland,Scandinavian Cup,Sprint,0,F,2005,98,L,13,Kaisa Varis,Finland,311,1975-09-21T00:00:00.000000,29.43463381245722,68
 2005-02-27,Lapinlahti,Finland,Scandinavian Cup,10,0,F,2005,101,L,4,Kaisa Varis,Finland,311,1975-09-21T00:00:00.000000,29.437371663244353,69
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,46,Kaisa Varis,Finland,311,1975-09-21T00:00:00.000000,29.456536618754278,70
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,47,Kaisa Varis,Finland,311,1975-09-21T00:00:00.000000,29.456536618754278,70
 2005-11-26,Ruka,Finland,World Cup,10,0,C,2006,6,L,41,Kaisa Varis,Finland,311,1975-09-21T00:00:00.000000,30.182067077344286,71
 2005-12-16,Vuokatti,Finland,Scandinavian Cup,10,0,F,2006,17,L,5,Kaisa Varis,Finland,311,1975-09-21T00:00:00.000000,30.236824093086927,72
 2006-01-14,Val di Fiemme,Italy,World Cup,15,1,F,2006,42,L,9,Kaisa Varis,Finland,311,1975-09-21T00:00:00.000000,30.316221765913756,73
@@ -49709,7 +49709,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-26,Lapinlahti,Finland,Scandinavian Cup,Sprint,0,F,2005,98,L,5,Ine Wigernæs,Norway,312,1969-04-30T00:00:00.000000,35.827515400410675,58
 2005-02-27,Lapinlahti,Finland,Scandinavian Cup,10,0,F,2005,101,L,2,Ine Wigernæs,Norway,312,1969-04-30T00:00:00.000000,35.83025325119781,59
 2005-03-05,Lahti,Finland,World Cup,Sprint,0,C,2005,103,L,23,Ine Wigernæs,Norway,312,1969-04-30T00:00:00.000000,35.846680355920604,60
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,30,Ine Wigernæs,Norway,312,1969-04-30T00:00:00.000000,35.84941820670773,61
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,31,Ine Wigernæs,Norway,312,1969-04-30T00:00:00.000000,35.84941820670773,61
 2005-03-16,Göteborg,Sweden,World Cup,Sprint,0,F,2005,109,L,23,Ine Wigernæs,Norway,312,1969-04-30T00:00:00.000000,35.87679671457906,62
 2005-03-19,Falun,Sweden,World Cup,Duathlon,1,P,2005,110,L,45,Ine Wigernæs,Norway,312,1969-04-30T00:00:00.000000,35.88501026694045,63
 2005-04-01,Lillehammer,Norway,National Championship,Ts,0,N/A,2005,120,L,1,Ine Wigernæs,Norway,312,1969-04-30T00:00:00.000000,35.92060232717317,64
@@ -49771,7 +49771,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-01-16,Nové Město na Moravě,Czechia,World Cup,Sprint,0,F,2005,54,L,54,Ekaterina Vorontsova,Russia,313,1983-01-28T00:00:00.000000,21.96851471594798,38
 2005-02-13,Reit im Winkl,Germany,World Cup,Sprint,0,C,2005,86,L,32,Ekaterina Vorontsova,Russia,313,1983-01-28T00:00:00.000000,22.04517453798768,39
 2005-02-26,Oberstdorf,Germany,World Championship,30,1,C,2005,97,L,17,Ekaterina Vorontsova,Russia,313,1983-01-28T00:00:00.000000,22.080766598220396,40
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,27,Ekaterina Vorontsova,Russia,313,1983-01-28T00:00:00.000000,22.102669404517453,41
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,28,Ekaterina Vorontsova,Russia,313,1983-01-28T00:00:00.000000,22.102669404517453,41
 2005-03-12,Holmenkollen,Norway,World Cup,30,0,C,2005,107,L,15,Ekaterina Vorontsova,Russia,313,1983-01-28T00:00:00.000000,22.119096509240247,42
 2005-03-19,Falun,Sweden,World Cup,Duathlon,1,P,2005,110,L,25,Ekaterina Vorontsova,Russia,313,1983-01-28T00:00:00.000000,22.138261464750173,43
 2005-03-20,Falun,Sweden,World Cup,Rel,0,N/A,2005,112,L,7,Ekaterina Vorontsova,Russia,313,1983-01-28T00:00:00.000000,22.140999315537304,44
@@ -50017,7 +50017,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-12,Reit im Winkl,Germany,World Cup,10,0,F,2005,84,L,41,Kina Swiden,Sweden,319,1976-05-11T00:00:00.000000,28.758384668035593,30
 2005-02-17,Oberstdorf,Germany,World Championship,10,0,F,2005,88,L,36,Kina Swiden,Sweden,319,1976-05-11T00:00:00.000000,28.772073921971252,31
 2005-02-19,Oberstdorf,Germany,World Championship,Duathlon,1,P,2005,89,L,33,Kina Swiden,Sweden,319,1976-05-11T00:00:00.000000,28.777549623545518,32
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,35,Kina Swiden,Sweden,319,1976-05-11T00:00:00.000000,28.818617385352496,33
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,36,Kina Swiden,Sweden,319,1976-05-11T00:00:00.000000,28.818617385352496,33
 2005-11-20,Beitostølen,Norway,World Cup,Rel,0,N/A,2006,5,L,6,Kina Swiden,Sweden,319,1976-05-11T00:00:00.000000,29.527720739219713,34
 2005-11-26,Ruka,Finland,World Cup,10,0,C,2006,6,L,51,Kina Swiden,Sweden,319,1976-05-11T00:00:00.000000,29.544147843942504,35
 2005-11-27,Ruka,Finland,World Cup,10,0,F,2006,9,L,54,Kina Swiden,Sweden,319,1976-05-11T00:00:00.000000,29.546885694729635,36
@@ -50104,7 +50104,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-26,Schilpario,Italy,Alpen Cup,Sprint,0,C,2005,100,L,2,Cristina Kelder,Italy,320,1981-08-13T00:00:00.000000,23.540041067761805,70
 2005-02-27,Schilpario,Italy,Alpen Cup,5,0,F,2005,102,L,1,Cristina Kelder,Italy,320,1981-08-13T00:00:00.000000,23.54277891854894,71
 2005-03-05,Lahti,Finland,World Cup,Sprint,0,C,2005,103,L,19,Cristina Kelder,Italy,320,1981-08-13T00:00:00.000000,23.55920602327173,72
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,40,Cristina Kelder,Italy,320,1981-08-13T00:00:00.000000,23.561943874058862,73
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,41,Cristina Kelder,Italy,320,1981-08-13T00:00:00.000000,23.561943874058862,73
 2005-03-09,Drammen,Norway,World Cup,Sprint,0,C,2005,106,L,36,Cristina Kelder,Italy,320,1981-08-13T00:00:00.000000,23.57015742642026,74
 2005-03-16,Göteborg,Sweden,World Cup,Sprint,0,F,2005,109,L,5,Cristina Kelder,Italy,320,1981-08-13T00:00:00.000000,23.589322381930184,75
 2005-03-19,Falun,Sweden,World Cup,Duathlon,1,P,2005,110,L,30,Cristina Kelder,Italy,320,1981-08-13T00:00:00.000000,23.59753593429158,76
@@ -50234,7 +50234,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-17,Oberstdorf,Germany,World Championship,10,0,F,2005,88,L,52,Chisa Obayashi,Japan,324,1984-12-27T00:00:00.000000,20.142368240930868,16
 2005-02-19,Oberstdorf,Germany,World Championship,Duathlon,1,P,2005,89,L,47,Chisa Obayashi,Japan,324,1984-12-27T00:00:00.000000,20.147843942505133,17
 2005-02-26,Oberstdorf,Germany,World Championship,30,1,C,2005,97,L,48,Chisa Obayashi,Japan,324,1984-12-27T00:00:00.000000,20.16700889801506,18
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,60,Chisa Obayashi,Japan,324,1984-12-27T00:00:00.000000,20.188911704312115,19
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,61,Chisa Obayashi,Japan,324,1984-12-27T00:00:00.000000,20.188911704312115,19
 2005-03-12,Holmenkollen,Norway,World Cup,30,0,C,2005,107,L,43,Chisa Obayashi,Japan,324,1984-12-27T00:00:00.000000,20.205338809034906,20
 2005-03-20,Falun,Sweden,World Cup,Rel,0,N/A,2005,112,L,10,Chisa Obayashi,Japan,324,1984-12-27T00:00:00.000000,20.227241615331963,21
 2005-11-26,Ruka,Finland,World Cup,10,0,C,2006,6,L,65,Chisa Obayashi,Japan,324,1984-12-27T00:00:00.000000,20.914442162902123,22
@@ -50380,7 +50380,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-01-22,Seefeld in Tirol,Austria,Universiade,15,1,C,2005,62,L,13,Misaki Orui,Japan,325,1984-09-28T00:00:00.000000,20.317590691307323,6
 2005-02-04,Pyeongchang,South Korea,Far East Cup,10,0,F,2005,79,L,4,Misaki Orui,Japan,325,1984-09-28T00:00:00.000000,20.35318275154004,7
 2005-03-05,Lahti,Finland,World Cup,Sprint,0,C,2005,103,L,45,Misaki Orui,Japan,325,1984-09-28T00:00:00.000000,20.432580424366872,8
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,67,Misaki Orui,Japan,325,1984-09-28T00:00:00.000000,20.435318275154003,9
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,68,Misaki Orui,Japan,325,1984-09-28T00:00:00.000000,20.435318275154003,9
 2005-03-19,Falun,Sweden,World Cup,Duathlon,1,P,2005,110,L,57,Misaki Orui,Japan,325,1984-09-28T00:00:00.000000,20.470910335386723,10
 2005-03-20,Falun,Sweden,World Cup,Rel,0,N/A,2005,112,L,10,Misaki Orui,Japan,325,1984-09-28T00:00:00.000000,20.473648186173854,11
 2005-12-26,Otoineppu,Japan,Far East Cup,5,0,C,2006,27,L,12,Misaki Orui,Japan,325,1984-09-28T00:00:00.000000,21.242984257357975,12
@@ -50414,7 +50414,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-26,Lapinlahti,Finland,Scandinavian Cup,Sprint,0,F,2005,98,L,11,Marjo Korander,Finland,328,1981-11-19T00:00:00.000000,23.27173169062286,11
 2005-02-27,Lapinlahti,Finland,Scandinavian Cup,10,0,F,2005,101,L,3,Marjo Korander,Finland,328,1981-11-19T00:00:00.000000,23.274469541409992,12
 2005-03-05,Lahti,Finland,World Cup,Sprint,0,C,2005,103,L,33,Marjo Korander,Finland,328,1981-11-19T00:00:00.000000,23.290896646132786,13
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,43,Marjo Korander,Finland,328,1981-11-19T00:00:00.000000,23.293634496919918,14
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,44,Marjo Korander,Finland,328,1981-11-19T00:00:00.000000,23.293634496919918,14
 2005-03-12,Holmenkollen,Norway,World Cup,30,0,C,2005,107,L,30,Marjo Korander,Finland,328,1981-11-19T00:00:00.000000,23.310061601642712,15
 2005-11-26,Ruka,Finland,World Cup,10,0,C,2006,6,L,42,Marjo Korander,Finland,328,1981-11-19T00:00:00.000000,24.019164955509925,16
 2005-11-27,Ruka,Finland,World Cup,10,0,F,2006,9,L,44,Marjo Korander,Finland,328,1981-11-19T00:00:00.000000,24.021902806297057,17
@@ -50513,7 +50513,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-20,Sundsvall,Sweden,Scandinavian Cup,Duathlon,1,P,2005,92,L,6,Heli Peltonen,Finland,330,1977-08-04T00:00:00.000000,27.548254620123203,23
 2005-02-27,Lapinlahti,Finland,Scandinavian Cup,10,0,F,2005,101,L,6,Heli Peltonen,Finland,330,1977-08-04T00:00:00.000000,27.567419575633128,24
 2005-03-05,Lahti,Finland,World Cup,Sprint,0,C,2005,103,L,30,Heli Peltonen,Finland,330,1977-08-04T00:00:00.000000,27.58384668035592,25
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,52,Heli Peltonen,Finland,330,1977-08-04T00:00:00.000000,27.586584531143053,26
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,53,Heli Peltonen,Finland,330,1977-08-04T00:00:00.000000,27.586584531143053,26
 2005-12-16,Vuokatti,Finland,Scandinavian Cup,10,0,F,2006,17,L,43,Heli Peltonen,Finland,330,1977-08-04T00:00:00.000000,28.366872005475702,27
 2005-12-18,Vuokatti,Finland,Scandinavian Cup,10,0,C,2006,23,L,28,Heli Peltonen,Finland,330,1977-08-04T00:00:00.000000,28.372347707049965,28
 2006-12-15,Vuokatti,Finland,Scandinavian Cup,10,0,C,2007,22,L,14,Heli Peltonen,Finland,330,1977-08-04T00:00:00.000000,29.363449691991786,29
@@ -50930,7 +50930,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2004-11-28,Ruka,Finland,World Cup,10,0,C,2005,13,L,32,Satu Salonen,Finland,337,1973-02-27T00:00:00.000000,31.750855578370977,102
 2004-12-11,Val di Fiemme,Italy,World Cup,Duathlon,1,P,2005,17,L,40,Satu Salonen,Finland,337,1973-02-27T00:00:00.000000,31.786447638603697,103
 2005-01-08,Otepää,Estonia,World Cup,10,0,C,2005,46,L,27,Satu Salonen,Finland,337,1973-02-27T00:00:00.000000,31.863107460643395,104
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,56,Satu Salonen,Finland,337,1973-02-27T00:00:00.000000,32.01916495550992,105
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,57,Satu Salonen,Finland,337,1973-02-27T00:00:00.000000,32.01916495550992,105
 2005-11-26,Ruka,Finland,World Cup,10,0,C,2006,6,L,33,Satu Salonen,Finland,337,1973-02-27T00:00:00.000000,32.74469541409993,106
 2005-11-27,Ruka,Finland,World Cup,10,0,F,2006,9,L,58,Satu Salonen,Finland,337,1973-02-27T00:00:00.000000,32.747433264887064,107
 2005-12-16,Vuokatti,Finland,Scandinavian Cup,10,0,F,2006,17,L,21,Satu Salonen,Finland,337,1973-02-27T00:00:00.000000,32.799452429842574,108
@@ -59606,7 +59606,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2004-02-05,Stryn,Norway,Junior World Championship,5,0,F,2004,24,L,52,Silja Tarvonen,Finland,471,1985-04-04T00:00:00.000000,18.83915126625599,1
 2004-02-08,Stryn,Norway,Junior World Championship,Rel,0,N/A,2004,28,L,7,Silja Tarvonen,Finland,471,1985-04-04T00:00:00.000000,18.847364818617386,2
 2004-11-26,Ruka,Finland,World Cup,10,0,F,2005,9,L,76,Silja Tarvonen,Finland,471,1985-04-04T00:00:00.000000,19.646817248459957,3
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,62,Silja Tarvonen,Finland,471,1985-04-04T00:00:00.000000,19.920602327173167,4
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,63,Silja Tarvonen,Finland,471,1985-04-04T00:00:00.000000,19.920602327173167,4
 2005-03-21,Rovaniemi,Finland,Junior World Championship,Duathlon,1,P,2005,114,L,15,Silja Tarvonen,Finland,471,1985-04-04T00:00:00.000000,19.96167008898015,5
 2005-03-25,Rovaniemi,Finland,Junior World Championship,5,0,F,2005,116,L,22,Silja Tarvonen,Finland,471,1985-04-04T00:00:00.000000,19.972621492128678,6
 2005-03-26,Rovaniemi,Finland,Junior World Championship,Rel,0,N/A,2005,117,L,7,Silja Tarvonen,Finland,471,1985-04-04T00:00:00.000000,19.975359342915812,7
@@ -76135,7 +76135,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2006-01-20,Skrim,Norway,National Championship,Sprint,0,F,2006,53,L,16,Astrid Øvstedal,Norway,785,1986-11-21T00:00:00.000000,19.16495550992471,6
 2006-01-31,Kranj,Slovenia,Junior World Championship,Sprint,0,F,2006,68,L,30,Astrid Øvstedal,Norway,785,1986-11-21T00:00:00.000000,19.195071868583163,7
 2011-01-30,Steinkjer,Norway,National Championship,Rel,0,N/A,2011,104,L,34,Astrid Øvstedal,Norway,785,1986-11-21T00:00:00.000000,24.191649555099247,8
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,66,Noora Virtanen,Finland,786,1986-10-09T00:00:00.000000,18.406570841889117,1
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,67,Noora Virtanen,Finland,786,1986-10-09T00:00:00.000000,18.406570841889117,1
 2005-03-21,Rovaniemi,Finland,Junior World Championship,Duathlon,1,P,2005,114,L,19,Noora Virtanen,Finland,786,1986-10-09T00:00:00.000000,18.4476386036961,2
 2005-03-25,Rovaniemi,Finland,Junior World Championship,5,0,F,2005,116,L,12,Noora Virtanen,Finland,786,1986-10-09T00:00:00.000000,18.458590006844627,3
 2005-03-26,Rovaniemi,Finland,Junior World Championship,Rel,0,N/A,2005,117,L,7,Noora Virtanen,Finland,786,1986-10-09T00:00:00.000000,18.46132785763176,4
@@ -78687,7 +78687,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-19,Oberstdorf,Germany,World Championship,Duathlon,1,P,2005,89,L,31,Maja Benedicic,Slovenia,925,1982-01-27T00:00:00.000000,23.06365503080082,31
 2005-02-22,Oberstdorf,Germany,World Championship,Sprint,0,C,2005,95,L,53,Maja Benedicic,Slovenia,925,1982-01-27T00:00:00.000000,23.071868583162217,32
 2005-02-26,Oberstdorf,Germany,World Championship,30,1,C,2005,97,L,39,Maja Benedicic,Slovenia,925,1982-01-27T00:00:00.000000,23.082819986310746,33
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,55,Maja Benedicic,Slovenia,925,1982-01-27T00:00:00.000000,23.104722792607802,34
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,56,Maja Benedicic,Slovenia,925,1982-01-27T00:00:00.000000,23.104722792607802,34
 2005-03-09,Drammen,Norway,World Cup,Sprint,0,C,2005,106,L,42,Maja Benedicic,Slovenia,925,1982-01-27T00:00:00.000000,23.1129363449692,35
 2005-03-12,Holmenkollen,Norway,World Cup,30,0,C,2005,107,L,38,Maja Benedicic,Slovenia,925,1982-01-27T00:00:00.000000,23.121149897330596,36
 2005-03-16,Göteborg,Sweden,World Cup,Sprint,0,F,2005,109,L,42,Maja Benedicic,Slovenia,925,1982-01-27T00:00:00.000000,23.132101300479125,37
@@ -116572,7 +116572,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-02-20,Sundsvall,Sweden,Scandinavian Cup,Duathlon,1,P,2005,92,L,9,Pirjo Porvari,Finland,1871,1978-09-08T00:00:00.000000,26.45311430527036,12
 2005-02-26,Lapinlahti,Finland,Scandinavian Cup,Sprint,0,F,2005,98,L,15,Pirjo Porvari,Finland,1871,1978-09-08T00:00:00.000000,26.469541409993155,13
 2005-02-27,Lapinlahti,Finland,Scandinavian Cup,10,0,F,2005,101,L,8,Pirjo Porvari,Finland,1871,1978-09-08T00:00:00.000000,26.472279260780287,14
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,57,Pirjo Porvari,Finland,1871,1978-09-08T00:00:00.000000,26.491444216290212,15
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,58,Pirjo Porvari,Finland,1871,1978-09-08T00:00:00.000000,26.491444216290212,15
 2005-12-16,Vuokatti,Finland,Scandinavian Cup,10,0,F,2006,17,L,15,Pirjo Porvari,Finland,1871,1978-09-08T00:00:00.000000,27.27173169062286,16
 2005-12-18,Vuokatti,Finland,Scandinavian Cup,10,0,C,2006,23,L,6,Pirjo Porvari,Finland,1871,1978-09-08T00:00:00.000000,27.277207392197123,17
 2006-01-14,Skellefteå,Sweden,Scandinavian Cup,10,0,C,2006,43,L,13,Pirjo Porvari,Finland,1871,1978-09-08T00:00:00.000000,27.35112936344969,18
@@ -121557,7 +121557,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2011-02-26,Keuruu,Finland,Scandinavian Cup,10,0,C,2011,161,L,64,Salla Lähteenmäki,Finland,2080,1990-01-22T00:00:00.000000,21.09514031485284,2
 2004-11-28,Ruka,Finland,World Cup,10,0,C,2005,13,L,72,Terhi Tuukkanen,Finland,2081,1983-11-30T00:00:00.000000,20.996577686516083,1
 2005-02-27,Lapinlahti,Finland,Scandinavian Cup,10,0,F,2005,101,L,20,Terhi Tuukkanen,Finland,2081,1983-11-30T00:00:00.000000,21.245722108145106,2
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,65,Terhi Tuukkanen,Finland,2081,1983-11-30T00:00:00.000000,21.26488706365503,3
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,66,Terhi Tuukkanen,Finland,2081,1983-11-30T00:00:00.000000,21.26488706365503,3
 2005-12-16,Vuokatti,Finland,Scandinavian Cup,10,0,F,2006,17,L,36,Terhi Tuukkanen,Finland,2081,1983-11-30T00:00:00.000000,22.04517453798768,4
 2005-12-18,Vuokatti,Finland,Scandinavian Cup,10,0,C,2006,23,L,22,Terhi Tuukkanen,Finland,2081,1983-11-30T00:00:00.000000,22.050650239561943,5
 2006-12-15,Vuokatti,Finland,Scandinavian Cup,10,0,C,2007,22,L,35,Terhi Tuukkanen,Finland,2081,1983-11-30T00:00:00.000000,23.041752224503764,6
@@ -123139,7 +123139,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2004-03-07,Lahti,Finland,World Cup,10,0,C,2004,44,L,59,Upru Tanner,Finland,2202,1981-05-20T00:00:00.000000,22.798083504449007,1
 2005-02-27,Lapinlahti,Finland,Scandinavian Cup,10,0,F,2005,101,L,13,Upru Tanner,Finland,2202,1981-05-20T00:00:00.000000,23.77549623545517,2
 2005-03-05,Lahti,Finland,World Cup,Sprint,0,C,2005,103,L,38,Upru Tanner,Finland,2202,1981-05-20T00:00:00.000000,23.79192334017796,3
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,61,Upru Tanner,Finland,2202,1981-05-20T00:00:00.000000,23.79466119096509,4
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,62,Upru Tanner,Finland,2202,1981-05-20T00:00:00.000000,23.79466119096509,4
 2005-12-16,Vuokatti,Finland,Scandinavian Cup,10,0,F,2006,17,L,38,Upru Tanner,Finland,2202,1981-05-20T00:00:00.000000,24.57494866529774,5
 2005-12-18,Vuokatti,Finland,Scandinavian Cup,10,0,C,2006,23,L,26,Upru Tanner,Finland,2202,1981-05-20T00:00:00.000000,24.580424366872005,6
 2006-12-15,Vuokatti,Finland,Scandinavian Cup,10,0,C,2007,22,L,29,Upru Tanner,Finland,2202,1981-05-20T00:00:00.000000,25.571526351813826,7
@@ -123388,7 +123388,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2003-11-28,Ruka,Finland,World Cup,10,0,C,2004,5,L,67,Mari Vahviala,Finland,2247,1978-07-09T00:00:00.000000,25.388090349075974,2
 2004-03-05,Lahti,Finland,World Cup,Sprint,0,F,2004,42,L,51,Mari Vahviala,Finland,2247,1978-07-09T00:00:00.000000,25.65639972621492,3
 2005-02-27,Lapinlahti,Finland,Scandinavian Cup,10,0,F,2005,101,L,15,Mari Vahviala,Finland,2247,1978-07-09T00:00:00.000000,26.639288158795345,4
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,64,Mari Vahviala,Finland,2247,1978-07-09T00:00:00.000000,26.65845311430527,5
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,65,Mari Vahviala,Finland,2247,1978-07-09T00:00:00.000000,26.65845311430527,5
 2005-12-16,Vuokatti,Finland,Scandinavian Cup,10,0,F,2006,17,L,30,Mari Vahviala,Finland,2247,1978-07-09T00:00:00.000000,27.43874058863792,6
 2005-12-18,Vuokatti,Finland,Scandinavian Cup,10,0,C,2006,23,L,12,Mari Vahviala,Finland,2247,1978-07-09T00:00:00.000000,27.444216290212182,7
 2004-11-26,Ruka,Finland,World Cup,10,0,F,2005,9,L,83,Susanna Nevala,Finland,2248,1975-02-18T00:00:00.000000,29.77138945927447,1
@@ -123413,7 +123413,7 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2005-12-17,Vuokatti,Finland,Scandinavian Cup,Sprint,0,C,2006,19,L,41,Jaana Honkanen,Finland,2253,1983-12-17T00:00:00.000000,22.001368925393567,1
 2005-02-26,Lapinlahti,Finland,Scandinavian Cup,Sprint,0,F,2005,98,L,18,Karoliina Määttä,Finland,2254,1984-02-14T00:00:00.000000,21.034907597535934,1
 2005-02-27,Lapinlahti,Finland,Scandinavian Cup,10,0,F,2005,101,L,29,Karoliina Määttä,Finland,2254,1984-02-14T00:00:00.000000,21.037645448323065,2
-2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,68,Karoliina Määttä,Finland,2254,1984-02-14T00:00:00.000000,21.05681040383299,3
+2005-03-06,Lahti,Finland,World Cup,10,0,F,2005,104,L,69,Karoliina Määttä,Finland,2254,1984-02-14T00:00:00.000000,21.05681040383299,3
 2005-12-17,Vuokatti,Finland,Scandinavian Cup,Sprint,0,C,2006,19,L,52,Karoliina Määttä,Finland,2254,1984-02-14T00:00:00.000000,21.83983572895277,4
 2005-12-18,Vuokatti,Finland,Scandinavian Cup,10,0,C,2006,23,L,57,Karoliina Määttä,Finland,2254,1984-02-14T00:00:00.000000,21.842573579739902,5
 2005-12-17,Vuokatti,Finland,Scandinavian Cup,Sprint,0,C,2006,19,L,59,Sivi Jomppanen,Finland,2255,1988-11-01T00:00:00.000000,17.125256673511295,1
@@ -167146,32 +167146,32 @@ Date,City,Country,Event,Distance,MS,Technique,Season,Race,Sex,Place,Skier,Nation
 2014-01-15,Almaty,Kazakhstan,National Championship,Sprint,0,C,2014,85,L,39,Viktoriya Mamontova,Kazakhstan,5402,1996-10-17T00:00:00.000000,17.245722108145106,1
 2014-01-17,Almaty,Kazakhstan,National Championship,10,1,F,2014,90,L,34,Viktoriya Mamontova,Kazakhstan,5402,1996-10-17T00:00:00.000000,17.25119780971937,2
 2014-01-18,Almaty,Kazakhstan,National Championship,5,0,C,2014,95,L,30,Viktoriya Mamontova,Kazakhstan,5402,1996-10-17T00:00:00.000000,17.253935660506503,3
-2007-12-20,Krasnogorsk,Russia,Eastern Europe Cup,10,0,C,2008,42,L,41,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,22.324435318275153,1
-2007-12-23,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,F,2008,47,L,33,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,22.33264887063655,2
-2008-02-16,Rybinsk,Russia,Eastern Europe Cup,Sprint,0,C,2008,116,L,23,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,22.483230663928815,3
-2008-02-17,Rybinsk,Russia,Eastern Europe Cup,Duathlon,1,P,2008,121,L,40,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,22.485968514715946,4
-2008-02-20,Rybinsk,Russia,Eastern Europe Cup,15,0,F,2008,123,L,43,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,22.494182067077343,5
-2008-12-24,Krasnogorsk,Russia,Eastern Europe Cup,10,0,C,2009,40,L,21,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,23.33744010951403,6
-2008-12-25,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,C,2009,41,L,9,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,23.340177960301162,7
-2008-12-27,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,F,2009,44,L,16,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,23.345653661875428,8
-2008-12-28,Krasnogorsk,Russia,Eastern Europe Cup,15,0,F,2009,47,L,11,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,23.34839151266256,9
-2009-01-31,Rybinsk,Russia,World Cup,Sprint,0,F,2009,100,L,42,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,23.44147843942505,10
-2009-02-16,Rybinsk,Russia,Eastern Europe Cup,Sprint,0,F,2009,128,L,34,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,23.485284052019164,11
-2009-12-23,Krasnogorsk,Russia,Eastern Europe Cup,10,0,F,2010,42,L,27,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,24.334017796030118,12
-2009-12-24,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,F,2010,43,L,25,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,24.33675564681725,13
-2009-12-26,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,C,2010,44,L,12,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,24.34223134839151,14
-2009-12-27,Krasnogorsk,Russia,Eastern Europe Cup,15,0,C,2010,46,L,21,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,24.344969199178646,15
-2010-02-17,Rybinsk,Russia,Eastern Europe Cup,Sprint,0,C,2010,125,L,34,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,24.487337440109513,16
-2010-12-24,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,C,2011,44,L,24,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,25.336071184120463,17
-2010-12-25,Krasnogorsk,Russia,Eastern Europe Cup,10,0,C,2011,45,L,75,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,25.338809034907598,18
-2010-12-27,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,F,2011,47,L,14,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,25.34428473648186,19
-2010-12-28,Krasnogorsk,Russia,Eastern Europe Cup,15,0,F,2011,49,L,13,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,25.347022587268995,20
-2011-02-23,Syktyvkar,Russia,Eastern Europe Cup,Sprint,0,F,2011,155,L,23,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,25.503080082135522,21
-2011-02-24,Syktyvkar,Russia,Eastern Europe Cup,10,0,F,2011,157,L,36,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,25.505817932922657,22
-2011-12-23,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,F,2012,40,L,37,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,26.33264887063655,23
-2011-12-24,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,C,2012,41,L,42,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,26.33538672142368,24
-2011-12-26,Krasnogorsk,Russia,Eastern Europe Cup,10,0,F,2012,42,L,43,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,26.340862422997947,25
-2011-12-27,Krasnogorsk,Russia,Eastern Europe Cup,10,0,C,2012,44,L,8,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,26.34360027378508,26
+2007-12-20,Krasnogorsk,Russia,Eastern Europe Cup,10,0,C,2008,42,L,41,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,22.324435318275153,3
+2007-12-23,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,F,2008,47,L,33,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,22.33264887063655,4
+2008-02-16,Rybinsk,Russia,Eastern Europe Cup,Sprint,0,C,2008,116,L,23,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,22.483230663928815,5
+2008-02-17,Rybinsk,Russia,Eastern Europe Cup,Duathlon,1,P,2008,121,L,40,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,22.485968514715946,6
+2008-02-20,Rybinsk,Russia,Eastern Europe Cup,15,0,F,2008,123,L,43,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,22.494182067077343,7
+2008-12-24,Krasnogorsk,Russia,Eastern Europe Cup,10,0,C,2009,40,L,21,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,23.33744010951403,8
+2008-12-25,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,C,2009,41,L,9,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,23.340177960301162,9
+2008-12-27,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,F,2009,44,L,16,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,23.345653661875428,10
+2008-12-28,Krasnogorsk,Russia,Eastern Europe Cup,15,0,F,2009,47,L,11,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,23.34839151266256,11
+2009-01-31,Rybinsk,Russia,World Cup,Sprint,0,F,2009,100,L,42,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,23.44147843942505,12
+2009-02-16,Rybinsk,Russia,Eastern Europe Cup,Sprint,0,F,2009,128,L,34,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,23.485284052019164,13
+2009-12-23,Krasnogorsk,Russia,Eastern Europe Cup,10,0,F,2010,42,L,27,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,24.334017796030118,14
+2009-12-24,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,F,2010,43,L,25,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,24.33675564681725,15
+2009-12-26,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,C,2010,44,L,12,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,24.34223134839151,16
+2009-12-27,Krasnogorsk,Russia,Eastern Europe Cup,15,0,C,2010,46,L,21,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,24.344969199178646,17
+2010-02-17,Rybinsk,Russia,Eastern Europe Cup,Sprint,0,C,2010,125,L,34,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,24.487337440109513,18
+2010-12-24,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,C,2011,44,L,24,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,25.336071184120463,19
+2010-12-25,Krasnogorsk,Russia,Eastern Europe Cup,10,0,C,2011,45,L,75,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,25.338809034907598,20
+2010-12-27,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,F,2011,47,L,14,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,25.34428473648186,21
+2010-12-28,Krasnogorsk,Russia,Eastern Europe Cup,15,0,F,2011,49,L,13,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,25.347022587268995,22
+2011-02-23,Syktyvkar,Russia,Eastern Europe Cup,Sprint,0,F,2011,155,L,23,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,25.503080082135522,23
+2011-02-24,Syktyvkar,Russia,Eastern Europe Cup,10,0,F,2011,157,L,36,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,25.505817932922657,24
+2011-12-23,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,F,2012,40,L,37,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,26.33264887063655,25
+2011-12-24,Krasnogorsk,Russia,Eastern Europe Cup,Sprint,0,C,2012,41,L,42,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,26.33538672142368,26
+2011-12-26,Krasnogorsk,Russia,Eastern Europe Cup,10,0,F,2012,42,L,43,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,26.340862422997947,27
+2011-12-27,Krasnogorsk,Russia,Eastern Europe Cup,10,0,C,2012,44,L,8,Tatjana Kuznetsova,Russia,5403,1985-08-23T00:00:00.000000,26.34360027378508,28
 2017-01-08,"Soldier Hollow, UT",USA,National Championship,Sprint,0,C,2017,81,L,77,Anne-Marie Petitclerc,Canada,5404,2001-05-11T00:00:00.000000,15.663244353182751,1
 2018-03-11,"Lappe Nordic Ski Centre, ON",Canada,National Championship,5,0,C,2018,191,L,33,Anne-Marie Petitclerc,Canada,5404,2001-05-11T00:00:00.000000,16.83230663928816,2
 2018-12-16,"Canmore, AB",Canada,Nor-Am Cup,15,1,C,2019,43,L,12,Anne-Marie Petitclerc,Canada,5404,2001-05-11T00:00:00.000000,17.598904859685145,3

@@ -1,3 +1,4 @@
+from cross_country_historical_identity_repairs import repair_firstski_race, HistoricalIdentityRepairError
 import logging
 import ssl
 import re
@@ -523,7 +524,7 @@ async def fetch_athlete_info_batch(session: aiohttp.ClientSession, athlete_ids: 
         return dict(results)
     return {}
 
-async def get_race_results_async(link: List[Any], sex: str) -> List[Dict]:
+async def get_race_results_async(link: List[Any], sex: str, race_table=None) -> List[Dict]:
     """Extract results from race page with batch processing of athlete info"""
     try:
         html_content = fetch_with_retry(link[0])
@@ -613,6 +614,11 @@ async def get_race_results_async(link: List[Any], sex: str) -> List[Dict]:
                 logging.error(f"Error processing result row: {e}")
                 continue
         
+        # Correct the two reviewed source IDs before querying birthdays, never by name.
+        race_table = race_table if race_table is not None else get_race_data(link)
+        athletes_data = repair_firstski_race(athletes_data, race_table, sex)
+        athlete_ids = {athlete['ID'] for athlete in athletes_data}
+
         # Create SSL context for the session
         ssl_context = ssl.create_default_context()
         ssl_context.check_hostname = False
@@ -637,13 +643,15 @@ async def get_race_results_async(link: List[Any], sex: str) -> List[Dict]:
         logging.info(f"Processed {len(results)} results for race {link[0]}")
         return results
         
+    except HistoricalIdentityRepairError:
+        raise
     except Exception as e:
         logging.error(f"Error processing race results for {link[0]}: {e}")
         return []
 
-def get_race_results(link: List[Any], sex: str) -> List[Dict]:
+def get_race_results(link: List[Any], sex: str, race_table=None) -> List[Dict]:
     """Synchronous wrapper for the async get_race_results function"""
-    return asyncio.run(get_race_results_async(link, sex))
+    return asyncio.run(get_race_results_async(link, sex, race_table))
 
 def construct_historical_df(tables, results_data, sex):
     """Construct DataFrame from historical race data"""
@@ -801,12 +809,14 @@ def process_year_range(start_year, end_year, sex):
                 return None
                 
             # Get results
-            results = get_race_results(link, sex)
+            results = get_race_results(link, sex, table_data)
             if not results:
                 return None
                 
             return (table_data, results)
             
+        except HistoricalIdentityRepairError:
+            raise
         except Exception as e:
             logging.error(f"Error processing race {link}: {e}")
             return None
