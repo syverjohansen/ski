@@ -554,7 +554,7 @@ def resolve_feed(
         if item.get("verified_thread_root_id") and _mentions_venue(
             " ".join([str(item.get("title","")),str(item.get("description_html",""))]), venues)}
     relevant_status_ids = set()
-    curated = source_bindings() if logical_date == date(2026,12,4) else []
+    curated = source_bindings(logical_date)
     curated_proofs = {}
 
     def matches_for(line, sex, item):
@@ -567,8 +567,10 @@ def resolve_feed(
             return _candidate_athletes(line,sex,athletes,chronology_keys)
         match_sex, identity, method, proof = bound
         athlete = CanonicalAthlete(**identity)
-        expected = {('L','52092'),('L','52094'),('L','52098'),('M','52093'),('M','52095'),('M','52099')}
-        if set((event.sex,event.race_id) for event in events) != expected or 'Trondheim' not in venues:
+        scopes = {date(2026,12,4): ({('L','52092'),('L','52094'),('L','52098'),('M','52093'),('M','52095'),('M','52099')}, 'Trondheim'),
+                  date(2026,12,12): ({('L','52102'),('L','52100'),('M','52103'),('M','52101')}, 'Davos')}
+        expected, venue = scopes[logical_date]
+        if set((event.sex,event.race_id) for event in events) != expected or venue not in venues:
             raise FantasyXCResolveError('curated identity outside exact target event scope')
         curated_proofs[(item['status_id'],match_sex,athlete.athlete_id)] = proof
         return [(match_sex,athlete,method)]

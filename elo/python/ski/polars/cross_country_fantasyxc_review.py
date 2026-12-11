@@ -414,7 +414,7 @@ def auto_promote_candidates(
         {"kind": "review_exception", **row}
         for row in candidates["review_exceptions"]
     ]
-    curated = source_bindings() if logical_date == date(2026,12,4) else []
+    curated = source_bindings(logical_date)
     for candidate in candidates["candidates"]:
         binding = None
         if candidate.get('identity_match_method') in {CURATED_METHOD,CONTEXT_METHOD} or is_scoped_claim(curated,candidate):
@@ -559,7 +559,7 @@ def auto_promote_candidates(
 def validate_participation_handoff(*, feed_report_path: Path, feed_items_path: Path,
         candidates_path: Path, announced_path: Path, schedule_path: Path,
         logical_date: date, as_of: date, not_before: str, output_path: Path,
-        participation_only: bool = False, now=lambda: datetime.now(UTC)) -> dict[str, Any]:
+        participation_only: bool = False, accepted_ski_repository: Path | None = None, now=lambda: datetime.now(UTC)) -> dict[str, Any]:
     """Block public fantasy when current-run evidence cannot support its masks.
 
     This validates a dependency, not worldwide roster completeness. Countries or
@@ -707,10 +707,27 @@ def validate_participation_handoff(*, feed_report_path: Path, feed_items_path: P
             raise FantasyXCReviewError("announced handoff byte/version binding mismatch")
         if not announced.get("entries"):
             raise FantasyXCReviewError("empty announced handoff cannot qualify fantasy")
-        curated = source_bindings() if logical_date == date(2026,12,4) else []
+        curated = source_bindings(logical_date)
         try:
             replay_curations(curated,candidates,feed,logical_date)
-            validate_overlay(curated,candidates,announced)
+            eligible_keys = None
+            if len(announced["entries"]) != len(candidates["candidates"]):
+                # Check exact omission claims before opening any eligibility inputs;
+                # this empty set is structural preflight, never eligibility authority.
+                try:
+                    validate_overlay(curated,candidates,announced,eligible_keys=frozenset())
+                except SourceCurationError as exc:
+                    raise SourceCurationError("announced roster omits complete candidate claims: " + str(exc)) from exc
+                from cross_country_prediction_eligibility import normal_prefix_eligibility
+                metadata = json.loads((announced_path.parent.parent / "run_metadata.json").read_text())
+                eligible_keys, eligibility_proof = normal_prefix_eligibility(
+                    schedule_path, announced_path.parent.parent / "history-preparation.json", logical_date,
+                    source_revision=metadata["ski_commit"], source_repository=accepted_ski_repository)
+                facts["prediction_history_eligibility"] = eligibility_proof
+            validate_overlay(curated,candidates,announced,eligible_keys=eligible_keys)
+            from cross_country_source_identity_curation import claim_partition
+            partition = claim_partition(candidates, announced)
+            facts["claim_partition"] = partition
         except (KeyError,SourceCurationError) as exc:
             raise FantasyXCReviewError('curated source replay: '+str(exc)) from exc
         candidate_exceptions=[row for row in candidates["review_exceptions"] if row.get("relevance")!="informational"]
@@ -718,9 +735,13 @@ def validate_participation_handoff(*, feed_report_path: Path, feed_items_path: P
             return (row["sex"],row["canonical_athlete_id"],row[status],tuple(row["race_ids"]),row["source_url"],row["observed_at"])
         expected=[signature(row,"suggested_status") for row in candidates["candidates"]]
         supplied=[signature(row,"status") for row in announced["entries"]]
-        if len(set(supplied))!=len(supplied) or set(expected)!=set(supplied):
-            raise FantasyXCReviewError("announced claims differ from the complete candidate handoff")
-        blocking=candidate_exceptions+[row for row in announced["unresolved"] if row.get("relevance")!="informational"]
+        certified = partition["omission_claims"] if eligible_keys is not None else []
+        accounted = supplied + [signature(row,"suggested_status") for row in certified]
+        if len(set(accounted))!=len(accounted) or set(expected)!=set(accounted):
+            raise FantasyXCReviewError("announced claims differ from the complete candidate partition")
+        certified_ids = {row["candidate_id"] for row in certified}
+        blocking=candidate_exceptions+[row for row in announced["unresolved"]
+            if row.get("relevance")!="informational" and row.get("candidate_id") not in certified_ids]
         if blocking:
             raise FantasyXCReviewError("unresolved target-weekend roster evidence")
         country={}
@@ -729,7 +750,7 @@ def validate_participation_handoff(*, feed_report_path: Path, feed_items_path: P
             bucket=country.setdefault(key,{"event_specific_entries":0,"weekend_only_entries":0,"excluded_entries":0})
             bucket["excluded_entries" if row["status"]=="excluded" else
                    "weekend_only_entries" if row["race_ids"]==["*"] else "event_specific_entries"]+=1
-        facts={"captured_at":feed_report["retrieved_at"],
+        facts={**facts,"captured_at":feed_report["retrieved_at"],
                "unrelated_reply_context_holds":unrelated_context_holds,"source_kind":feed["source"]["kind"],
                "countries":country,"accepted_entries":len(announced["entries"]),
                "informational_items":len(announced["unresolved"]),
@@ -786,13 +807,14 @@ def main() -> int:
     validate.add_argument("--as-of",required=True,type=date.fromisoformat)
     validate.add_argument("--not-before",required=True)
     validate.add_argument("--participation-only",action="store_true")
+    validate.add_argument("--accepted-ski-repository",type=Path)
     args = parser.parse_args()
     if args.command == "validate-handoff":
         result = validate_participation_handoff(feed_report_path=args.feed_report,
             feed_items_path=args.feed_items,candidates_path=args.candidates,
             announced_path=args.announced,schedule_path=args.schedule,
             logical_date=args.logical_date,as_of=args.as_of,not_before=args.not_before,
-            output_path=args.output,participation_only=args.participation_only)
+            output_path=args.output,participation_only=args.participation_only,accepted_ski_repository=args.accepted_ski_repository)
     elif args.command == "template":
         result = create_review_template(
             candidates_path=args.candidates,
