@@ -13,7 +13,8 @@ import requests
 warnings.filterwarnings('ignore')
 
 from prediction_runner import run_prediction
-from team_artifacts import chrono_prediction_path, schedule_path, startlist_paths
+from team_artifacts import chrono_prediction_path, schedule_path, startlist_paths, ski_data_root
+from team_registry_identity import member_provider_ids, read_team_registry, registry_member_identity, TeamIdentityHold
 from team_startlist_contract import validate_team_startlists
 
 # Import common utility functions
@@ -81,6 +82,10 @@ def process_team_sprint_races(races_file: str = None, gender: str = None) -> tup
         if not ladies_races.empty:
             if process_gender_team_sprint_races(ladies_races, 'ladies'):
                 generated.append('ladies')
+    expected = {'M': 'men', 'L': 'ladies'}
+    requested = {expected[sex] for sex in races_df['Sex'] if sex in expected}
+    if set(generated) != requested:
+        raise RuntimeError(f"No fresh validated team-sprint field for scheduled genders: {sorted(requested - set(generated))}")
     return tuple(generated)
 
 
@@ -260,7 +265,8 @@ def get_team_sprint_teams(url: str) -> List[Dict]:
                                     'name': athlete_name,
                                     'nation': nation,  # Use team's nation
                                     'year': year,
-                                    'bib': bib
+                                    'bib': bib,
+                                    **member_provider_ids(current_element)
                                 })
 
                                 athletes_found += 1
@@ -276,6 +282,8 @@ def get_team_sprint_teams(url: str) -> List[Dict]:
                 else:
                     print(f"Warning: No athletes found for team {team_name}")
 
+            except TeamIdentityHold:
+                raise
             except Exception as e:
                 print(f"Error processing team row: {e}")
                 continue
@@ -289,6 +297,8 @@ def get_team_sprint_teams(url: str) -> List[Dict]:
 
         return teams
 
+    except TeamIdentityHold:
+        raise
     except Exception as e:
         print(f"Error getting team sprint teams: {e}")
         traceback.print_exc()
@@ -371,10 +381,13 @@ def get_team_sprint_teams_fallback(soup: BeautifulSoup) -> List[Dict]:
                     'order': order,
                     'name': name,
                     'nation': nation,
-                    'year': year
+                    'year': year,
+                    **member_provider_ids(row)
                 })
                 print(f"Fallback: Parsed athlete {order}: {name} ({nation})")
 
+            except TeamIdentityHold:
+                raise
             except Exception as e:
                 print(f"Fallback: Error parsing athlete row: {e}")
                 continue
@@ -430,13 +443,15 @@ def get_team_sprint_teams_fallback(soup: BeautifulSoup) -> List[Dict]:
                         'name': athlete1['name'],
                         'nation': nation,
                         'year': athlete1['year'],
-                        'bib': f"{i+1}-1"  # Generate bib from position
+                        'bib': f"{i+1}-1",
+                        **{k: athlete1.get(k, '') for k in ('FIS_Competitor_ID', 'FIS_Code', 'FIS_Profile_URL')}
                     },
                     {
                         'name': athlete2['name'],
                         'nation': nation,
                         'year': athlete2['year'],
-                        'bib': f"{i+1}-2"
+                        'bib': f"{i+1}-2",
+                        **{k: athlete2.get(k, '') for k in ('FIS_Competitor_ID', 'FIS_Code', 'FIS_Profile_URL')}
                     }
                 ]
             }
@@ -591,6 +606,9 @@ def process_team_sprint_teams(teams: List[Dict], race: pd.Series, gender: str) -
             # Prepare the base row data
             row_data = {
                 'FIS_Name': member['name'],
+                **{k: member.get(k, '') for k in ('FIS_Competitor_ID', 'FIS_Code', 'FIS_Profile_URL')},
+                'Identity_Source': 'legacy_history_name_lookup',
+                'Rating_Source': 'legacy_team_history_or_quartile',
                 'Skier': member['name'],  # Will be updated if we find a match
                 'Nation': nation,
                 'In_FIS_List': True,
@@ -707,6 +725,19 @@ def process_team_sprint_athlete(
         # Update row data with price
         row_data['Price'] = price
         
+        # Initialize the existing fallback before exact identity resolution.
+        for col in elo_columns:
+            row_data[col] = quartiles[col]
+        accepted = registry_member_identity(row_data, elo_scores, gender, read_team_registry(ski_data_root()))
+        if accepted is not None:
+            rating_row = accepted.pop('accepted_rating_row')
+            row_data.update(accepted)
+            if rating_row is not None:
+                for col in elo_columns:
+                    if col in rating_row and not pd.isna(rating_row[col]):
+                        row_data[col] = rating_row[col]
+            return row_data
+
         # STEP 3: Match with ELO scores
         # Try exact match first
         elo_match = None
@@ -740,6 +771,8 @@ def process_team_sprint_athlete(
         
         return row_data
     
+    except TeamIdentityHold:
+        raise
     except Exception as e:
         print(f"Error processing team sprint athlete: {e}")
         traceback.print_exc()
@@ -861,6 +894,7 @@ def map_country_to_team_name(country: str) -> str:
         "CRO": "CROATIA",
         "CZE": "CZECH REPUBLIC",
         "EST": "ESTONIA",
+        "ESP": "SPAIN",
         "FIN": "FINLAND",
         "FRA": "FRANCE",
         "GBR": "GREAT BRITAIN",
@@ -931,15 +965,15 @@ def format_team_name(name: str) -> str:
     return " ".join(parts) + suffix
 
 
-if __name__ == "__main__":
-    # Check if a specific races file was provided
-    races_file = sys.argv[1] if len(sys.argv) > 1 else None
-    
-    # Check if gender was specified
-    gender = sys.argv[2] if len(sys.argv) > 2 else None
-    
-    # Process team sprint races
+def main(argv=None):
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    races_file = arguments[0] if arguments else None
+    gender = arguments[1] if len(arguments) > 1 else None
     generated = process_team_sprint_races(races_file, gender)
     if not generated:
         raise RuntimeError("No valid team-sprint startlists were generated")
-    run_prediction('races', 'team_sprint')
+    return run_prediction('races', 'team_sprint')
+
+
+if __name__ == "__main__":
+    main()
