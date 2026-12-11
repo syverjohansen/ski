@@ -118,22 +118,37 @@ def _alias_entries(row):
         required = {"source_kind", "source_id", "target_kind", "target_id",
                     "fis_competitor_id", "fis_code", "method", "evidence"}
         if not isinstance(link, dict) or set(link) != required or any(
-                not isinstance(v, str) or not v.strip() for v in link.values()):
+                not isinstance(v, str) for v in link.values()):
             raise ValueError("malformed provider record link")
-        if (link["source_kind"] != "flgr_competitor_id"
+        if any(not link[f].strip() for f in required - {"fis_competitor_id", "fis_code"}):
+            raise ValueError("missing provider record link authority")
+        kind = link["source_kind"]
+        if (kind not in {"flgr_competitor_id", "fis_competitor_id"}
                 or link["target_kind"] not in {"canonical_athlete_id", "fis_competitor_id"}
+                or (kind == "fis_competitor_id" and link["target_kind"] != "canonical_athlete_id")
                 or link["method"] not in {"source_corrob", "user_reviewed"}):
             raise ValueError("unsupported provider record namespace/method")
+        pair = (link["fis_competitor_id"], link["fis_code"])
+        if bool(pair[0]) != bool(pair[1]) or (not pair[0] and
+                (kind != "flgr_competitor_id" or link["target_kind"] != "canonical_athlete_id")):
+            raise RegistryConflict("missing or partial exact FIS preimage")
         for field in ("source_id", "target_id", "fis_competitor_id", "fis_code"):
+            if not link[field] and field in {"fis_competitor_id", "fis_code"}:
+                continue
             pattern = r"-?[0-9]+" if field == "target_id" and link["target_kind"] == "canonical_athlete_id" else r"[0-9]+"
             if not re.fullmatch(pattern, link[field]):
                 raise ValueError("invalid provider record link identifier")
         if (_scope(row)[0] != "CC" or row.get("sex") not in {"M", "L"}
-                or not _provider_only(row) or row.get("fis_competitor_id") or row.get("fis_code")
-                or row.get("flgr_competitor_id") != link["source_id"]
+                or not _provider_only(row) or row.get(kind) != link["source_id"]
                 or row.get("has_A") != "0" or row.get("first_A_date")
                 or row.get("first_recorded_A_date")):
-            raise RegistryConflict("record link must belong to its exact known-sex CC FLGR-only A0 source row")
+            raise RegistryConflict("record link must belong to its exact known-sex CC provider-only A0 source row")
+        if kind == "flgr_competitor_id":
+            if row.get("fis_competitor_id") or row.get("fis_code"):
+                raise RegistryConflict("FLGR link source must retain only its own native key")
+        elif (row.get("flgr_competitor_id") or tuple(row.get(f, "") for f in
+                ("fis_competitor_id", "fis_code")) != pair):
+            raise RegistryConflict("FIS link must retain its exact own native/code pair")
         links.append(link)
     if len(links) > 1:
         raise RegistryConflict("one source record cannot link to multiple targets")
@@ -175,21 +190,37 @@ def _record_link_index(rows):
         target = matches[0]
         if target == source or target in links:
             raise RegistryConflict("nested/cyclic provider record links are not supported")
-        endpoint = rows[target]
-        if any(endpoint.get(field) != link[field] for field in ("fis_competitor_id", "fis_code")):
-            raise RegistryConflict("provider record link contradicts its exact FIS target pair")
-        if endpoint.get("flgr_competitor_id"):
-            raise RegistryConflict("target already has a FLGR primary; provider peers need separate review")
-        if target in reverse:
-            raise RegistryConflict("multiple FLGR records target one person; provider peers need separate review")
-        resolved[source], reverse[target] = target, source
+        kind = link["source_kind"]
+        bucket = reverse.setdefault(target, {})
+        if kind in bucket:
+            raise RegistryConflict("same-kind provider peers need separate reviewed source aliases")
+        fields = ("fis_competitor_id", "fis_code") if kind == "fis_competitor_id" else (kind,)
+        if any(rows[target].get(field) for field in fields):
+            raise RegistryConflict("target already owns a scalar provider key; peers need separate review")
+        bucket[kind] = source
+        resolved[source] = target
+    for target, sources in reverse.items():
+        view = _record_view(rows, target, reverse)
+        for source in sources.values():
+            link = links[source]
+            if tuple(view.get(f, "") for f in ("fis_competitor_id", "fis_code")) != (
+                    link["fis_competitor_id"], link["fis_code"]):
+                raise RegistryConflict("provider link contradicts exact composed FIS preimage")
+        # Composed keys may only be owned by this target or its direct sources.
+        for key in _keys(view):
+            if key[2] in {"canonical_athlete_id", "firstskisport_id"}:
+                continue
+            if any(i not in {target, *sources.values()} for i in keys.get(key, [])):
+                raise RegistryConflict("conflicting virtual provider identity")
     return resolved, reverse
 
 
 def _record_view(rows, index, reverse):
     result = dict(rows[index])
-    if index in reverse:
-        result["flgr_competitor_id"] = rows[reverse[index]]["flgr_competitor_id"]
+    for kind, source in reverse.get(index, {}).items():
+        fields = ("fis_competitor_id", "fis_code") if kind == "fis_competitor_id" else (kind,)
+        for field in fields:
+            result[field] = rows[source][field]
     return result
 
 
@@ -274,9 +305,11 @@ def canonical_view(rows):
     result = []
     links, reverse = _record_link_index(rows)
     for index, raw in enumerate(rows):
-        if index in links or _scope(raw)[0] != "CC" or not raw.get("canonical_athlete_id") or not raw.get("fis_code"):
+        if index in links or _scope(raw)[0] != "CC" or not raw.get("canonical_athlete_id"):
             continue
         row = _record_view(rows, index, reverse)
+        if not row.get("fis_code"):
+            continue
         canonical = resolve_local_id(row["canonical_athlete_id"], sex=row["sex"], sector=_scope(row)[0])
         if canonical != row["canonical_athlete_id"]:
             target = lookup(rows, sex=row["sex"], sector=_scope(row)[0], canonical_athlete_id=canonical)
@@ -293,6 +326,11 @@ def canonical_view(rows):
 # Reviewed local aliases retain the original CSV/history rows. These are local
 # identity decisions, never a provider-ID or name-derived inference.
 LOCAL_ID_ALIASES = (
+    dict(sector="CC", sex="M", legacy_local_id="-110791", canonical_local_id="22621",
+         evidence="audit/xc-flgr-graph131-20261211/two-year-results.json#110791;source_corrob"),
+    dict(sector="CC", sex="M", legacy_local_id="-366506", canonical_local_id="17411",
+         evidence="audit/xc-flgr-graph131-20261211/two-year-results.json#366506;source_corrob"),
+
     dict(sector="CC", sex="M", legacy_local_id="18928", canonical_local_id="12652",
          evidence="audit/xc-duplicate-id-investigation-20261210/user-confirmed-duplicates.json#M18928"),
     dict(sector="CC", sex="L", legacy_local_id="-201564", canonical_local_id="3467",
@@ -562,6 +600,9 @@ def lookup(rows, *, sex, sector="CC", source_aliases=None, **identifiers):
     index = next(iter(matches))
     row = _record_view(rows, index, reverse)
     for field, value in identifiers.items():
+        if (index in reverse and value and not row.get(field)
+                and field in {"fis_competitor_id", "fis_code", "flgr_competitor_id"}):
+            raise RegistryConflict("composed provider identity lacks requested exact key")
         if not value or not row.get(field) or value == row[field]:
             continue
         supplied = [i for i, candidate in enumerate(rows)
@@ -582,37 +623,39 @@ def upsert(rows, incoming):
     validate_rows([incoming], allow_unresolved_record_links=True)
     sector, sex = _scope(incoming)
     ids = {field: incoming[field] for field in IDENTIFIERS if incoming.get(field)}
-    raw_indexes = [i for i, r in enumerate(rows) if _keys(r) & _keys(incoming)]
+    matching = dict(incoming)
+    if matching.get("canonical_athlete_id"):
+        resolved = resolve_local_id(matching["canonical_athlete_id"], sex=sex, sector=sector)
+        if resolved != matching["canonical_athlete_id"]:
+            matching["canonical_athlete_id"] = resolved
+            matching.pop("firstskisport_id", None)
+    raw_indexes = [i for i, r in enumerate(rows) if _keys(r) & _keys(matching)]
     links, reverse = _record_link_index(rows)
     incoming_link = any(isinstance(e, dict) for e in _alias_entries(incoming))
-    if incoming_link or any(i in links for i in raw_indexes):
-        terminals = {links.get(i, i) for i in raw_indexes}
-        if len(terminals) > 1 or (incoming_link and len(raw_indexes) > 1):
-            raise RegistryConflict("upsert cannot combine unrelated provider and target rows")
-        if len(raw_indexes) == 1 or incoming_link:
-            current = dict(rows[raw_indexes[0]]) if raw_indexes else None
-        elif raw_indexes:
-            terminal = next(iter(terminals))
-            current = dict(rows[terminal])
-            # A resolved lookup view carries this read-only joined key. Keep
-            # its one authoritative scalar on the retained source CSV row.
-            source = rows[reverse[terminal]]
-            if incoming.get("flgr_competitor_id") == source["flgr_competitor_id"]:
-                incoming.pop("flgr_competitor_id")
-                ids.pop("flgr_competitor_id", None)
-        else:
-            current = None
-        if current is not None and any(value and current.get(field) and value != current[field]
-                                       for field, value in ids.items()):
-            raise RegistryConflict("upsert source identifier conflicts with retained row")
+    terminals = {links.get(i, i) for i in raw_indexes}
+    if len(terminals) > 1:
+        raise RegistryConflict("upsert cannot combine unrelated provider and target rows")
+    if incoming_link or (len(raw_indexes) == 1 and raw_indexes[0] in links
+                         and not incoming.get("canonical_athlete_id")):
+        if len(raw_indexes) > 1:
+            raise RegistryConflict("source update spans multiple raw records")
+        current = dict(rows[raw_indexes[0]]) if raw_indexes else None
+    elif terminals:
+        terminal = next(iter(terminals))
+        current = dict(rows[terminal])
+        # Every joined key is read-only, including both FIS keys, not only FLGR.
+        for kind, source in reverse.get(terminal, {}).items():
+            fields = ("fis_competitor_id", "fis_code") if kind == "fis_competitor_id" else (kind,)
+            for field in fields:
+                if incoming.get(field) and incoming[field] != rows[source][field]:
+                    raise RegistryConflict("upsert contradicts joined provider key")
+                incoming.pop(field, None)
+                ids.pop(field, None)
     else:
         current = lookup(rows, sex=sex, sector=sector, **ids)
-        if current is not None:
-            # Never persist a composed provider key on two source records.
-            target = next((i for i in reverse if rows[i].get("fis_competitor_id") ==
-                           current.get("fis_competitor_id")), None)
-            if target is not None:
-                current = dict(rows[target])
+    if current is not None and any(value and current.get(field) and value != current[field]
+                                   for field, value in ids.items() if field not in {"canonical_athlete_id", "firstskisport_id"}):
+        raise RegistryConflict("upsert source identifier conflicts with retained row")
     if current is None:
         return validate_rows([*(dict(r) for r in rows), dict(incoming)])
     for field in ("canonical_athlete_id", "firstskisport_id"):
@@ -623,6 +666,9 @@ def upsert(rows, incoming):
                                    else current.get(field) or resolved)
                 if incoming.get("display_name") and current.get("display_name"):
                     incoming["display_name"] = current["display_name"]
+    if any(incoming.get(f) and current.get(f) and incoming[f] != current[f]
+           for f in IDENTIFIERS):
+        raise RegistryConflict("upsert cannot replace an existing namespaced identity")
     merged = dict(current)
     notes = _merge_notes(current.get("notes", ""), incoming.get("notes", ""))
     aliases = []

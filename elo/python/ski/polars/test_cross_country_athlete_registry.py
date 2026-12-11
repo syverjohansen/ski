@@ -860,5 +860,69 @@ class ProviderRecordLinkTests(unittest.TestCase):
         with self.assertRaises(RegistryConflict):r.group_resolved_results([starts[0],dict(starts[1],Place='2')],event_fields=['Date','Race'],result_fields=['Place'])
 
 
+class ComposedProviderLinksTests(unittest.TestCase):
+    def pair(self):
+        import cross_country_athlete_registry as r
+        rows, link = ProviderRecordLinkTests().pair()
+        target, flgr = rows
+        fis = dict(target, canonical_athlete_id='', firstskisport_id='', has_A='0', first_recorded_A_date='', other_names='', notes='FIS raw retained')
+        target = dict(target, fis_competitor_id='', fis_code='')
+        fislink = dict(link, source_kind='fis_competitor_id', source_id='990010')
+        fis['other_names'] = json.dumps(['FIS source spelling', {'record_link':fislink}])
+        return [target, flgr, fis], link
+
+    def test_three_raw_records_compose_before_canonical_filter_and_all_queries(self):
+        import cross_country_athlete_registry as r
+        rows,_=self.pair();before=[dict(x) for x in rows]
+        for query in [dict(canonical_athlete_id='5750'),dict(firstskisport_id='5750'),dict(flgr_competitor_id='201972'),dict(fis_competitor_id='990010'),dict(fis_code='3489991'),dict(canonical_athlete_id='5750',fis_competitor_id='990010',fis_code='3489991',flgr_competitor_id='201972')]:
+            found=r.lookup(rows,sex='L',**query);self.assertEqual(found['canonical_athlete_id'],'5750');self.assertEqual(found['fis_code'],'3489991');self.assertEqual(found['flgr_competitor_id'],'201972')
+        self.assertEqual(r.canonical_view(rows),[found]);self.assertEqual(r.resolved_records(rows),[found]);self.assertEqual(rows,before)
+        for query in [dict(sex='M',fis_code='3489991'),dict(sex='L',flgr_competitor_id='201972',fis_code='99'),dict(sex='L',fis_competitor_id='990010',canonical_athlete_id='99')]:
+            with self.assertRaises(ValueError):r.lookup(rows,**query)
+
+    def test_all_joined_keys_are_readonly_across_twice_upsert_and_exports(self):
+        import cross_country_athlete_registry as r
+        rows,_=self.pair();rows=[dict(x,_seed_explicit_local_id='1') for x in rows];view=r.lookup(rows,sex='L',fis_code='3489991');once=r.upsert(rows,dict(view,notes='new explained note'));twice=r.upsert(once,r.lookup(once,sex='L',flgr_competitor_id='201972'))
+        self.assertEqual(once,twice);self.assertEqual(once[1:],rows[1:]);self.assertEqual(tuple(once[0][f] for f in ['fis_competitor_id','fis_code','flgr_competitor_id']),('','',''));self.assertEqual([r.from_seed_row(x) for x in r.seed_view(once)],once)
+        for i,source in enumerate(rows[1:],1):
+            first=r.upsert(rows,source);second=r.upsert(first,source);self.assertEqual(first,second)
+            self.assertEqual(json.loads(second[i]['other_names']),json.loads(source['other_names']))
+            self.assertEqual([x for j,x in enumerate(second) if j!=i],[x for j,x in enumerate(rows) if j!=i])
+        self.assertEqual(r.name_aliases(rows[2]),['FIS source spelling'])
+
+    def test_native_only_link_has_no_fake_FIS_or_canonical_binding(self):
+        import cross_country_athlete_registry as r
+        rows,link=self.pair();rows=rows[:2];link=dict(link,fis_competitor_id='',fis_code='');rows[1]['other_names']=json.dumps(['old raw spelling',{'record_link':link}]);found=r.lookup(rows,sex='L',flgr_competitor_id='201972');self.assertEqual(found['canonical_athlete_id'],'5750');self.assertEqual(found['fis_code'],'');self.assertEqual(r.canonical_view(rows),[])
+        with self.assertRaises(ValueError):r.lookup(rows,sex='L',flgr_competitor_id='201972',fis_code='99')
+        rows[0]['fis_code']='3489991'
+        with self.assertRaises(ValueError):r.validate_rows(rows)
+
+    def test_same_kind_peer_partial_preimage_missing_target_and_chain_reject(self):
+        import cross_country_athlete_registry as r
+        rows,link=self.pair()
+        for changed in [dict(link,fis_code=''),dict(link,fis_competitor_id='99'),dict(link,target_id='99')]:
+            bad=[dict(x) for x in rows];bad[1]['other_names']=json.dumps([{'record_link':changed}])
+            with self.assertRaises(ValueError):r.validate_rows(bad)
+        peer=dict(rows[2],fis_competitor_id='990011',fis_code='3489992',other_names=json.dumps([{'record_link':dict(link,source_kind='fis_competitor_id',source_id='990011',fis_competitor_id='990011',fis_code='3489992')}]))
+        with self.assertRaises(ValueError):r.validate_rows([*rows,peer])
+        chain=[dict(x) for x in rows];chain[1]['other_names']=json.dumps([{'record_link':dict(link,target_kind='fis_competitor_id',target_id='990010')}])
+        with self.assertRaises(ValueError):r.validate_rows(chain)
+        conflict=[dict(x) for x in rows];conflict[0]['flgr_competitor_id']='999'
+        with self.assertRaises(ValueError):r.validate_rows(conflict)
+
+    def test_composed_actual_prediction_and_results_pipeline(self):
+        ProviderRecordLinkTests.test_actual_prediction_and_results_consumers_preserve_accepted_state(self)
+
+    def test_candidate_duplicates_select_latest_either_component_and_conflict_hold(self):
+        import cross_country_athlete_registry as r
+        for old,new,newer in [('-110791','22621','22621'),('-366506','17411','-366506')]:
+            states=[dict(ID=i,Date='2026-03-17' if i==newer else '2022-01-07',sentinel='latest' if i==newer else 'older') for i in [old,new]];before=[dict(x) for x in states]
+            for query in [old,new]:self.assertEqual(r.latest_resolved_state(states,sex='M',local_id=query),dict(ID=new,Date='2026-03-17',sentinel='latest'))
+            self.assertEqual(states,before);self.assertIsNone(r.latest_resolved_state([],sex='M',local_id=new))
+            with self.assertRaises(RegistryConflict):r.latest_resolved_state([dict(states[0],Date='2026-03-17'),dict(states[1],Date='2026-03-17')],sex='M',local_id=new)
+            results=[dict(ID=i,Sex='M',Date='2026-01-01',Race='physical',Place='11') for i in [old,new]];g=r.group_resolved_results(results,event_fields=['Date','Race'],result_fields=['Place']);self.assertEqual(len(g),1);self.assertEqual(g[0]['source_rows'],results)
+            with self.assertRaises(RegistryConflict):r.group_resolved_results([results[0],dict(results[1],Place='12')],event_fields=['Date','Race'],result_fields=['Place'])
+
+
 if __name__ == '__main__':
     unittest.main()
