@@ -187,6 +187,16 @@ LOCAL_ID_ALIASES = (
          evidence="audit/xc-duplicate-id-investigation-20261210/user-confirmed-duplicates.json#L-201564"),
     dict(sector="CC", sex="M", legacy_local_id="460", canonical_local_id="314",
          evidence="audit/xc-results-first-seasons2001-2010-20261210/user-priority-five-decisions.json#case82"),
+    dict(sector="CC", sex="L", legacy_local_id="1654", canonical_local_id="1876",
+         evidence="audit/xc-registry-fast-index-20261211/user-confirmed-decisions/user-decisions.json#D1"),
+    dict(sector="CC", sex="L", legacy_local_id="1957", canonical_local_id="6748",
+         evidence="audit/xc-registry-fast-index-20261211/user-confirmed-decisions/user-decisions.json#D2"),
+    dict(sector="CC", sex="L", legacy_local_id="3468", canonical_local_id="3675046",
+         evidence="audit/xc-registry-fast-index-20261211/user-confirmed-decisions/user-decisions.json#D3"),
+    dict(sector="CC", sex="L", legacy_local_id="687", canonical_local_id="5015",
+         evidence="audit/xc-registry-fast-index-20261211/user-confirmed-decisions/user-decisions.json#D4"),
+    dict(sector="CC", sex="M", legacy_local_id="720", canonical_local_id="565",
+         evidence="audit/xc-registry-fast-index-20261211/user-confirmed-decisions/user-decisions.json#D5"),
 )
 
 
@@ -211,6 +221,24 @@ FIS_SOURCE_ALIASES = (
     dict(sector="CC", sex="L", fis_competitor_id="109430", fis_code="3665018",
          canonical_athlete_id="1299", primary_competitor_id="151417", primary_code="3665018",
          evidence="audit/xc-results-first-seasons2001-2010-20261210/user-priority-five-decisions.json#case66; teamrace8950 sha256:6d2941f31123cb016a85a84025f0dbebaeec45a011f2ef2cad2d586d974a67b6"),
+    dict(sector="CC", sex="M", fis_competitor_id="66214", fis_code="1192906",
+         canonical_athlete_id="3803", primary_competitor_id="64237", primary_code="1212694",
+         evidence="audit/xc-registry-fast-index-20261211/user-confirmed-decisions/user-decisions.json#case17"),
+    dict(sector="CC", sex="M", fis_competitor_id="64237", fis_code="1212694",
+         canonical_athlete_id="3803", primary_competitor_id="64237", primary_code="1212694",
+         evidence="audit/xc-registry-fast-index-20261211/user-confirmed-decisions/user-decisions.json#case17-primary"),
+    dict(sector="CC", sex="M", fis_competitor_id="55138", fis_code="1282825",
+         canonical_athlete_id="565", primary_competitor_id="55138", primary_code="3180010",
+         evidence="audit/xc-registry-fast-index-20261211/user-confirmed-decisions/user-decisions.json#D5-historical"),
+    dict(sector="CC", sex="M", fis_competitor_id="55138", fis_code="3180010",
+         canonical_athlete_id="565", primary_competitor_id="55138", primary_code="3180010",
+         evidence="audit/xc-registry-fast-index-20261211/user-confirmed-decisions/user-decisions.json#D5-primary"),
+    dict(sector="CC", sex="M", fis_competitor_id="58047", fis_code="1250233",
+         canonical_athlete_id="6290", primary_competitor_id="58046", primary_code="1194361",
+         evidence="audit/xc-registry-fast-index-20261211/user-confirmed-decisions/user-decisions.json#case15"),
+    dict(sector="CC", sex="M", fis_competitor_id="58046", fis_code="1194361",
+         canonical_athlete_id="6290", primary_competitor_id="58046", primary_code="1194361",
+         evidence="audit/xc-registry-fast-index-20261211/user-confirmed-decisions/user-decisions.json#case15-primary"),
 )
 
 
@@ -323,6 +351,42 @@ def group_resolved_results(rows, *, event_fields, result_fields, aliases=None):
     return list(groups.values())
 
 
+
+def latest_resolved_state(records, *, sex, local_id, sector="CC"):
+    """Select an existing accepted row across reviewed IDs, never reset a prior.
+
+    Only declared ISO dates order different source IDs. Equal-date differing
+    state cells remain a hold; names/nations may differ across reviewed aliases.
+    Returned ID is the lookup identity; input rows and rating cells are untouched.
+    """
+    target = resolve_local_id(str(local_id), sex=sex, sector=sector)
+    matches = [r for r in records if resolve_local_id(
+        str(r["ID"]).removesuffix(".0"), sex=sex, sector=sector) == target]
+    if not matches:
+        return None
+    if len(matches) > 1:
+        dated = []
+        for row in matches:
+            raw = str(row.get("Date", ""))
+            if not raw:
+                raise RegistryConflict("aliased accepted states require explicit dates")
+            try:
+                day = _day(raw[:10]).isoformat()
+            except ValueError as error:
+                raise RegistryConflict("invalid accepted-state date") from error
+            dated.append((day, row))
+        latest = max(day for day, _ in dated)
+        matches = [r for day, r in dated if day == latest]
+        state = lambda r: {k: v for k, v in r.items()
+                           if k not in {"ID", "Skier", "Nation", "Date"}}
+        if any(state(r) != state(matches[0]) for r in matches[1:]):
+            raise RegistryConflict("reviewed aliases have conflicting latest accepted states")
+    selected = next((r for r in matches if str(r["ID"]).removesuffix(".0") == target), matches[0])
+    if str(selected["ID"]).removesuffix(".0") == target:
+        return dict(selected)
+    return dict(selected, ID=int(target) if isinstance(selected["ID"], int) else target)
+
+
 def reviewed_fis_binding(rows, *, sex, fis_competitor_id="", fis_code="", sector="CC"):
     """Return the existing registry binding for an exact reviewed provider alias.
 
@@ -398,7 +462,8 @@ def upsert(rows, incoming):
         if incoming.get(field):
             resolved = resolve_local_id(incoming[field], sex=sex, sector=sector)
             if resolved != incoming[field]:
-                incoming[field] = current.get(field) or resolved
+                incoming[field] = (current.get(field, "") if field == "firstskisport_id"
+                                   else current.get(field) or resolved)
                 if incoming.get("display_name") and current.get("display_name"):
                     incoming["display_name"] = current["display_name"]
     merged = dict(current)

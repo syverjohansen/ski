@@ -269,7 +269,8 @@ def prediction_identity(
     code = getattr(athlete, "fis_code", "")
     page = getattr(athlete, "fis_competitor_id", "")
     registry = read_registry(root / REGISTRY)
-    from cross_country_athlete_registry import reviewed_fis_binding, RegistryConflict
+    from cross_country_athlete_registry import (reviewed_fis_binding, RegistryConflict,
+        resolve_local_id, latest_resolved_state)
     try:
         reviewed = reviewed_fis_binding(registry, sex=sex, fis_competitor_id=page, fis_code=code)
     except RegistryConflict as error:
@@ -298,22 +299,26 @@ def prediction_identity(
     bound_ids = {r["canonical_athlete_id"] for r in stable} | {
         r["canonical_id"] for r in aliases
     }
+    bound_ids = {resolve_local_id(aid, sex=sex) for aid in bound_ids}
     if len(bound_ids) > 1:
         identity_hold(f"Conflicting prediction bindings: {sex}/{name}")
     if code and (any(r["fis_code"] != code for r in stable if reviewed is None)
                  or any(r["fis_code"] != code and not (
-                     reviewed is not None and r["canonical_id"] == reviewed["canonical_athlete_id"])
+                     reviewed is not None and resolve_local_id(r["canonical_id"], sex=sex) == reviewed["canonical_athlete_id"])
                         for r in aliases)):
         identity_hold(f"Prediction FIS code changed: {sex}/{name}")
     records = scores.to_dict("records")
     by_id = {str(r["ID"]).removesuffix(".0"): r for r in records}
     if bound_ids:
         aid = next(iter(bound_ids))
-        if aid not in by_id:
+        try:
+            row = latest_resolved_state(records, sex=sex, local_id=aid)
+        except RegistryConflict as error:
+            identity_hold(str(error))
+        if row is None:
             identity_hold(
                 f"Persisted prediction identity lacks accepted ratings: {sex}/{aid}"
             )
-        row = dict(by_id[aid])
         display = next(
             (
                 r.get("prediction_display_name")

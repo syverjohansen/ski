@@ -236,8 +236,6 @@ class LocalIDNamespaceTests(unittest.TestCase):
  def test_distinct_sex_historical_namespaces(self):
   a=from_seed_row(seed(historical='99'));b=dict(a,sex='M',canonical_athlete_id='555',fis_competitor_id='1',fis_code='1111111');self.assertEqual(lookup([a,b],sex='M',firstskisport_id='99')['canonical_athlete_id'],'555')
 
-if __name__ == "__main__":
-    unittest.main()
 
 class ReviewedLocalAliasTests(unittest.TestCase):
     def people(self):
@@ -503,3 +501,126 @@ class PriorityReviewedIdentityTests(unittest.TestCase):
             (root/"fis_identity_aliases.csv").write_text("sex,fis_code,fis_competitor_id,fis_name,canonical_id\n")
             result=legacy.prediction_identity(Athlete(("IVANOVA Ekaterina","Belarus")),Scores(),"ladies",root,"2005-10-24")
             self.assertEqual(result["ID"],"1299");self.assertEqual(result["Skier"],"Bound older person")
+
+
+class ConfirmedRegistryCompletionTests(unittest.TestCase):
+    pairs = [('L','1654','1876','151600','3185305','2013-03-09'),
+             ('L','1957','6748','179196','3265002','2015-02-19'),
+             ('L','3468','3675046','176087','3675046','2019-12-14'),
+             ('L','687','5015','120617','3235029','2009-02-21'),
+             ('M','720','565','55138','3180010','1998-01-08')]
+
+    def people(self):
+        rows=[]
+        for sex,old,current,native,code,day in self.pairs:
+            rows += [dict(sex=sex,canonical_athlete_id=current,
+                          firstskisport_id='' if current=='3675046' else current,
+                          fis_competitor_id=native,fis_code=code,
+                          has_A='1',first_recorded_A_date=day),
+                     dict(sex=sex,canonical_athlete_id=old,firstskisport_id=old,
+                          has_A='1',first_recorded_A_date=day)]
+        rows += [dict(sex='M',canonical_athlete_id='3803',fis_competitor_id='64237',fis_code='1212694'),
+                 dict(sex='M',canonical_athlete_id='17746'),
+                 dict(sex='M',canonical_athlete_id='6290',fis_competitor_id='58046',fis_code='1194361')]
+        return rows
+
+    def test_five_original_ids_and_historical_firstski_lookup(self):
+        rows=self.people();before=[dict(r) for r in rows]
+        for sex,old,current,native,code,day in self.pairs:
+            for kind,value in [('canonical_athlete_id',old),('firstskisport_id',old),('canonical_athlete_id',current)]:
+                r=lookup(rows,sex=sex,**{kind:value})
+                self.assertEqual((r['canonical_athlete_id'],r['first_recorded_A_date']),(current,day))
+        self.assertEqual(lookup(rows,sex='L',firstskisport_id='3468')['firstskisport_id'],'')
+        self.assertEqual(rows,before)
+
+    def test_alias_upsert_never_invents_firstski_id_for_code_based_canonical(self):
+        rows=self.people()
+        old=next(dict(r) for r in rows if r['sex']=='L' and r['canonical_athlete_id']=='3468')
+        result=upsert(rows,old)
+        target=lookup(result,sex='L',canonical_athlete_id='3675046')
+        self.assertEqual(target['firstskisport_id'],'')
+        self.assertEqual(next(r for r in result if r['sex']=='L' and r['canonical_athlete_id']=='3468'),old)
+        self.assertEqual(upsert(result,old),result)
+
+    def test_reviewed_pairs_do_not_merge_provider_peers(self):
+        rows=self.people()
+        for native,code,current in [('66214','1192906','3803'),('64237','1212694','3803'),
+                                    ('55138','1282825','565'),('55138','3180010','565'),
+                                    ('58047','1250233','6290'),('58046','1194361','6290')]:
+            self.assertEqual(lookup(rows,sex='M',fis_competitor_id=native,fis_code=code)['canonical_athlete_id'],current)
+        self.assertEqual(lookup(rows,sex='M',canonical_athlete_id='17746')['canonical_athlete_id'],'17746')
+        for native,code in [('66214','1212694'),('64237','1192906'),('55138','999999')]:
+            with self.assertRaises(RegistryConflict):lookup(rows,sex='M',fis_competitor_id=native,fis_code=code)
+        with self.assertRaises(RegistryConflict):lookup(rows+[dict(sex='M',canonical_athlete_id='999',fis_code='1192906')],sex='M',fis_code='1192906')
+
+    def test_latest_state_uses_date_without_reset_or_input_mutation(self):
+        from cross_country_athlete_registry import latest_resolved_state
+        for sex,old,current,*_ in self.pairs:
+            for latest_id in (old,current):
+                other=current if latest_id==old else old
+                rows=[dict(ID=other,Date='2019-01-01',Elo=1440),dict(ID=latest_id,Date='2026-01-01',Elo=1512)]
+                before=[dict(r) for r in rows]
+                self.assertEqual(latest_resolved_state(rows,sex=sex,local_id=old),dict(ID=current,Date='2026-01-01',Elo=1512))
+                self.assertEqual(rows,before)
+        ordinary=dict(ID=999,Skier='Legacy',Elo=1400)
+        self.assertEqual(latest_resolved_state([ordinary],sex='M',local_id='999'),ordinary)
+        self.assertIsInstance(latest_resolved_state([ordinary],sex='M',local_id='999')['ID'],int)
+        for rows in [[dict(ID='1654',Date='not-a-date',Elo=1400),dict(ID='1876',Date='2026-01-01',Elo=1500)],
+                     [dict(ID='1654',Elo=1400),dict(ID='1876',Elo=1500)],
+                     [dict(ID='1654',Date='2026-01-01',Elo=1400),dict(ID='1876',Date='2026-01-01',Elo=1500)]]:
+            with self.assertRaises(RegistryConflict):latest_resolved_state(rows,sex='L',local_id='1876')
+
+    def test_each_duplicate_same_event_dedup_and_conflict_hold(self):
+        from cross_country_athlete_registry import group_resolved_results
+        for sex,old,current,*_ in self.pairs:
+            a=dict(Sex=sex,ID=old,Date='2020-01-01',Race='same-physical-race',Place='11')
+            b=dict(a,ID=current)
+            group=group_resolved_results([a,b],event_fields=('Date','Race'),result_fields=('Place',))
+            self.assertEqual(len(group),1);self.assertEqual(group[0]['source_rows'],[a,b])
+            with self.assertRaises(RegistryConflict):group_resolved_results([a,dict(b,Place='12')],event_fields=('Date','Race'),result_fields=('Place',))
+
+    def test_real_prediction_consumer_uses_latest_existing_alias_state(self):
+        class Athlete(tuple):fis_competitor_id='176087';fis_code='3675046'
+        class Scores:
+            def to_dict(self,orient):return [dict(ID='3468',Date='2020-01-01',Elo=1600),dict(ID='3675046',Date='2026-11-27',Elo=1499)]
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with (root/legacy.REGISTRY).open('w',newline='') as f:
+                w=csv.DictWriter(f,['sex','canonical_athlete_id','fis_competitor_id','fis_code']);w.writeheader()
+            with (root/'athlete_registry.csv').open('w',newline='') as f:
+                w=csv.DictWriter(f,['sex','canonical_athlete_id','fis_competitor_id','fis_code']);w.writeheader();w.writerow(dict(sex='L',canonical_athlete_id='3675046',fis_competitor_id='176087',fis_code='3675046'))
+            (root/'fis_identity_aliases.csv').write_text('sex,fis_code,fis_competitor_id,fis_name,canonical_id\n')
+            result=legacy.prediction_identity(Athlete(('Captured','KAZ')),Scores(),'ladies',root,'2026-12-01')
+            self.assertEqual(result,dict(ID='3675046',Date='2026-11-27',Elo=1499))
+
+    def test_results_history_keeps_alias_names_and_canonical_latest_metadata(self):
+        from cross_country_results_identity import load_history
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);men=root/'men.csv';ladies=root/'ladies.csv'
+            men.write_text('ID,Skier,Nation,Date\n')
+            ladies.write_text('ID,Skier,Nation,Date\n3468,Earlier Name,Kazakhstan,2019-12-14\n3675046,Current Name,Kazakhstan,2026-11-27\n')
+            people,names,by_id=load_history(men,ladies)
+            self.assertEqual(set(people),{('L','3675046')});self.assertEqual(people['L','3675046'].name,'Current Name')
+            self.assertEqual(by_id['L','3675046'],{'Earlier Name','Current Name'})
+
+    def test_results_history_preserves_opaque_legacy_ids(self):
+        from cross_country_results_identity import load_history
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);men=root/'men.csv';ladies=root/'ladies.csv'
+            men.write_text('ID,Skier,Nation,Date\nm-valnes,Erik Valnes,Norway,2026-01-01\n')
+            ladies.write_text('ID,Skier,Nation,Date\n3468,Earlier Name,Kazakhstan,2019-12-14\n')
+            people,names,by_id=load_history(men,ladies)
+            self.assertEqual(people['M','m-valnes'].athlete_id,'m-valnes')
+            self.assertEqual(set(people),{('M','m-valnes'),('L','3675046')})
+            self.assertEqual(by_id['M','m-valnes'],{'Erik Valnes'})
+
+    def test_provider_only_rows_notes_and_idempotence_unchanged(self):
+        from cross_country_athlete_registry import _merge_notes
+        rows=[provider(flgr_competitor_id='11'),provider(flgr_competitor_id='12')]
+        self.assertEqual(canonical_view(rows),[])
+        note='user decision and source pointer';self.assertEqual(_merge_notes('old',note,note),'old\n'+note)
+        self.assertEqual(upsert(self.people(),dict(self.people()[1])),upsert(upsert(self.people(),dict(self.people()[1])),dict(self.people()[1])))
+
+
+if __name__ == "__main__":
+    unittest.main()
