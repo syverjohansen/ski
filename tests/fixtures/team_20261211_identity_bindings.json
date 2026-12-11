@@ -1,0 +1,47 @@
+{
+  "fixture_purpose": "Supplied-state offline control, not actual forecasts",
+  "source_race": "52107",
+  "source_html_sha256": "1d48115933863ac7353f5f0255a6e00bad61d939129f9c1dd72fd7c8e27eb7ba",
+  "game_catalog_sha256": "2ed08e3a5c83a180bd720dd20064713b0609381b1b71f15c8005dd3056aebffb",
+  "spain_game_entry": {
+    "athlete_id": 3490337,
+    "name": "SPAIN I",
+    "score": 0,
+    "rank": 215,
+    "price": 2538,
+    "country": "ESP",
+    "gender": "m",
+    "active": true,
+    "is_team": true,
+    "links": {
+      "self": "https://www.fantasyxc.se/api/athletes/3490337",
+      "results": "https://www.fantasyxc.se/api/athletes/3490337/results"
+    }
+  },
+  "approved_members": [
+    {
+      "fis_name": "SPORN Tine",
+      "canonical_id": "20909",
+      "native": "282017",
+      "code": "3560214",
+      "display": "Tine Sporn",
+      "country": "Slovenia"
+    },
+    {
+      "fis_name": "STVRTECKY Jakub",
+      "canonical_id": "15616",
+      "native": "219248",
+      "code": "3150774",
+      "display": "Jakub Stvrtecky",
+      "country": "Czechia"
+    },
+    {
+      "fis_name": "PESTA David",
+      "canonical_id": "17352",
+      "native": "250565",
+      "code": "3150897",
+      "display": "David Pesta",
+      "country": "Czechia"
+    }
+  ]
+}
