@@ -9,6 +9,8 @@ ambiguous identities fail the whole candidate.
 
 from __future__ import annotations
 
+from cross_country_athlete_registry import resolve_local_id
+
 import argparse
 import csv
 import hashlib
@@ -181,6 +183,8 @@ def load_history(
             observed_date = (row.get("Date") or "").strip()
             if not athlete_id or not name:
                 raise IdentityError(f"{path}:{row_number}: missing ID or Skier")
+            from cross_country_athlete_registry import resolve_local_id
+            athlete_id = resolve_local_id(athlete_id, sex=sex)
             key = (sex, athlete_id)
             names_by_id[key].add(name)
             name_index[(sex, normalized_name(name))].add(athlete_id)
@@ -219,6 +223,11 @@ def load_aliases(
             raise IdentityError(f"{path}:{row_number}: incomplete alias")
         if key in aliases:
             raise IdentityError(f"{path}:{row_number}: duplicate alias {key}")
+        from cross_country_athlete_registry import resolve_local_id
+        resolved_id = resolve_local_id(alias.canonical_id, sex=alias.sex)
+        if resolved_id != alias.canonical_id:
+            alias = Alias(alias.sex, alias.fis_competitor_id, alias.fis_code,
+                          alias.fis_name, resolved_id, alias.canonical_name)
         canonical_key = (alias.sex, alias.canonical_id)
         if canonical_key not in athletes:
             raise IdentityError(
@@ -335,10 +344,10 @@ def map_identities(
             archive_metadata = {}
             binding = reviewed_binding or persisted_by_code.get((sex, fis_code))
             alias = aliases.get((sex, fis_code))
-            if binding and alias and binding["canonical_athlete_id"] != alias.canonical_id:
+            if binding and alias and binding["canonical_athlete_id"] != resolve_local_id(alias.canonical_id, sex=sex):
                 raise IdentityError(f"Persisted FIS binding conflicts with reviewed alias: {sex}/{fis_code}")
             if alias:
-                canonical_id = alias.canonical_id
+                canonical_id = resolve_local_id(alias.canonical_id, sex=sex)
                 method = "reviewed_alias"
             elif binding:
                 canonical_id = binding["canonical_athlete_id"]
