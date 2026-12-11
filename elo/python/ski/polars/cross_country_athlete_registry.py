@@ -197,6 +197,8 @@ LOCAL_ID_ALIASES = (
          evidence="audit/xc-registry-fast-index-20261211/user-confirmed-decisions/user-decisions.json#D4"),
     dict(sector="CC", sex="M", legacy_local_id="720", canonical_local_id="565",
          evidence="audit/xc-registry-fast-index-20261211/user-confirmed-decisions/user-decisions.json#D5"),
+    dict(sector="CC", sex="M", legacy_local_id="401", canonical_local_id="286",
+         evidence="audit/xc-registry-cached-triage-20261211/user-confirmed-four.json#case2"),
 )
 
 
@@ -239,6 +241,12 @@ FIS_SOURCE_ALIASES = (
     dict(sector="CC", sex="M", fis_competitor_id="58046", fis_code="1194361",
          canonical_athlete_id="6290", primary_competitor_id="58046", primary_code="1194361",
          evidence="audit/xc-registry-fast-index-20261211/user-confirmed-decisions/user-decisions.json#case15-primary"),
+    dict(sector="CC", sex="M", fis_competitor_id="38", fis_code="1149547",
+         canonical_athlete_id="6438", primary_competitor_id="38", primary_code="1149547",
+         evidence="audit/xc-registry-cached-triage-20261211/user-confirmed-four.json#case1-primary-selection"),
+    dict(sector="CC", sex="M", fis_competitor_id="1801", fis_code="1213664",
+         canonical_athlete_id="6438", primary_competitor_id="38", primary_code="1149547",
+         evidence="audit/xc-registry-cached-triage-20261211/user-confirmed-four.json#case1-source-profile"),
 )
 
 
