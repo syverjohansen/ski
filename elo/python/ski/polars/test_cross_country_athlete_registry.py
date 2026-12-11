@@ -603,6 +603,17 @@ class ConfirmedRegistryCompletionTests(unittest.TestCase):
             self.assertEqual(set(people),{('L','3675046')});self.assertEqual(people['L','3675046'].name,'Current Name')
             self.assertEqual(by_id['L','3675046'],{'Earlier Name','Current Name'})
 
+    def test_results_history_preserves_opaque_legacy_ids(self):
+        from cross_country_results_identity import load_history
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);men=root/'men.csv';ladies=root/'ladies.csv'
+            men.write_text('ID,Skier,Nation,Date\nm-valnes,Erik Valnes,Norway,2026-01-01\n')
+            ladies.write_text('ID,Skier,Nation,Date\n3468,Earlier Name,Kazakhstan,2019-12-14\n')
+            people,names,by_id=load_history(men,ladies)
+            self.assertEqual(people['M','m-valnes'].athlete_id,'m-valnes')
+            self.assertEqual(set(people),{('M','m-valnes'),('L','3675046')})
+            self.assertEqual(by_id['M','m-valnes'],{'Erik Valnes'})
+
     def test_provider_only_rows_notes_and_idempotence_unchanged(self):
         from cross_country_athlete_registry import _merge_notes
         rows=[provider(flgr_competitor_id='11'),provider(flgr_competitor_id='12')]

@@ -183,7 +183,10 @@ def load_history(
             observed_date = (row.get("Date") or "").strip()
             if not athlete_id or not name:
                 raise IdentityError(f"{path}:{row_number}: missing ID or Skier")
-            athlete_id = resolve_local_id(athlete_id, sex=sex)
+            # Legacy consumers may use opaque IDs; only integer local IDs
+            # participate in the reviewed registry alias namespace.
+            if re.fullmatch(r"-?[0-9]+", athlete_id):
+                athlete_id = resolve_local_id(athlete_id, sex=sex)
             key = (sex, athlete_id)
             names_by_id[key].add(name)
             name_index[(sex, normalized_name(name))].add(athlete_id)
