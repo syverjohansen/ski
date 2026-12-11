@@ -486,7 +486,20 @@ def process_team_sprint_teams(teams: List[Dict], race: pd.Series, gender: str) -
     
     # Get the ELO scores
     elo_path = chrono_prediction_path(gender)
-    elo_scores = get_latest_elo_scores(elo_path)
+    from cross_country_athlete_registry import lookup, RegistryConflict
+    registry = read_team_registry(ski_data_root())
+    canonical_ids = set()
+    for team in teams:
+        for member in team['members']:
+            try:
+                binding = lookup(registry, sex={'men': 'M', 'ladies': 'L'}[gender], sector='CC',
+                    fis_code=member.get('FIS_Code', ''), fis_competitor_id=member.get('FIS_Competitor_ID', ''))
+            except RegistryConflict as error:
+                raise TeamIdentityHold(str(error)) from error
+            if binding:
+                canonical_ids.add(binding['canonical_athlete_id'])
+    elo_scores = get_latest_elo_scores(elo_path, canonical_ids=canonical_ids,
+        as_of=pd.to_datetime(race['Date']).date().isoformat())
     
     # Get fantasy prices and team prices
     fantasy_prices = get_fantasy_prices()
@@ -504,7 +517,7 @@ def process_team_sprint_teams(teams: List[Dict], race: pd.Series, gender: str) -
     for col in elo_columns:
         if col in elo_scores.columns:
             numeric_values = pd.to_numeric(elo_scores[col], errors='coerce')
-            quartiles[col] = numeric_values.quantile(0.25)
+            quartiles[col] = elo_scores.attrs.get('team_fallback_quartiles', {}).get(col, numeric_values.quantile(0.25))
             print(f"First quartile for {col}: {quartiles[col]}")
         else:
             # If column doesn't exist, use default value
@@ -689,7 +702,7 @@ def process_team_sprint_athlete(
             for col in elo_columns:
                 if col in elo_scores.columns:
                     numeric_values = pd.to_numeric(elo_scores[col], errors='coerce')
-                    quartiles[col] = numeric_values.quantile(0.25)
+                    quartiles[col] = elo_scores.attrs.get('team_fallback_quartiles', {}).get(col, numeric_values.quantile(0.25))
                 else:
                     quartiles[col] = 1000  # Default value
         
