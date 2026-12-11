@@ -8,7 +8,7 @@ from typing import Any, Dict, List
 import unittest
 from unittest.mock import Mock
 from bs4 import BeautifulSoup
-from cross_country_historical_identity_repairs import HistoricalIdentityRepairError, repair_firstski_race
+from cross_country_historical_identity_repairs import HistoricalIdentityRepairError, repair_firstski_race, LAHTI_2005_PLACES
 
 P = Path(__file__).parent
 
@@ -87,5 +87,29 @@ class HistoricalIdentityRepairsTests(unittest.TestCase):
             self.assertEqual(len(calls),1)
             self.assertEqual(ast.unparse(calls[0].args[2]),'table_data')
             self.assertTrue(any(isinstance(n,ast.ExceptHandler) and ast.unparse(n.type)=='HistoricalIdentityRepairError' and isinstance(n.body[0],ast.Raise) for n in ast.walk(tree) if isinstance(n,ast.ExceptHandler) and n.type))
+
+class LahtiPlaceRepairsTests(unittest.TestCase):
+    def table(self):return ['20050306','Lahti','Finland','World Cup','10',0,'F',2005,1]
+    def rows(self):return [{'ID':actor,'Place':old,'Skier':'source-name','Nation':'source-nation'} for actor,old,new in LAHTI_2005_PLACES]
+    def test_full_actual_roster_and_pairwise_invariance(self):
+        source=self.rows();fixed=repair_firstski_race(source,self.table(),'L')
+        self.assertEqual(sum(a['Place']!=b['Place'] for a,b in zip(source,fixed)),56)
+        for a,c in zip(source,fixed):
+            for b,d in zip(source,fixed):
+                self.assertEqual((a['Place']>b['Place'])-(a['Place']<b['Place']),(c['Place']>d['Place'])-(c['Place']<d['Place']))
+        self.assertEqual(repair_firstski_race(fixed,self.table(),'L'),fixed)
+        self.assertEqual(source,self.rows())
+    def test_roster_missing_duplicate_foreign_and_wrong_place_reject(self):
+        for variant in ['missing','duplicate','foreign','place']:
+            rows=self.rows()
+            if variant=='missing':rows.pop()
+            elif variant=='duplicate':rows[-1]['ID']=rows[0]['ID']
+            elif variant=='foreign':rows[-1]['ID']='unapproved-person'
+            else:rows[0]['Place']=999
+            with self.subTest(variant=variant),self.assertRaises(HistoricalIdentityRepairError):repair_firstski_race(rows,self.table(),'L')
+    def test_foreign_format_reject_and_other_race_unchanged(self):
+        table=self.table();table[6]='C'
+        with self.assertRaises(HistoricalIdentityRepairError):repair_firstski_race(self.rows(),table,'L')
+        table[0]='20050307';self.assertEqual(repair_firstski_race(self.rows(),table,'L'),self.rows())
 
 if __name__=='__main__': unittest.main()
