@@ -4,6 +4,7 @@ import sys
 import os
 from typing import List, Dict, Tuple, Optional
 import warnings
+import re
 from datetime import datetime
 import traceback
 from pathlib import Path
@@ -502,15 +503,7 @@ def process_team_sprint_teams(teams: List[Dict], race: pd.Series, gender: str) -
         
         # Get original team name from FIS data and extract suffix if present
         fis_team_name = team['team_name'].strip()
-        team_suffix = " I"  # Default suffix
-        
-        # Determine if this is a secondary team (II, III, etc.)
-        if " II" in fis_team_name:
-            team_suffix = " II"
-        elif " III" in fis_team_name:
-            team_suffix = " III"
-        elif " IV" in fis_team_name:
-            team_suffix = " IV"
+        team_suffix = team_number_suffix(fis_team_name)
         
         team_name_part = map_country_to_team_name(nation)
         
@@ -907,19 +900,36 @@ def map_country_to_team_name(country: str) -> str:
     # Get mapped team name
     return country_to_team.get(country, "")
 
+def team_number_suffix(name: str) -> str:
+    """Bind the explicit FIS team index to the same game index; never guess II as I."""
+    parts = str(name).upper().strip().split()
+    if not parts:
+        raise ValueError("empty official team name")
+    indexes = {"1": "I", "2": "II", "3": "III", "4": "IV",
+               "I": "I", "II": "II", "III": "III", "IV": "IV"}
+    token = parts[-1]
+    if any(part in indexes or any(c.isdigit() for c in part) or re.fullmatch(r"[IVXLCDM]+", part) for part in parts[:-1]):
+        raise ValueError(f"ambiguous official team suffix: {name}")
+    if token in indexes:
+        if len(parts) == 1:
+            raise ValueError(f"ambiguous official team suffix: {name}")
+        return " " + indexes[token]
+    # Unknown numeric, Roman, single-letter, or decorated indexes must not
+    # silently become the country's first team. Country display aliases stay unchanged.
+    if (any(c.isdigit() for c in token) or re.fullmatch(r"[IVXLCDM]+[.)]?", token)
+            or len(token) == 1 or token.strip("().") in indexes):
+        raise ValueError(f"unsupported official team suffix: {name}")
+    return " I"
+
+
 def format_team_name(name: str) -> str:
-    """
-    Format team name to match API format.
-    If the name doesn't have I or II in it, append I.
-    """
-    name = name.upper().strip()
-    
-    if ' I ' in name or name.endswith(' I'):
-        return name
-    elif ' II ' in name or name.endswith(' II'):
-        return name
-    else:
-        return f"{name} I"
+    """Use the same exact index rule for already named teams and unnumbered I."""
+    parts = str(name).upper().strip().split()
+    suffix = team_number_suffix(name)
+    if parts[-1] in {"1", "2", "3", "4", "I", "II", "III", "IV"}:
+        parts.pop()
+    return " ".join(parts) + suffix
+
 
 if __name__ == "__main__":
     # Check if a specific races file was provided
