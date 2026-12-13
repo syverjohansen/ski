@@ -6,6 +6,8 @@ on:
       - ".github/workflows/nordic-combined-offline-tests.yml"
       - "elo/python/nordic-combined/polars/**"
       - "elo/python/skijump/polars/tests/fixtures/**"
+      - "elo/python/ski/polars/cross_country_athlete_registry.py"
+      - "elo/python/ski/polars/cross_country_prediction_sources.py"
   workflow_dispatch:
 
 permissions:
@@ -23,6 +25,8 @@ jobs:
         with:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /elo/python/ski/polars/cross_country_athlete_registry.py
+            /elo/python/ski/polars/cross_country_prediction_sources.py
             /elo/python/nordic-combined/polars/*.py
             /elo/python/nordic-combined/polars/excel365/*.csv
             /elo/python/nordic-combined/polars/relay/excel365/*.csv
