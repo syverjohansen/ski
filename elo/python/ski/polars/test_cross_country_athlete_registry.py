@@ -924,5 +924,73 @@ class ComposedProviderLinksTests(unittest.TestCase):
             with self.assertRaises(RegistryConflict):r.group_resolved_results([results[0],dict(results[1],Place='12')],event_fields=['Date','Race'],result_fields=['Place'])
 
 
+class MaterialUserDecisionTests(unittest.TestCase):
+    def records(self):
+        def row(**kw):
+            base=dict(sex='M',display_name='Kirill Oputin',country='Russia',birthday='2007-01-01',canonical_athlete_id='',firstskisport_id='',fis_competitor_id='',fis_code='',flgr_competitor_id='',has_A='0',first_recorded_A_date='',other_names='',notes='retained')
+            return dict(base,**kw)
+        primary=row(canonical_athlete_id='-111543',fis_competitor_id='310922',fis_code='3484983')
+        historical=row(display_name='BELTYUKOV Kirill',birthday='2003-01-01',fis_competitor_id='266922',fis_code='3484938',flgr_competitor_id='108564')
+        source=row(display_name='ОПУТИН Кирилл',birthday='',flgr_competitor_id='111543')
+        for item,kind,native in [(historical,'fis_competitor_id','266922'),(source,'flgr_competitor_id','111543')]:
+            item['other_names']=json.dumps([{'record_link':dict(source_kind=kind,source_id=native,target_kind='canonical_athlete_id',target_id='-111543',fis_competitor_id='266922',fis_code='3484938',method='user_reviewed',evidence='USER-DECISIONS.json#Oputin-Beltyukov')}])
+        return [primary,historical,source]
+
+    def test_both_FIS_pairs_and_FLGR_keys_resolve_preserved_primary(self):
+        import cross_country_athlete_registry as r
+        rows=self.records();before=[dict(x) for x in rows]
+        for query in [dict(fis_competitor_id='266922',fis_code='3484938'),dict(fis_competitor_id='310922',fis_code='3484983'),dict(flgr_competitor_id='111543'),dict(flgr_competitor_id='108564')]:
+            view=r.lookup(rows,sex='M',**query);self.assertEqual(view['canonical_athlete_id'],'-111543');self.assertEqual((view['fis_competitor_id'],view['fis_code'],view['flgr_competitor_id']),('310922','3484983','111543'));self.assertEqual(view['birthday'],'2007-01-01')
+        self.assertEqual(rows,before);self.assertEqual(len(r.resolved_records(rows)),1);self.assertEqual(r.canonical_view(rows),[view]);self.assertEqual(rows[1]['birthday'],'2003-01-01');self.assertEqual(rows[1]['flgr_competitor_id'],'108564')
+
+    def test_no_mixed_pairs_unknown_companions_or_sex_bypass(self):
+        import cross_country_athlete_registry as r
+        rows=self.records()
+        for query in [dict(sex='M',fis_competitor_id='310922',fis_code='3484938'),dict(sex='M',fis_competitor_id='266922',fis_code='3484983'),dict(sex='L',fis_competitor_id='266922'),dict(sex='M',flgr_competitor_id='999',fis_code='3484983')]:
+            with self.assertRaises(ValueError):r.lookup(rows,**query)
+        for change in [dict(flgr_competitor_id='108565'),dict(sex='L')]:
+            bad=[dict(x) for x in rows];bad[1].update(change)
+            with self.assertRaises(ValueError):r.validate_rows(bad)
+        bad=[dict(x) for x in rows];unreviewed=json.loads(bad[1]['other_names'])[0]['record_link'];unreviewed['method']='source_corrob';bad[1]['other_names']=json.dumps([{'record_link':unreviewed}])
+        with self.assertRaises(ValueError):r.validate_rows(bad)
+        bad=[dict(x) for x in rows];link=json.loads(bad[1]['other_names'])[0]['record_link'];link['fis_code']='3484939';bad[1]['fis_code']='3484939';bad[1]['other_names']=json.dumps([{'record_link':link}])
+        with self.assertRaises(ValueError):r.validate_rows(bad)
+
+    def test_upsert_preserves_all_primary_and_raw_peer_scalars(self):
+        import cross_country_athlete_registry as r
+        rows=self.records();view=r.lookup(rows,sex='M',flgr_competitor_id='108564');once=r.upsert(rows,dict(view,notes='reviewed new note'));twice=r.upsert(once,r.lookup(once,sex='M',fis_competitor_id='266922',fis_code='3484938'))
+        self.assertEqual(once,twice);self.assertEqual(once[1:],rows[1:]);self.assertEqual((once[0]['fis_competitor_id'],once[0]['fis_code'],once[0]['flgr_competitor_id']),('310922','3484983',''));seed=r.seed_view([dict(x,_seed_explicit_local_id='1') for x in once]);self.assertEqual(seed[1]['FLGRID'],'108564');self.assertEqual(seed[1]['FIScompetitorID'],'266922')
+
+    def test_explicit_female_records_keep_normal_wrong_sex_rejection(self):
+        import cross_country_athlete_registry as r
+        for flgr,native,code in [('204072','215563','3483314'),('107951','208004','3486762'),('110494','245884','3487349')]:
+            pair,link=ProviderRecordLinkTests().pair(local=False);pair[0].update(fis_competitor_id=native,fis_code=code,sex='L');pair[1].update(flgr_competitor_id=flgr,sex='L',notes='source sex=M; user_reviewed female=L');link.update(source_id=flgr,target_id=native,fis_competitor_id=native,fis_code=code,method='user_reviewed');pair[1]['other_names']=json.dumps([{'record_link':link}]);self.assertEqual(r.lookup(pair,sex='L',flgr_competitor_id=flgr)['fis_competitor_id'],native)
+            with self.assertRaises(ValueError):r.lookup(pair,sex='M',fis_competitor_id=native)
+            self.assertEqual(r.canonical_view(pair),[])
+
+    def test_reviewed_provider_keys_dedup_same_event_but_hold_place_conflict(self):
+        import cross_country_athlete_registry as r
+        rows=self.records();starts=[]
+        for query in [dict(flgr_competitor_id='108564'),dict(flgr_competitor_id='111543'),dict(fis_competitor_id='266922',fis_code='3484938')]:
+            actor=r.lookup(rows,sex='M',**query);starts.append(dict(ID=actor['canonical_athlete_id'],Sex='M',Date='2026-01-01',Race='exact-physical',Place='11',source=query))
+        groups=r.group_resolved_results(starts,event_fields=['Date','Race'],result_fields=['Place']);self.assertEqual(len(groups),1);self.assertEqual(len(groups[0]['source_rows']),3)
+        with self.assertRaises(RegistryConflict):r.group_resolved_results([starts[0],dict(starts[1],Place='12')],event_fields=['Date','Race'],result_fields=['Place'])
+
+    def test_actual_prediction_and_results_consumers_accept_reviewed_secondary_pair(self):
+        import cross_country_athlete_registry as r
+        import cross_country_results_identity as results
+        class Athlete(tuple):fis_code='3484938';fis_competitor_id='266922'
+        class Scores:
+            def to_dict(self,orient):return [dict(ID='-111543',Date='2026-01-01',Elo=1422)]
+        def write(path,records,fields):
+            with path.open('w',newline='') as f:w=csv.DictWriter(f,fields);w.writeheader();w.writerows(records)
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/'input';root.mkdir();write(root/'athlete_registry.csv',r.seed_view([dict(x,_seed_explicit_local_id='1') for x in self.records()]),r.SEED_FIELDS_WITH_LOCAL_ID);write(root/legacy.REGISTRY,[],['sex','canonical_athlete_id','fis_competitor_id','fis_code']);write(root/'fis_identity_aliases.csv',[],['sex','fis_code','fis_competitor_id','fis_name','canonical_id'])
+            self.assertEqual(legacy.prediction_identity(Athlete(('BELTYUKOV Kirill','Russia')),Scores(),'men',root,'2026-12-01'),dict(ID='-111543',Date='2026-01-01',Elo=1422))
+            write(root/'men.csv',[dict(ID='-111543',Skier='Kirill Oputin',Nation='Russia',Date='2026-01-01')],['ID','Skier','Nation','Date']);write(root/'ladies.csv',[],['ID','Skier','Nation','Date']);write(root/'source.csv',[dict(sex='M',fis_competitor_id='266922',fis_code='3484938',name='BELTYUKOV Kirill',nation='RUS',date='2026-12-01')],['sex','fis_competitor_id','fis_code','name','nation','date'])
+            report=results.map_identities(results=root/'source.csv',men_chrono=root/'men.csv',ladies_chrono=root/'ladies.csv',aliases_path=root/'fis_identity_aliases.csv',output_dir=Path(tmp)/'mapped');self.assertEqual(report['status'],'mapped')
+            with (Path(tmp)/'mapped/mapped_results.csv').open() as f:self.assertEqual(next(csv.DictReader(f))['canonical_athlete_id'],'-111543')
+
+
 if __name__ == '__main__':
     unittest.main()

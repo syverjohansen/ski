@@ -146,7 +146,7 @@ def _alias_entries(row):
         if kind == "flgr_competitor_id":
             if row.get("fis_competitor_id") or row.get("fis_code"):
                 raise RegistryConflict("FLGR link source must retain only its own native key")
-        elif (row.get("flgr_competitor_id") or tuple(row.get(f, "") for f in
+        elif ((row.get("flgr_competitor_id") and not _reviewed_fis_companion(row, link)) or tuple(row.get(f, "") for f in
                 ("fis_competitor_id", "fis_code")) != pair):
             raise RegistryConflict("FIS link must retain its exact own native/code pair")
         links.append(link)
@@ -164,6 +164,31 @@ def name_aliases(row):
     """Public string-only name alias view for ingestion/name indexes."""
     row = from_seed_row(row) if "Aliases" in row else row
     return list(_aliases(row))
+
+
+def _reviewed_record_pair(link, endpoint):
+    """Exact reviewed provider peer, never name/year/code-only admission."""
+    if "method" in link and link["method"] != "user_reviewed":
+        return False
+    return any(a["sector"] == "CC" and a["sex"] == endpoint.get("sex")
+               and a["canonical_athlete_id"] == endpoint.get("canonical_athlete_id")
+               and (a["fis_competitor_id"], a["fis_code"]) ==
+                   (link["fis_competitor_id"], link["fis_code"])
+               and (a["primary_competitor_id"], a["primary_code"]) ==
+                   (endpoint.get("fis_competitor_id"), endpoint.get("fis_code"))
+               for a in FIS_SOURCE_ALIASES)
+
+
+def _reviewed_fis_companion(row, link):
+    # Retain an already accepted raw FLGR scalar on this exact reviewed FIS
+    # record. It is an alternate source key, not the composed primary FLGRID.
+    if link["method"] != "user_reviewed":
+        return False
+    return any((row.get("sex"), row.get("fis_competitor_id"), row.get("fis_code"),
+                row.get("flgr_competitor_id"), link["target_kind"], link["target_id"]) ==
+               (a["sex"], a["fis_competitor_id"], a["fis_code"], a["flgr_competitor_id"],
+                "canonical_athlete_id", a["canonical_athlete_id"])
+               for a in REVIEWED_FIS_RECORD_COMPANIONS)
 
 
 def _record_link_index(rows):
@@ -195,7 +220,8 @@ def _record_link_index(rows):
         if kind in bucket:
             raise RegistryConflict("same-kind provider peers need separate reviewed source aliases")
         fields = ("fis_competitor_id", "fis_code") if kind == "fis_competitor_id" else (kind,)
-        if any(rows[target].get(field) for field in fields):
+        if any(rows[target].get(field) for field in fields) and not (
+                kind == "fis_competitor_id" and _reviewed_record_pair(link, rows[target])):
             raise RegistryConflict("target already owns a scalar provider key; peers need separate review")
         bucket[kind] = source
         resolved[source] = target
@@ -204,7 +230,7 @@ def _record_link_index(rows):
         for source in sources.values():
             link = links[source]
             if tuple(view.get(f, "") for f in ("fis_competitor_id", "fis_code")) != (
-                    link["fis_competitor_id"], link["fis_code"]):
+                    link["fis_competitor_id"], link["fis_code"]) and not _reviewed_record_pair(link, rows[target]):
                 raise RegistryConflict("provider link contradicts exact composed FIS preimage")
         # Composed keys may only be owned by this target or its direct sources.
         for key in _keys(view):
@@ -220,7 +246,8 @@ def _record_view(rows, index, reverse):
     for kind, source in reverse.get(index, {}).items():
         fields = ("fis_competitor_id", "fis_code") if kind == "fis_competitor_id" else (kind,)
         for field in fields:
-            result[field] = rows[source][field]
+            if not result.get(field):
+                result[field] = rows[source][field]
     return result
 
 
@@ -356,6 +383,13 @@ LOCAL_ID_ALIASES = (
 # User-reviewed provider history, not a numeric-code or nationality inference.
 # Each exact source pair retains its own witness; the CSV holds one primary pair.
 FIS_SOURCE_ALIASES = (
+    dict(sector="CC", sex="M", fis_competitor_id="266922", fis_code="3484938",
+         canonical_athlete_id="-111543", primary_competitor_id="310922", primary_code="3484983",
+         evidence="audit/xc-material-user-decisions-20261212/USER-DECISIONS.json#Oputin-Beltyukov"),
+    dict(sector="CC", sex="M", fis_competitor_id="310922", fis_code="3484983",
+         canonical_athlete_id="-111543", primary_competitor_id="310922", primary_code="3484983",
+         evidence="audit/xc-material-user-decisions-20261212/USER-DECISIONS.json#Oputin-primary-preserved"),
+
     dict(sector="CC", sex="M", fis_competitor_id="211475", fis_code="3420468",
          canonical_athlete_id="100", primary_competitor_id="211475", primary_code="3250038",
          evidence="audit/xc-results-first-ten-seasons-20261210/user-confirmed-snorri-profiles.json#race17509"),
@@ -400,11 +434,21 @@ FIS_SOURCE_ALIASES = (
 )
 
 
+# Only this already accepted provider-record companion was confirmed via the
+# exact user-reviewed FIS identity. No general multiple-FLGR peer inference.
+REVIEWED_FIS_RECORD_COMPANIONS = (
+    dict(sex="M", fis_competitor_id="266922", fis_code="3484938",
+         flgr_competitor_id="108564", canonical_athlete_id="-111543",
+         evidence="audit/xc-material-user-decisions-20261212/USER-DECISIONS.json#Oputin-Beltyukov;accepted233-companion"),
+)
+
+
 def _fis_source_binding(rows, identifiers, *, sex, sector, source_aliases=None):
     aliases = FIS_SOURCE_ALIASES if source_aliases is None else source_aliases
     index = {}
     fields = {"sector", "sex", "fis_competitor_id", "fis_code", "canonical_athlete_id",
               "primary_competitor_id", "primary_code", "evidence"}
+    linked = None
     for alias in aliases:
         if set(alias) != fields or not alias["evidence"]:
             raise RegistryConflict("source alias requires exact fields and reviewed evidence")
@@ -420,10 +464,15 @@ def _fis_source_binding(rows, identifiers, *, sex, sector, source_aliases=None):
             if key in index and index[key] != person:
                 raise RegistryConflict("source alias maps one provider ID to different people")
             index[key] = person
-            for row in rows:
+            for row_index, row in enumerate(rows):
                 if _scope(row)[0] == alias["sector"] and row.get(field) == alias[field] and (
                         row["sex"], row.get("canonical_athlete_id")) != person[1:]:
-                    raise RegistryConflict("reviewed source alias conflicts with registry binding")
+                    if linked is None:
+                        linked = _record_link_index(rows)[0]
+                    endpoint = rows[linked[row_index]] if row_index in linked else None
+                    if (endpoint is None or (endpoint.get("sex"), endpoint.get("canonical_athlete_id")) != person[1:]
+                            or not _reviewed_record_pair(alias, endpoint)):
+                        raise RegistryConflict("reviewed source alias conflicts with registry binding")
     supplied = {f: identifiers[f] for f in ("fis_competitor_id", "fis_code") if identifiers.get(f)}
     if not supplied:
         return None
@@ -647,6 +696,10 @@ def upsert(rows, incoming):
         for kind, source in reverse.get(terminal, {}).items():
             fields = ("fis_competitor_id", "fis_code") if kind == "fis_competitor_id" else (kind,)
             for field in fields:
+                if current.get(field):
+                    if incoming.get(field) and incoming[field] != current[field]:
+                        raise RegistryConflict("upsert cannot replace the preserved provider primary")
+                    continue
                 if incoming.get(field) and incoming[field] != rows[source][field]:
                     raise RegistryConflict("upsert contradicts joined provider key")
                 incoming.pop(field, None)
