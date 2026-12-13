@@ -4,6 +4,13 @@ import csv
 import hashlib
 from pathlib import Path
 
+import sys
+
+# The fixture writer uses the same sibling registry module as the consumer.
+_SHARED_REGISTRY = Path(__file__).resolve().parents[2] / "ski" / "polars"
+if str(_SHARED_REGISTRY) not in sys.path:
+    sys.path.insert(0, str(_SHARED_REGISTRY))
+
 import pytest
 
 from nordic_combined_results_identity import IdentityError, map_identities
