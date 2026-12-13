@@ -353,8 +353,24 @@ def map_identities(
             elif binding:
                 canonical_id = binding["canonical_athlete_id"]
                 if (sex, canonical_id) not in athletes:
-                    raise IdentityError(f"Persisted identity lacks accepted history: {sex}/{canonical_id}")
-                method = "persisted_fis_binding"
+                    # A registry identity is not proof of rated history. It can,
+                    # however, identify an existing archive athlete entering the
+                    # primary stream. Before registry enrichment this athlete
+                    # reached the archive-name branch below. Require their exact
+                    # persisted local ID in the same date-bounded archive rather
+                    # than allocating a new FIS-code ID or guessing by name.
+                    if archive_root is None:
+                        raise IdentityError(f"Persisted identity lacks accepted history: {sex}/{canonical_id}")
+                    if archive is None:
+                        archive = load_archive_index(
+                            archive_root, min(item["date"] for item in raw_rows)
+                        )
+                    archive_metadata = archive.metadata.get((sex, canonical_id), {})
+                    if not archive_metadata:
+                        raise IdentityError(f"Persisted identity lacks accepted prior archive history: {sex}/{canonical_id}")
+                    method = "persisted_archive_identity"
+                else:
+                    method = "persisted_fis_binding"
             elif (sex, fis_code) in athletes:
                 # Newcomers are assigned their stable numeric FIS code when they first
                 # enter accepted A-tier history. This makes later name changes harmless.
