@@ -992,5 +992,85 @@ class MaterialUserDecisionTests(unittest.TestCase):
             with (Path(tmp)/'mapped/mapped_results.csv').open() as f:self.assertEqual(next(csv.DictReader(f))['canonical_athlete_id'],'-111543')
 
 
+class ExplicitSportRegistryTests(unittest.TestCase):
+    def seed(self, **updates):
+        import cross_country_athlete_registry as r
+        result = {k: '' for k in r.SEED_FIELDS_WITH_LOCAL_ID}
+        result.update(Name='Source Name', Country='Norway', Sex='M', LocalID='10',
+                      FIScompetitorID='123', FIScode='3000001', Aliases='["Raw Name"]')
+        result.update(updates)
+        return result
+
+    def test_explicit_scope_same_numbers_are_not_cross_sport_identity(self):
+        import cross_country_athlete_registry as r
+        rows = [r.from_seed_row(self.seed(), sector=sector) for sector in ('CC','JP','NK','AL')]
+        r.validate_rows(rows)
+        for sector in ('CC','JP','NK','AL'):
+            self.assertEqual(r.lookup(rows,sector=sector,sex='M',fis_competitor_id='123'),rows[('CC','JP','NK','AL').index(sector)])
+            self.assertEqual(r.seed_view(rows,sector=sector),[self.seed()])
+            self.assertEqual(len(r.canonical_view(rows,sector=sector)),1)
+        with self.assertRaises(r.RegistryConflict):
+            r.lookup(rows,sector='JP',sex='L',fis_code='3000001')
+        # Old dictionaries and default CC export receive no new sector/IBU cells.
+        self.assertNotIn('sector',rows[0]);self.assertNotIn('ibu_id',rows[0])
+        self.assertEqual(r.seed_view(rows),[self.seed()])
+
+    def test_signed_alpine_code_is_explicit_lexical_provider_only(self):
+        import cross_country_athlete_registry as r
+        seed=self.seed(LocalID='',FirstSkiSportID='',FIScode='-001',**{'A-tier':'0'})
+        value=r.from_seed_row(seed,sector='AL');self.assertEqual(value['fis_code'],'-001')
+        self.assertEqual(r.canonical_view([value],sector='AL'),[])
+        self.assertEqual(r.seed_view([value],sector='AL'),[seed])
+        for sector in ('CC','JP','NK'):
+            with self.assertRaises(ValueError):r.from_seed_row(seed,sector=sector)
+
+    def test_unknown_provider_sex_does_not_become_local_or_canonical(self):
+        import cross_country_athlete_registry as r
+        seed=self.seed(Sex='',Country='',LocalID='',**{'A-tier':'0'})
+        value=r.from_seed_row(seed,sector='JP')
+        self.assertEqual(r.canonical_view([value],sector='JP'),[])
+        for sex in ('M','L'):
+            with self.assertRaises(r.RegistryConflict):r.lookup([value],sex=sex,sector='JP',fis_competitor_id='123')
+        for updates in ({'LocalID':'10'},{'FirstSkiSportID':'10'},{'A-tier':'1'},{'FirstrecordedAdate':'2026-01-01'}):
+            with self.assertRaises(ValueError):r.from_seed_row(dict(seed,**updates),sector='JP')
+
+    def test_ibu_native_is_distinct_and_roundtrips_without_fis_inference(self):
+        import cross_country_athlete_registry as r
+        seed=self.seed(FIScompetitorID='',FIScode='');seed['IBUId']='BTNOR10000000001'
+        value=r.from_seed_row(seed,sector='IBU')
+        self.assertEqual(r.seed_view([value],sector='IBU'),[seed])
+        self.assertEqual(r.lookup([value],sex='M',sector='IBU',ibu_id=seed['IBUId']),value)
+        self.assertEqual(r.lookup([value],sex='M',sector='JP',canonical_athlete_id='10'),None)
+        self.assertEqual(r.upsert([value],seed,sector='IBU'),[value])
+        self.assertEqual(r.canonical_view([value],sector='IBU'),[value])
+        for changes in ({'FIScompetitorID':'123'},{'FIScode':'3001'},{'IBUId':'invalid-IBU'}):
+            with self.assertRaises(ValueError):r.from_seed_row(dict(seed,**changes),sector='IBU')
+        with self.assertRaises(ValueError):r.from_seed_row(self.seed(),sector='IBU')
+
+    def test_load_upsert_native_view_and_latest_state_do_not_allocate_or_reset(self):
+        import cross_country_athlete_registry as r
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/'registry.csv';rows=[self.seed(),self.seed(Name='Unbound',LocalID='11',FIScompetitorID='',FIScode=''),self.seed(Name='Provider',LocalID='',FIScompetitorID='456',FIScode='7001',**{'A-tier':'0'})]
+            with p.open('w',newline='') as f:w=csv.DictWriter(f,r.SEED_FIELDS_WITH_LOCAL_ID);w.writeheader();w.writerows(rows)
+            loaded=r.load_registry(p,sector='NK');self.assertEqual(r.seed_view(loaded,sector='NK'),rows)
+            self.assertEqual(set(r.load_provider_bindings(p,sector='NK')),{'123'})
+            once=r.upsert(loaded,self.seed(notes='source=fixture'),sector='NK')
+            self.assertEqual(r.upsert(once,self.seed(notes='source=fixture'),sector='NK'),once)
+            states=[dict(ID='10',Sex='M',Date='2026-01-01',Elo=1422)]
+            self.assertEqual(r.latest_resolved_state(states,sex='M',local_id='10',sector='NK'),states[0])
+            self.assertIsNone(r.latest_resolved_state(states,sex='M',local_id='11',sector='NK'))
+            with self.assertRaises(r.RegistryConflict):r.upsert(loaded,self.seed(FIScode='999'),sector='NK')
+
+
+    def test_export_header_choice_is_scoped_not_other_sport_side_effect(self):
+        import cross_country_athlete_registry as r
+        old = self.seed();old.pop('LocalID');old['FirstSkiSportID']='10'
+        cc=r.from_seed_row(old)
+        jp=r.from_seed_row(self.seed(),sector='JP')
+        self.assertEqual(r.seed_view([cc,jp]),[old])
+        self.assertEqual(r.seed_view([cc,jp],sector='JP'),[self.seed()])
+
+
 if __name__ == '__main__':
     unittest.main()

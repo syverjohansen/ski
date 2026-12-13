@@ -4,6 +4,13 @@ import csv
 import hashlib
 from pathlib import Path
 
+import sys
+
+# The fixture writer uses the same sibling registry module as the consumer.
+_SHARED_REGISTRY = Path(__file__).resolve().parents[2] / "ski" / "polars"
+if str(_SHARED_REGISTRY) not in sys.path:
+    sys.path.append(str(_SHARED_REGISTRY))
+
 import pytest
 
 from nordic_combined_results_identity import IdentityError, map_identities
@@ -145,3 +152,51 @@ def test_reviewed_alias_can_resolve_first_world_cup_start_from_reference_history
     )
     assert report["replay_eligible"] is True
     assert report["match_methods"] == {"reviewed_alias": 1}
+
+
+def unified_single_inputs(tmp_path, **registry_changes):
+    from cross_country_athlete_registry import SEED_FIELDS_WITH_LOCAL_ID
+    inputs=identity_inputs(tmp_path)
+    write_csv(inputs['results'],RESULT_FIELDS,[result(sex='L',event_kind='individual',member_order='',team_name='',team_nation='',name='DIFFERENT Source Spelling',fis_competitor_id='101',fis_code='7001')])
+    row={k:'' for k in SEED_FIELDS_WITH_LOCAL_ID}
+    row.update(Name='Ida Marie Hagen',Country='Norway',Sex='L',LocalID='20',FIScompetitorID='101',FIScode='7001')
+    row.update(registry_changes)
+    write_csv(inputs['men_history'].parent/'athlete_registry.csv',list(SEED_FIELDS_WITH_LOCAL_ID),[row])
+    return inputs
+
+
+def test_unified_sibling_registry_maps_existing_history_without_source_changes(tmp_path):
+    inputs=unified_single_inputs(tmp_path)
+    registry=inputs['men_history'].parent/'athlete_registry.csv'
+    before={p:hashlib.sha256(p.read_bytes()).hexdigest() for p in [*inputs.values(),registry]}
+    output=tmp_path/'mapped';report=map_identities(**inputs,output_dir=output)
+    assert report['match_methods']=={'unified_provider_binding':1}
+    with (output/'mapped_results.csv').open() as f:row=next(csv.DictReader(f))
+    assert (row['canonical_athlete_id'],row['canonical_name'],row['canonical_nation'])==('20','Ida Marie Hagen','Norway')
+    assert before=={p:hashlib.sha256(p.read_bytes()).hexdigest() for p in before}
+
+
+@pytest.mark.parametrize('changes',[{'FIScode':'999'},{'Sex':'M'}])
+def test_unified_provider_code_or_sex_conflict_reject(tmp_path,changes):
+    inputs=unified_single_inputs(tmp_path,**changes)
+    with pytest.raises(IdentityError,match='code/sex'):map_identities(**inputs,output_dir=tmp_path/'mapped')
+
+
+def test_unified_known_identity_missing_history_is_not_name_fallback(tmp_path):
+    inputs=unified_single_inputs(tmp_path,LocalID='21')
+    output=tmp_path/'mapped';report=map_identities(**inputs,output_dir=output)
+    assert report['unresolved_fis_athletes']==1
+    with (output/'unresolved_identities.csv').open() as f:row=next(csv.DictReader(f))
+    assert row['reason']=='known_registry_identity_missing_supplied_history'
+
+
+def test_unified_provider_only_unknown_sex_is_not_local_actor(tmp_path):
+    inputs=unified_single_inputs(tmp_path,LocalID='',Sex='',Country='',**{'A-tier':'0'})
+    report=map_identities(**inputs,output_dir=tmp_path/'mapped')
+    assert report['resolved_fis_athletes']==0
+
+
+def test_unified_conflict_with_reviewed_alias_is_not_overwritten(tmp_path):
+    inputs=unified_single_inputs(tmp_path,LocalID='21')
+    write_csv(inputs['aliases_path'],ALIAS_FIELDS,[dict(fis_competitor_id='101',fis_code='7001',fis_name='DIFFERENT Source Spelling',canonical_sex='L',canonical_id='20',canonical_name='Ida Marie Hagen')])
+    with pytest.raises(IdentityError,match='retained accepted binding'):map_identities(**inputs,output_dir=tmp_path/'mapped')

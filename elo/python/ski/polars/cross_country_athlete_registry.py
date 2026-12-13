@@ -13,8 +13,8 @@ from pathlib import Path
 
 from cross_country_prediction_sources import A_TIER_FIS_CATEGORIES
 
-IDENTIFIERS = ("fis_competitor_id", "fis_code", "flgr_competitor_id", "canonical_athlete_id", "firstskisport_id")
-NATIVE_IDENTIFIERS = ("fis_competitor_id", "flgr_competitor_id", "canonical_athlete_id", "firstskisport_id")
+IDENTIFIERS = ("fis_competitor_id", "fis_code", "flgr_competitor_id", "canonical_athlete_id", "firstskisport_id", "ibu_id")
+NATIVE_IDENTIFIERS = ("fis_competitor_id", "flgr_competitor_id", "canonical_athlete_id", "firstskisport_id", "ibu_id")
 NAMES = ("display_name", "fis_name", "flgr_name")
 SEED_FIELDS = ("Name", "Country", "Sex", "Birthday", "A-tier", "FirstrecordedAdate",
                "FirstSkiSportID", "notes", "FIScompetitorID", "FIScode", "FLGRID", "Aliases")
@@ -24,9 +24,15 @@ SEED_COLUMNS = dict(zip(SEED_FIELDS, (
     "canonical_athlete_id", "notes", "fis_competitor_id", "fis_code", "flgr_competitor_id", "other_names")))
 
 
-def from_seed_row(row):
+def from_seed_row(row, *, sector="CC"):
     """Exact user-facing header adapter; recorded debut is NOT verified first A."""
-    explicit_local = set(row) == set(SEED_FIELDS_WITH_LOCAL_ID)
+    if sector not in {"CC", "AL", "JP", "NK", "IBU"}:
+        raise ValueError("unsupported explicit registry sector")
+    expected_ibu = {*SEED_FIELDS_WITH_LOCAL_ID, "IBUId"}
+    ibu_seed = sector == "IBU" and set(row) == expected_ibu
+    explicit_local = set(row) == set(SEED_FIELDS_WITH_LOCAL_ID) or ibu_seed
+    if sector == "IBU" and not ibu_seed:
+        raise ValueError("IBU seed requires its explicit native IBUId column")
     if not explicit_local and set(row) != set(SEED_FIELDS):
         raise ValueError("unexpected athlete seed columns")
     converted = {target: row[source] for source, target in SEED_COLUMNS.items()}
@@ -34,9 +40,22 @@ def from_seed_row(row):
         converted["firstskisport_id"] = converted["canonical_athlete_id"]
         converted["canonical_athlete_id"] = row["LocalID"]
         converted["_seed_explicit_local_id"] = "1"
-    if not converted["display_name"].strip() or (not converted["country"].strip() and not _provider_only(converted)):
-        raise ValueError("seed requires Name and Country (Country may be unknown for provider-only records)")
-    if not converted["country"].strip() and (converted.get("has_A") != "0"
+    if sector != "CC":
+        converted["sector"] = sector
+    if ibu_seed:
+        converted["ibu_id"] = row["IBUId"]
+    # AL's retained local universe includes source identities with no Nation.
+    # This is unknown metadata, not a new provider/canonical mapping or A proof.
+    unknown_local_country = (sector == "AL" and explicit_local
+        and bool(converted.get("canonical_athlete_id"))
+        and converted.get("sex") in {"M", "L"}
+        and not converted.get("firstskisport_id")
+        and converted.get("has_A") == ""
+        and not converted.get("first_recorded_A_date") and not converted.get("first_A_date"))
+    if not converted["display_name"].strip() or (not converted["country"].strip()
+            and not (_provider_only(converted) or unknown_local_country)):
+        raise ValueError("seed requires Name and Country, except explicitly unknown source identity metadata")
+    if not converted["country"].strip() and not unknown_local_country and (converted.get("has_A") != "0"
             or converted.get("first_recorded_A_date") or converted.get("first_A_date")):
         raise ValueError("unknown-country provider record requires A0 and no A dates")
     if converted["birthday"]:
@@ -45,14 +64,15 @@ def from_seed_row(row):
     return converted
 
 
-def seed_view(rows):
+def seed_view(rows, *, sector="CC"):
     """User-facing CSV dictionaries; never fabricate provider mappings."""
     validate_rows(rows)
     result = []
     seen = set()
-    explicit_local = any(row.get("_seed_explicit_local_id") == "1" for row in rows)
+    explicit_local = any(row.get("_seed_explicit_local_id") == "1"
+                         for row in rows if _scope(row)[0] == sector)
     for row in rows:
-        if _scope(row)[0] != "CC":
+        if _scope(row)[0] != sector:
             continue
         key = (row["sex"], row.get("canonical_athlete_id", ""))
         if key[1] and key in seen:
@@ -63,6 +83,8 @@ def seed_view(rows):
             exported["FirstSkiSportID"] = row.get("firstskisport_id", row.get("canonical_athlete_id", ""))
             exported["LocalID"] = row.get("canonical_athlete_id", "")
             exported = {field: exported[field] for field in SEED_FIELDS_WITH_LOCAL_ID}
+        if sector == "IBU":
+            exported["IBUId"] = row.get("ibu_id", "")
         result.append(exported)
     return result
 
@@ -85,15 +107,19 @@ def _day(value: str) -> date:
 
 def _provider_only(row):
     return (not row.get("canonical_athlete_id") and not row.get("firstskisport_id")
-            and bool(row.get("fis_competitor_id") or row.get("flgr_competitor_id")))
+            and bool(row.get("fis_competitor_id") or row.get("flgr_competitor_id") or row.get("ibu_id")))
 
 
 def _scope(row):
     sector = row.get("sector", "CC")
     sex = row.get("sex")
     unknown_provider = sex == "" and _provider_only(row)
-    if not re.fullmatch(r"[A-Z]{2}", sector) or (sex not in {"M", "L"} and not unknown_provider):
+    if (sector != "IBU" and not re.fullmatch(r"[A-Z]{2}", sector)) or (sex not in {"M", "L"} and not unknown_provider):
         raise ValueError("registry requires explicit sector/sex; unknown sex only for provider-native records")
+    if sector == "IBU" and any(row.get(f) for f in ("fis_competitor_id", "fis_code", "flgr_competitor_id")):
+        raise ValueError("IBU native IDs cannot use FIS/FLGR identifier fields")
+    if sector != "IBU" and row.get("ibu_id"):
+        raise ValueError("IBUId requires its explicit provider scope")
     return sector, sex
 
 
@@ -160,9 +186,9 @@ def _aliases(row):
     return [entry for entry in _alias_entries(row) if isinstance(entry, str)]
 
 
-def name_aliases(row):
+def name_aliases(row, *, sector="CC"):
     """Public string-only name alias view for ingestion/name indexes."""
-    row = from_seed_row(row) if "Aliases" in row else row
+    row = from_seed_row(row, sector=sector) if "Aliases" in row else row
     return list(_aliases(row))
 
 
@@ -277,7 +303,10 @@ def validate_rows(rows, *, allow_unresolved_record_links=False):
             raise ValueError("at least one namespaced native/historical ID is required")
         for field in IDENTIFIERS:
             value = row.get(field, "")
-            if value and not re.fullmatch(r"-?[0-9]+" if field == "canonical_athlete_id" else r"[0-9]+", value):
+            pattern = (r"[A-Z0-9_]+" if field == "ibu_id" else r"-?[0-9]+"
+                       if field == "canonical_athlete_id" or (field == "fis_code" and _scope(row)[0] == "AL")
+                       else r"[0-9]+")
+            if value and not re.fullmatch(pattern, value):
                 raise ValueError(f"invalid {field}")
         _aliases(row)
         if "has_A" in row and row["has_A"] not in {"", "0", "1"}:
@@ -309,7 +338,7 @@ def validate_rows(rows, *, allow_unresolved_record_links=False):
     return rows
 
 
-def load_registry(path: Path):
+def load_registry(path: Path, *, sector="CC"):
     if not path.is_file():
         return []
     with path.open(newline="", encoding="utf-8-sig") as handle:
@@ -319,23 +348,31 @@ def load_registry(path: Path):
             raise ValueError("invalid/duplicate registry columns")
         rows = list(reader)
     if "Sex" in fields:
-        rows = [from_seed_row(row) for row in rows]
+        rows = [from_seed_row(row, sector=sector) for row in rows]
         keys = [(row["sex"], row.get("canonical_athlete_id", "")) for row in rows]
         if len([key for key in keys if key[1]]) != len({key for key in keys if key[1]}):
             raise RegistryConflict("duplicate historical ID in athlete seed")
+    elif sector != "CC":
+        for row in rows:
+            if row.get("sector", sector) != sector:
+                raise RegistryConflict("internal registry scope disagrees with requested sector")
+            row["sector"] = sector
     return validate_rows(rows)
 
 
-def canonical_view(rows):
+def canonical_view(rows, *, sector="CC"):
     """Existing XC callers receive only complete historical/FIS bindings."""
     validate_rows(rows)
     result = []
     links, reverse = _record_link_index(rows)
     for index, raw in enumerate(rows):
-        if index in links or _scope(raw)[0] != "CC" or not raw.get("canonical_athlete_id"):
+        if index in links or _scope(raw)[0] != sector or not raw.get("canonical_athlete_id"):
             continue
         row = _record_view(rows, index, reverse)
-        if not row.get("fis_code"):
+        if sector == "IBU":
+            if not row.get("ibu_id"):
+                continue
+        elif not row.get("fis_code") or (sector != "CC" and not row.get("fis_competitor_id")):
             continue
         canonical = resolve_local_id(row["canonical_athlete_id"], sex=row["sex"], sector=_scope(row)[0])
         if canonical != row["canonical_athlete_id"]:
@@ -347,6 +384,25 @@ def canonical_view(rows):
                 raise RegistryConflict("local alias disagrees with provider identity")
             continue
         result.append(dict(row))
+    return result
+
+
+def load_provider_bindings(path, *, sector="CC"):
+    """Complete existing local bindings only; provider-only rows never actors.
+
+    This is an identity view, not evidence of accepted prediction history,
+    a qualifying A finish or any initial/default rating.
+    """
+    rows = canonical_view(load_registry(Path(path), sector=sector), sector=sector)
+    key = "ibu_id" if sector == "IBU" else "fis_competitor_id"
+    result = {}
+    for row in rows:
+        native = row.get(key, "")
+        if not native:
+            continue
+        if native in result and result[native] != row:
+            raise RegistryConflict("ambiguous complete native binding")
+        result[native] = dict(row)
     return result
 
 
@@ -661,14 +717,14 @@ def lookup(rows, *, sex, sector="CC", source_aliases=None, **identifiers):
     return row
 
 
-def upsert(rows, incoming):
+def upsert(rows, incoming, *, sector="CC"):
     """Return a candidate list; preserve aliases and attach later IDs in-place.
 
     The caller still owns review and persistence. No source label self-approves
     a mapping, and a join spanning two existing rows is always rejected.
     """
     validate_rows(rows)
-    incoming = from_seed_row(incoming) if "Sex" in incoming else dict(incoming)
+    incoming = from_seed_row(incoming, sector=sector) if "Sex" in incoming else dict(incoming)
     validate_rows([incoming], allow_unresolved_record_links=True)
     sector, sex = _scope(incoming)
     ids = {field: incoming[field] for field in IDENTIFIERS if incoming.get(field)}

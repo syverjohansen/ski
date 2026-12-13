@@ -169,6 +169,19 @@ def _atomic_text(path: Path, text: str) -> None:
     temporary.replace(path)
 
 
+def _unified_bindings(path: Path | None):
+    if path is None:
+        return {}
+    if not path.is_file():
+        raise IdentityError(f"athlete registry does not exist: {path}")
+    import sys
+    shared = Path(__file__).resolve().parents[2] / "ski" / "polars"
+    if str(shared) not in sys.path:
+        sys.path.insert(0, str(shared))
+    from cross_country_athlete_registry import load_provider_bindings
+    return load_provider_bindings(path, sector="AL")
+
+
 def map_identities(
     *,
     results: Path,
@@ -178,12 +191,17 @@ def map_identities(
     output_dir: Path,
     men_reference: Path | None = None,
     ladies_reference: Path | None = None,
+    athlete_registry_path: Path | None = None,
 ) -> dict[str, object]:
+    if athlete_registry_path is None:
+        sibling = men_chrono.parent / "athlete_registry.csv"
+        athlete_registry_path = sibling if sibling.is_file() else None
+    unified = _unified_bindings(athlete_registry_path)
     references = [p for p in (men_reference, ladies_reference) if p is not None]
     if len(references) not in {0, 2}:
         raise IdentityError("both historical references must be supplied together")
     output_dir = _validate_output_dir(
-        output_dir, (results, men_chrono, ladies_chrono, aliases_path, *references)
+        output_dir, (results, men_chrono, ladies_chrono, aliases_path, *references, *((athlete_registry_path,) if athlete_registry_path else ()))
     )
     raw_rows = _read_rows(results)
     if not raw_rows:
@@ -205,6 +223,11 @@ def map_identities(
         for key, names in historical_names_by_id.items():
             names_by_id[key].update(names)
     aliases = load_aliases(aliases_path, athletes, names_by_id)
+    for native, binding in unified.items():
+        for (sex, old_native), alias in aliases.items():
+            if old_native == native and (sex, alias.canonical_id, alias.fis_code) != (
+                    binding["sex"], binding["canonical_athlete_id"], binding["fis_code"]):
+                raise IdentityError("unified registry conflicts with retained accepted binding")
     mapped_rows: list[dict[str, str]] = []
     identity_rows: dict[tuple[str, str], dict[str, str]] = {}
     method_counts: dict[str, int] = defaultdict(int)
@@ -228,6 +251,14 @@ def map_identities(
                     )
                 canonical_id = alias.canonical_id
                 method = "reviewed_alias"
+            elif competitor_id in unified:
+                binding = unified[competitor_id]
+                if (binding["sex"] != sex or binding["fis_code"] != fis_code):
+                    raise IdentityError("unified provider binding conflicts with observed code/sex")
+                canonical_id = binding["canonical_athlete_id"]
+                if (sex, canonical_id) not in athletes:
+                    raise IdentityError("known_registry_identity_missing_supplied_history")
+                method = "unified_provider_binding"
             else:
                 candidate_ids = name_index.get((sex, normalized_name(fis_name)), set())
                 from_reference = not candidate_ids and bool(references)
@@ -300,6 +331,8 @@ def map_identities(
             "identity_map": identity_map_path.name,
         },
     }
+    if athlete_registry_path is not None:
+        report["athlete_registry_sha256"] = hashlib.sha256(athlete_registry_path.read_bytes()).hexdigest()
     _atomic_text(
         output_dir / "report.json",
         json.dumps(report, indent=2, sort_keys=True) + "\n",
@@ -315,6 +348,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--men-chrono", required=True, type=Path)
     parser.add_argument("--ladies-chrono", required=True, type=Path)
     parser.add_argument("--aliases", required=True, type=Path)
+    parser.add_argument("--athlete-registry", type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--men-reference", type=Path)
     parser.add_argument("--ladies-reference", type=Path)
@@ -328,6 +362,7 @@ def main() -> int:
         men_chrono=args.men_chrono,
         ladies_chrono=args.ladies_chrono,
         aliases_path=args.aliases,
+        athlete_registry_path=args.athlete_registry,
         output_dir=args.output_dir,
         men_reference=args.men_reference, ladies_reference=args.ladies_reference,
     )

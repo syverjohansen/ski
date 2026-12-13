@@ -3,6 +3,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import sys
+
+# The fixture writer uses the same sibling registry module as the consumer.
+_SHARED_REGISTRY = Path(__file__).resolve().parents[2] / "ski" / "polars"
+if str(_SHARED_REGISTRY) not in sys.path:
+    sys.path.append(str(_SHARED_REGISTRY))
+
 from alpine_results_identity import IdentityError, map_identities, normalized_name
 
 
@@ -139,6 +146,50 @@ class AlpineResultsIdentityTest(unittest.TestCase):
                     aliases_path=sources / "aliases.csv",
                     output_dir=root / "output",
                 )
+
+
+import csv,json,tempfile,unittest,hashlib
+from pathlib import Path
+import cross_country_athlete_registry as r
+from alpine_results_identity import map_identities,IdentityError
+
+class AlpineRegistryCandidateTests(unittest.TestCase):
+    def seed(self,**changes):
+        row={k:'' for k in r.SEED_FIELDS_WITH_LOCAL_ID};row.update(Name='Source Athlete',Country='Norway',Sex='M',LocalID='10',FIScompetitorID='123',FIScode='3001');row.update(changes);return row
+    def write(self,p,fields,rows):
+        with p.open('w',newline='') as f:w=csv.DictWriter(f,fields);w.writeheader();w.writerows(rows)
+    def inputs(self,root,**changes):
+        s=root/'sources';s.mkdir();self.write(s/'men.csv',['ID','Skier','Nation','Date'],[dict(ID='10',Skier='Source Athlete',Nation='Norway',Date='2026-01-01')]);self.write(s/'ladies.csv',['ID','Skier','Nation','Date'],[]);self.write(s/'aliases.csv',['sex','fis_competitor_id','fis_code','fis_name','canonical_id','canonical_name'],[]);self.write(s/'results.csv',['sex','fis_competitor_id','fis_code','name','nation'],[dict(sex='M',fis_competitor_id='123',fis_code='3001',name='CHANGED Source Spelling',nation='NOR')]);self.write(s/'athlete_registry.csv',r.SEED_FIELDS_WITH_LOCAL_ID,[self.seed(**changes)]);return dict(results=s/'results.csv',men_chrono=s/'men.csv',ladies_chrono=s/'ladies.csv',aliases_path=s/'aliases.csv',output_dir=root/'mapped')
+    def test_missing_country_is_explicit_al_local_unknown_metadata_only(self):
+        seed=self.seed(Country='',FIScompetitorID='',FIScode='')
+        row=r.from_seed_row(seed,sector='AL');self.assertEqual(r.seed_view([row],sector='AL'),[seed]);self.assertEqual(r.canonical_view([row],sector='AL'),[])
+        for sector in ('CC','JP','NK'):
+            with self.assertRaises(ValueError):r.from_seed_row(seed,sector=sector)
+        for updates in ({'A-tier':'1'},{'A-tier':'0'},{'FirstrecordedAdate':'2026-01-01'},{'FirstSkiSportID':'10'},{'Sex':''}):
+            with self.assertRaises(ValueError):r.from_seed_row(dict(seed,**updates),sector='AL')
+    def test_duplicate_minus_one_codes_hold_both_natives_without_merging(self):
+        one=self.seed(LocalID='',FIScode='-1',**{'A-tier':'0'});two=self.seed(LocalID='',FIScompetitorID='456',FIScode='-1',Sex='L',**{'A-tier':'0'})
+        with self.assertRaises(r.RegistryConflict):r.validate_rows([r.from_seed_row(one,sector='AL'),r.from_seed_row(two,sector='AL')])
+        rows=[r.from_seed_row(dict(x,FIScode='',notes='DUPLICATE_CODE_HOLD rawFIScode=-1'),sector='AL') for x in (one,two)];r.validate_rows(rows);self.assertEqual(r.canonical_view(rows,sector='AL'),[]);self.assertEqual({x['fis_competitor_id'] for x in rows},{'123','456'})
+    def test_actual_mapper_sibling_registry_preserves_existing_local_history(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);kwargs=self.inputs(root);before={p:p.read_bytes() for p in (root/'sources').iterdir()};report=map_identities(**kwargs);self.assertEqual(report['match_methods'],{'unified_provider_binding':1})
+            with (root/'mapped/mapped_results.csv').open() as f:self.assertEqual(next(csv.DictReader(f))['canonical_athlete_id'],'10')
+            self.assertEqual(before,{p:p.read_bytes() for p in before})
+    def test_actual_mapper_wrong_code_or_sex_cannot_rebind(self):
+        for changes in ({'FIScode':'999'},{'Sex':'L'}):
+            with tempfile.TemporaryDirectory() as tmp:
+                with self.assertRaisesRegex(IdentityError,'code/sex'):map_identities(**self.inputs(Path(tmp),**changes))
+    def test_actual_mapper_missing_history_is_not_homonym_or_new_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(IdentityError,'known_registry_identity_missing_supplied_history'):map_identities(**self.inputs(Path(tmp),LocalID='11'))
+    def test_actual_mapper_provider_only_has_no_default_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(IdentityError,'missing identity'):map_identities(**self.inputs(Path(tmp),LocalID='',**{'A-tier':'0'}))
+    def test_actual_mapper_does_not_overwrite_accepted_alias(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);kwargs=self.inputs(root,LocalID='11');self.write(root/'sources/aliases.csv',['sex','fis_competitor_id','fis_code','fis_name','canonical_id','canonical_name'],[dict(sex='M',fis_competitor_id='123',fis_code='3001',fis_name='CHANGED Source Spelling',canonical_id='10',canonical_name='Source Athlete')])
+            with self.assertRaisesRegex(IdentityError,'retained accepted binding'):map_identities(**kwargs)
 
 
 if __name__ == "__main__":

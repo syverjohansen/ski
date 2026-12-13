@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/ski-jumping-identity-tests.yml'
       - 'elo/python/skijump/polars/**'
+      - 'elo/python/ski/polars/cross_country_athlete_registry.py'
+      - 'elo/python/ski/polars/cross_country_prediction_sources.py'
   workflow_dispatch:
 
 permissions:
@@ -19,6 +21,8 @@ jobs:
         with:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /elo/python/ski/polars/cross_country_athlete_registry.py
+            /elo/python/ski/polars/cross_country_prediction_sources.py
             /elo/python/skijump/polars/skijump_results*.py
             /elo/python/skijump/polars/skijump_identity_history.py
             /elo/python/skijump/polars/test_skijump_results*.py

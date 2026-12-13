@@ -159,14 +159,35 @@ def _csv(rows: list[dict[str, object]], fields: list[str] | tuple[str, ...]) -> 
     return output.getvalue()
 
 
+
+def _unified_bindings(path: Path | None):
+    if path is None:
+        return {}
+    if not path.is_file():
+        raise IdentityError(f"athlete registry does not exist: {path}")
+    # Shared adapter lives in the existing XC module; sector is always explicit.
+    import sys
+    shared = Path(__file__).resolve().parents[2] / "ski" / "polars"
+    if str(shared) not in sys.path:
+        sys.path.insert(0, str(shared))
+    from cross_country_athlete_registry import load_provider_bindings
+    return load_provider_bindings(path, sector="NK")
+
+
 def map_identities(
     *, results: Path, men_history: Path, ladies_history: Path,
     aliases_path: Path, output_dir: Path,
     men_reference_history: Path | None = None,
     ladies_reference_history: Path | None = None,
+    athlete_registry_path: Path | None = None,
 ) -> dict[str, object]:
+    if athlete_registry_path is None:
+        sibling = men_history.parent / "athlete_registry.csv"
+        athlete_registry_path = sibling if sibling.is_file() else None
+    unified = _unified_bindings(athlete_registry_path)
     sources = [
         results, men_history, ladies_history, aliases_path,
+        *((athlete_registry_path,) if athlete_registry_path else ()),
         *(
             path
             for path in (men_reference_history, ladies_reference_history)
@@ -190,6 +211,11 @@ def map_identities(
         ladies_reference_history,
     )
     aliases = load_aliases(aliases_path, athletes, names)
+    for native, binding in unified.items():
+        alias = aliases.get(native)
+        if alias and (alias["canonical_sex"], alias["canonical_id"], alias["fis_code"]) != (
+                binding["sex"], binding["canonical_athlete_id"], binding["fis_code"]):
+            raise IdentityError("unified registry conflicts with retained accepted binding")
     mapped: list[dict[str, object]] = []
     identities: dict[str, dict[str, object]] = {}
     unresolved: dict[str, dict[str, object]] = {}
@@ -201,11 +227,21 @@ def map_identities(
         candidates: list[Athlete] = []
         athlete: Athlete | None = None
         method = ""
+        reason = ""
         if alias:
             if alias["fis_code"] != row["fis_code"] or alias["fis_name"] != row["name"]:
                 raise IdentityError(f"FIS identity changed for reviewed alias {fis_id}")
             athlete = athletes[(alias["canonical_sex"], alias["canonical_id"])]
             method = "reviewed_alias"
+        elif fis_id in unified:
+            binding = unified[fis_id]
+            key = (binding["sex"], binding["canonical_athlete_id"])
+            if binding["fis_code"] != row["fis_code"] or (event_sex != "Mixed" and event_sex != key[0]):
+                raise IdentityError("unified provider binding conflicts with observed code/sex")
+            athlete = athletes.get(key)
+            method = "unified_provider_binding"
+            if athlete is None:
+                reason = "known_registry_identity_missing_supplied_history"
         else:
             sexes = ("M", "L") if event_sex == "Mixed" else (event_sex,)
             for sex in sexes:
@@ -220,7 +256,7 @@ def map_identities(
                 "event_sex": event_sex, "fis_competitor_id": fis_id,
                 "fis_code": row["fis_code"], "fis_name": row["name"],
                 "fis_nation": row["nation"],
-                "reason": "missing" if not candidates else "ambiguous",
+                "reason": reason or ("missing" if not candidates else "ambiguous"),
                 "candidate_identities": ";".join(f"{item.sex}:{item.athlete_id}:{item.name}" for item in candidates),
             }
             mapped.append({**row, **{field: "" for field in MAPPED_FIELDS}})
@@ -253,6 +289,8 @@ def map_identities(
         "status": "mapped" if not unresolved else "blocked",
         "replay_eligible": not unresolved, "accepted_histories_modified": False,
     }
+    if athlete_registry_path is not None:
+        report["athlete_registry_sha256"] = hashlib.sha256(athlete_registry_path.read_bytes()).hexdigest()
     _atomic(output_dir / "identity_report.json", json.dumps(report, indent=2, sort_keys=True) + "\n")
     return report
 
@@ -265,6 +303,7 @@ def main() -> int:
     parser.add_argument("--men-reference-history", type=Path)
     parser.add_argument("--ladies-reference-history", type=Path)
     parser.add_argument("--aliases", required=True, type=Path)
+    parser.add_argument("--athlete-registry", type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
     args = parser.parse_args()
     report = map_identities(
@@ -274,6 +313,7 @@ def main() -> int:
         men_reference_history=args.men_reference_history,
         ladies_reference_history=args.ladies_reference_history,
         aliases_path=args.aliases,
+        athlete_registry_path=args.athlete_registry,
         output_dir=args.output_dir,
     )
     print(json.dumps(report, indent=2, sort_keys=True))

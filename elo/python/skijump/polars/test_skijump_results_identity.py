@@ -3,6 +3,13 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
+import sys
+
+# The fixture writer uses the same sibling registry module as the consumer.
+_SHARED_REGISTRY = Path(__file__).resolve().parents[2] / "ski" / "polars"
+if str(_SHARED_REGISTRY) not in sys.path:
+    sys.path.append(str(_SHARED_REGISTRY))
+
 import pytest
 
 from skijump_results_identity import IdentityError, map_identities
@@ -440,3 +447,54 @@ def test_same_athlete_across_races_can_reuse_id_learned_in_batch(tmp_path):
         "unique_normalized_name",
         "persisted_source_id",
     ]
+
+
+def write_unified(path, **changes):
+    from cross_country_athlete_registry import SEED_FIELDS_WITH_LOCAL_ID
+    row={k:'' for k in SEED_FIELDS_WITH_LOCAL_ID}
+    row.update(Name='One Jumper',Country='Austria',Sex='M',LocalID='11',FIScompetitorID='101',FIScode='7001')
+    row.update(changes)
+    return write_csv(path,list(SEED_FIELDS_WITH_LOCAL_ID),[row])
+
+
+def test_unified_sibling_registry_uses_existing_history_and_preserves_sources(tmp_path):
+    import hashlib
+    inputs=source_bundle(tmp_path,results=[result_row(name='DIFFERENT Source Spelling')],men=[history('One Jumper','11')],ladies=[])
+    registry=write_unified(inputs['men_history'].parent/'athlete_registry.csv')
+    before={p:hashlib.sha256(p.read_bytes()).hexdigest() for p in [*inputs.values(),registry]}
+    output=tmp_path/'mapped';report=map_identities(**inputs,output_dir=output)
+    assert report['match_methods']=={'unified_provider_binding':1}
+    with (output/'mapped_results.csv').open() as f:row=next(csv.DictReader(f))
+    assert (row['canonical_athlete_id'],row['canonical_name'],row['canonical_nation'])==('11','One Jumper','Austria')
+    assert before=={p:hashlib.sha256(p.read_bytes()).hexdigest() for p in before}
+
+
+@pytest.mark.parametrize('changes',[{'FIScode':'999'},{'Sex':'L'}])
+def test_unified_provider_identity_conflicts_reject(tmp_path,changes):
+    inputs=source_bundle(tmp_path,results=[result_row()],men=[history('One Jumper','11')],ladies=[])
+    write_unified(inputs['men_history'].parent/'athlete_registry.csv',**changes)
+    with pytest.raises(IdentityError,match='code/sex'):map_identities(**inputs,output_dir=tmp_path/'mapped')
+
+
+def test_unified_missing_history_does_not_choose_homonym_or_fetch_biography(tmp_path):
+    inputs=source_bundle(tmp_path,results=[result_row()],men=[history('One Jumper','12')],ladies=[])
+    write_unified(inputs['men_history'].parent/'athlete_registry.csv')
+    def forbidden(_):raise AssertionError('known identity must not be replaced by profile fallback')
+    output=tmp_path/'mapped';report=map_identities(**inputs,output_dir=output,biography_fetcher=forbidden)
+    assert report['unresolved_fis_athletes']==1
+    with (output/'unresolved_identities.csv').open() as f:row=next(csv.DictReader(f))
+    assert row['reason']=='known_registry_identity_missing_supplied_history'
+
+
+def test_unified_provider_only_row_has_no_canonical_history_or_default(tmp_path):
+    inputs=source_bundle(tmp_path,results=[result_row(name='UNSEEN Source')],men=[history('Other Person','12')],ladies=[])
+    write_unified(inputs['men_history'].parent/'athlete_registry.csv',LocalID='',**{'A-tier':'0'})
+    report=map_identities(**inputs,output_dir=tmp_path/'mapped')
+    assert report['resolved_fis_athletes']==0
+
+
+def test_unified_does_not_replace_retained_reviewed_local_binding(tmp_path):
+    alias={'fis_competitor_id':'101','fis_code':'7001','fis_name':'JUMPER One','canonical_sex':'M','canonical_id':'12','canonical_name':'Other Jumper'}
+    inputs=source_bundle(tmp_path,results=[result_row()],men=[history('One Jumper','11'),history('Other Jumper','12')],ladies=[],aliases=[alias])
+    write_unified(inputs['men_history'].parent/'athlete_registry.csv')
+    with pytest.raises(IdentityError,match='retained accepted binding'):map_identities(**inputs,output_dir=tmp_path/'mapped')

@@ -296,6 +296,21 @@ def _atomic_text(path: Path, text: str) -> None:
     temporary.replace(path)
 
 
+
+def _unified_bindings(path: Path | None):
+    if path is None:
+        return {}
+    if not path.is_file():
+        raise IdentityError(f"athlete registry does not exist: {path}")
+    # Shared adapter lives in the existing XC module; sector is always explicit.
+    import sys
+    shared = Path(__file__).resolve().parents[2] / "ski" / "polars"
+    if str(shared) not in sys.path:
+        sys.path.insert(0, str(shared))
+    from cross_country_athlete_registry import load_provider_bindings
+    return load_provider_bindings(path, sector="JP")
+
+
 def map_identities(
     *,
     results: Path,
@@ -304,9 +319,14 @@ def map_identities(
     aliases_path: Path,
     output_dir: Path,
     registry_path: Path | None = None,
+    athlete_registry_path: Path | None = None,
     allow_network: bool = False,
     biography_fetcher=None,
 ) -> dict[str, object]:
+    if athlete_registry_path is None:
+        sibling = men_history.parent / "athlete_registry.csv"
+        athlete_registry_path = sibling if sibling.is_file() else None
+    unified = _unified_bindings(athlete_registry_path)
     output_dir = _validate_output_dir(
         output_dir,
         (
@@ -315,6 +335,7 @@ def map_identities(
             ladies_history,
             aliases_path,
             *((registry_path,) if registry_path else ()),
+            *((athlete_registry_path,) if athlete_registry_path else ()),
         ),
     )
     raw_fields, raw_rows = _read_rows(results)
@@ -347,6 +368,13 @@ def map_identities(
         _, saved = _read_rows(registry_path)
         load_aliases(registry_path, athletes, names_by_id)
         registry = {row["fis_competitor_id"]: row for row in saved}
+    for native, binding in unified.items():
+        key = (binding["sex"], binding["canonical_athlete_id"])
+        old = registry.get(native)
+        alias = aliases.get(native)
+        if ((old and (old["canonical_sex"], old["canonical_id"], old["fis_code"]) != (*key, binding["fis_code"]))
+                or (alias and (alias.canonical_sex, alias.canonical_id, alias.fis_code) != (*key, binding["fis_code"]))):
+            raise IdentityError("unified registry conflicts with retained accepted binding")
     historical_rows = [
         (sex, row)
         for sex, path in (("M", men_history), ("L", ladies_history))
@@ -414,6 +442,15 @@ def map_identities(
                 )
             canonical = athletes[(alias.canonical_sex, alias.canonical_id)]
             method = "reviewed_alias"
+        elif competitor_id in unified:
+            binding = unified[competitor_id]
+            key = (binding["sex"], binding["canonical_athlete_id"])
+            if binding["fis_code"] != fis_code or (event_sex != "Mixed" and event_sex != key[0]):
+                raise IdentityError("unified provider binding conflicts with observed code/sex")
+            canonical = athletes.get(key)
+            method = "unified_provider_binding"
+            if canonical is None:
+                reason = "known_registry_identity_missing_supplied_history"
         else:
             sexes = ("M", "L") if event_sex == "Mixed" else (event_sex,)
             for sex in sexes:
@@ -434,7 +471,7 @@ def map_identities(
             else:
                 reason = "missing" if not candidates else "ambiguous"
 
-        if canonical is None and (allow_network or biography_fetcher is not None):
+        if canonical is None and not reason.startswith("known_registry_") and (allow_network or biography_fetcher is not None):
             if competitor_id not in history_evidence:
                 try:
                     if len(history_evidence) >= 10:
@@ -597,6 +634,8 @@ def map_identities(
             "unresolved_identities": unresolved_path.name,
         },
     }
+    if athlete_registry_path is not None:
+        report["athlete_registry_sha256"] = hashlib.sha256(athlete_registry_path.read_bytes()).hexdigest()
     _atomic_text(
         output_dir / "report.json",
         json.dumps(report, indent=2, sort_keys=True) + "\n",
@@ -613,6 +652,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--fail-on-unresolved", action="store_true")
     parser.add_argument("--registry", type=Path)
+    parser.add_argument("--athlete-registry", type=Path)
     parser.add_argument("--allow-network", action="store_true")
     return parser.parse_args()
 
@@ -626,6 +666,7 @@ def main() -> int:
         aliases_path=args.aliases,
         output_dir=args.output_dir,
         registry_path=args.registry,
+        athlete_registry_path=args.athlete_registry,
         allow_network=args.allow_network,
     )
     print(json.dumps(report, indent=2, sort_keys=True))
