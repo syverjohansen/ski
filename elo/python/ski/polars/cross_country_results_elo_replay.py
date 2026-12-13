@@ -239,6 +239,7 @@ def add_prediction_starting_states(
             first_candidates.setdefault(row["canonical_athlete_id"], row)
 
     archive = None
+    persisted_registry = None
     sources: dict[str, str] = {}
     for athlete_id, row in first_candidates.items():
         if athlete_id in states:
@@ -246,16 +247,36 @@ def add_prediction_starting_states(
         fis_code = row.get("fis_code", "").strip()
         competitor_id = row.get("fis_competitor_id", "").strip()
         archive_metadata = {}
-        archive_match = row.get("identity_match_method") == "archive_unique_name"
+        archive_match = row.get("identity_match_method") in {
+            "archive_unique_name", "persisted_archive_identity"
+        }
         if archive_match:
             if archive_root is None:
                 raise EloReplayError("Archive identity requires its source archives")
             # Validate metadata independently at replay/promotion, with no raw ratings.
             if archive is None:
                 archive = ArchiveIndex(archive_root, min(item["date"] for item in candidates))
-            if archive.candidates(sex, row["name"]) != {athlete_id}:
-                raise EloReplayError(f"Unverified archive identity: {sex}/{athlete_id}")
-            archive_metadata = archive.metadata[(sex, athlete_id)]
+            if row.get("identity_match_method") == "persisted_archive_identity":
+                from cross_country_archive_identity import REGISTRY, read_registry
+                from cross_country_athlete_registry import RegistryConflict, lookup
+                if persisted_registry is None:
+                    persisted_registry = read_registry(archive_root / REGISTRY)
+                try:
+                    binding = lookup(
+                        persisted_registry, sex=sex,
+                        fis_competitor_id=competitor_id, fis_code=fis_code,
+                    )
+                except RegistryConflict as error:
+                    raise EloReplayError(str(error)) from error
+                if binding is None or binding["canonical_athlete_id"] != athlete_id:
+                    raise EloReplayError(f"Unverified persisted archive identity: {sex}/{athlete_id}")
+                archive_metadata = archive.metadata.get((sex, athlete_id), {})
+                if not archive_metadata or archive_metadata["Skier"] != row["canonical_name"]:
+                    raise EloReplayError(f"Unverified prior archive metadata: {sex}/{athlete_id}")
+            else:
+                if archive.candidates(sex, row["name"]) != {athlete_id}:
+                    raise EloReplayError(f"Unverified archive identity: {sex}/{athlete_id}")
+                archive_metadata = archive.metadata[(sex, athlete_id)]
         if not fis_code.isdigit() or (athlete_id != fis_code and not archive_match) or not competitor_id:
             raise EloReplayError(
                 f"canonical athlete {sex}/{athlete_id} has no accepted rating history"
