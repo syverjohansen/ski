@@ -1,0 +1,153 @@
+{
+  "events": [
+    {
+      "date": "2026-12-04",
+      "sex": "M",
+      "discipline": "Downhill",
+      "local_race": "5",
+      "native": "131703",
+      "venue": "Beaver Creek",
+      "official_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid=131703",
+      "recap_week": false,
+      "retained_deferral_source_member": {
+        "bytes": 425837,
+        "file": "acquisition/raw/131703-final.html",
+        "sha256": "a800d95981e1cc27d9be1114d9474ca455603d12ed79627b708022de9ecd6b92"
+      },
+      "body_revalidated": false,
+      "source_view": "accepted_single_run_classified_policy"
+    },
+    {
+      "date": "2026-12-05",
+      "sex": "M",
+      "discipline": "Super G",
+      "local_race": "6",
+      "native": "131704",
+      "venue": "Beaver Creek",
+      "official_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid=131704",
+      "recap_week": false,
+      "retained_deferral_source_member": {
+        "bytes": 436673,
+        "file": "acquisition/raw/131704-final.html",
+        "sha256": "910bea70a55a141c849950f0b2a7d84280c8bc55a28d0b7b1ea0b89f26012c29"
+      },
+      "body_revalidated": false,
+      "source_view": "accepted_single_run_classified_policy"
+    },
+    {
+      "date": "2026-12-06",
+      "sex": "M",
+      "discipline": "Giant Slalom",
+      "local_race": "7",
+      "native": "131705",
+      "venue": "Beaver Creek",
+      "official_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid=131705",
+      "recap_week": false,
+      "retained_deferral_source_member": {
+        "bytes": 460966,
+        "file": "acquisition/raw/131705-final.html",
+        "sha256": "a609d2d9e0de53dd2901613e6edb92b0bc203caf0d22f0ead2fa958727fa5e0d"
+      },
+      "body_revalidated": false,
+      "source_view": "expanded_two_run"
+    },
+    {
+      "date": "2026-12-11",
+      "sex": "L",
+      "discipline": "Downhill",
+      "local_race": "6",
+      "native": "131601",
+      "venue": "Beaver Creek",
+      "official_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid=131601",
+      "recap_week": true,
+      "retained_deferral_source_member": {
+        "bytes": 391380,
+        "file": "acquisition/raw/131601-final.html",
+        "sha256": "c4c64e8e04864d06b4bb699bd8e439cca0e572002b32ebf6ba1f182620f3687a"
+      },
+      "body_revalidated": false,
+      "source_view": "accepted_single_run_classified_policy"
+    },
+    {
+      "date": "2026-12-12",
+      "sex": "L",
+      "discipline": "Downhill",
+      "local_race": "7",
+      "native": "131602",
+      "venue": "Beaver Creek",
+      "official_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid=131602",
+      "recap_week": true,
+      "retained_deferral_source_member": {
+        "bytes": 391497,
+        "file": "acquisition/raw/131602-final.html",
+        "sha256": "32e74f62482f000cd08aecd5652f62060d29a27e549ce737818f92b289cddd3b"
+      },
+      "body_revalidated": false,
+      "source_view": "accepted_single_run_classified_policy"
+    },
+    {
+      "date": "2026-12-12",
+      "sex": "M",
+      "discipline": "Giant Slalom",
+      "local_race": "8",
+      "native": "131706",
+      "venue": "Val d'Isere",
+      "official_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid=131706",
+      "recap_week": true,
+      "retained_deferral_source_member": {
+        "bytes": 475744,
+        "file": "acquisition/raw/131706-final.html",
+        "sha256": "7c7ae57aa3572e96774bd9e3fa90f419f57ec575b8ac92ae90bd339787731dce"
+      },
+      "body_revalidated": false,
+      "source_view": "expanded_two_run"
+    },
+    {
+      "date": "2026-12-13",
+      "sex": "L",
+      "discipline": "Super G",
+      "local_race": "8",
+      "native": "131603",
+      "venue": "Beaver Creek",
+      "official_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid=131603",
+      "recap_week": true,
+      "retained_deferral_source_member": {
+        "bytes": 405104,
+        "file": "acquisition/raw/131603-final.html",
+        "sha256": "41abb342f6cbf04c750309cd07e9f801ab6740a8258cb41068d0f982b8ade94a"
+      },
+      "body_revalidated": false,
+      "source_view": "accepted_single_run_classified_policy"
+    },
+    {
+      "date": "2026-12-13",
+      "sex": "M",
+      "discipline": "Slalom",
+      "local_race": "9",
+      "native": "131707",
+      "venue": "Val d'Isere",
+      "official_url": "https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid=131707",
+      "recap_week": true,
+      "retained_deferral_source_member": {
+        "bytes": 497553,
+        "file": "acquisition/raw/131707-final.html",
+        "sha256": "1a5c3b70e2a7263582d8bf5eb424e1a9152b27586232fb5cab8b872082472d12"
+      },
+      "body_revalidated": false,
+      "source_view": "expanded_two_run"
+    }
+  ],
+  "current_week_events": 5,
+  "total_unaccepted_after_Nov29": 8,
+  "men": 5,
+  "ladies": 3,
+  "monolithic_guard_blocks_all": true,
+  "source_proof_run": {
+    "repository": "syverjohansen/blog",
+    "run_attempt": "1",
+    "run_id": "49242771838",
+    "workflow_ref": "syverjohansen/blog/.github/workflows/alpine-site-data-update.yml@refs/heads/main",
+    "workflow_sha": "bf2f6cb13b1fd78a35e146db361e341f1a6f51a0"
+  },
+  "caution": "Saved zip contains deferral receipt only, not acquired outputs. These are source/member hash pointers, not newly raw-validated fields."
+}

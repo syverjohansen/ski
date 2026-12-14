@@ -55,19 +55,31 @@ jobs:
           PYBASELINE
 
       - name: Build isolated results candidate
-        run: >-
-          uv run --isolated --python 3.12
-          --with-requirements requirements-startlist-replay.txt
-          python alpine_results_update.py
-          --schedule excel365/races.csv
-          --committed-baseline "$RUNNER_TEMP/alpine-committed-baseline.json"
-          --men-chrono excel365/men_chrono.csv
-          --ladies-chrono excel365/ladies_chrono.csv
-          --men-reference excel365/all_men_scrape.csv
-          --ladies-reference excel365/all_ladies_scrape.csv
-          --aliases excel365/fis_identity_aliases.csv
-          --as-of "${{ steps.parameters.outputs.as_of }}"
-          --output-root "${{ steps.parameters.outputs.output_root }}"
+        run: |
+          participation_args=()
+          if [[ -f excel365/alpine_participation_bootstrap.json ]]; then
+            prefix=$(git rev-parse --show-prefix)
+            bootstrap_sha=$(GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL='' git show "HEAD:${prefix}excel365/alpine_participation_bootstrap.json" | sha256sum | cut -d ' ' -f1)
+            participation_args+=(--participation-bootstrap excel365/alpine_participation_bootstrap.json --participation-bootstrap-sha256 "$bootstrap_sha")
+          fi
+          if [[ -f excel365/alpine_participation_reference.json ]]; then
+            prefix=$(git rev-parse --show-prefix)
+            reference_sha=$(GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL='' git show "HEAD:${prefix}excel365/alpine_participation_reference.json" | sha256sum | cut -d ' ' -f1)
+            participation_args+=(--participation-reference-manifest excel365/alpine_participation_reference.json --participation-reference-manifest-sha256 "$reference_sha")
+          fi
+          uv run --isolated --python 3.12 \
+          --with-requirements requirements-startlist-replay.txt \
+          python alpine_results_update.py \
+          --schedule excel365/races.csv \
+          --committed-baseline "$RUNNER_TEMP/alpine-committed-baseline.json" \
+          --men-chrono excel365/men_chrono.csv \
+          --ladies-chrono excel365/ladies_chrono.csv \
+          --men-reference excel365/all_men_scrape.csv \
+          --ladies-reference excel365/all_ladies_scrape.csv \
+          --aliases excel365/fis_identity_aliases.csv \
+          --as-of "${{ steps.parameters.outputs.as_of }}" \
+          --output-root "${{ steps.parameters.outputs.output_root }}" \
+          "${participation_args[@]}" \
           --allow-network
 
       - name: Read candidate status
@@ -81,8 +93,17 @@ jobs:
       - name: Promote candidate into review branch
         if: steps.candidate.outputs.status == 'candidate'
         run: |
-          cp "${{ steps.parameters.outputs.output_root }}/promotion/men_chrono.csv" excel365/men_chrono.csv
-          cp "${{ steps.parameters.outputs.output_root }}/promotion/ladies_chrono.csv" excel365/ladies_chrono.csv
+          report="${{ steps.parameters.outputs.output_root }}/report.json"
+          participation_sha=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("participation_promotion_sha256", ""))' "$report")
+          if [[ -n "$participation_sha" ]]; then
+            uv run --isolated --python 3.12 --with-requirements requirements-startlist-replay.txt \
+              python alpine_results_participation.py \
+              --apply "${{ steps.parameters.outputs.output_root }}/participation/promotion" \
+              --accepted excel365 --expected-report-sha256 "$participation_sha"
+          else
+            cp "${{ steps.parameters.outputs.output_root }}/promotion/men_chrono.csv" excel365/men_chrono.csv
+            cp "${{ steps.parameters.outputs.output_root }}/promotion/ladies_chrono.csv" excel365/ladies_chrono.csv
+          fi
           uv run --isolated --python 3.12 \
             --with-requirements requirements-startlist-replay.txt \
             python -m unittest discover -s . -p 'test_*.py' -v
@@ -96,17 +117,21 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add excel365/men_chrono.csv excel365/ladies_chrono.csv
+          if [[ -f excel365/alpine_participation_state.json ]]; then
+            git add excel365/alpine_participation_state.json excel365/alpine_participation_observations.jsonl excel365/alpine_participation_transitions.jsonl
+          fi
           if git diff --cached --quiet; then
             echo "Candidate produced no accepted-history diff"
             exit 0
           fi
           races=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["acquired_race_count"])' "$REPORT")
           rows=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["acquired_result_rows"])' "$REPORT")
+          transitions=$(python -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("replayed_result_rows", d["acquired_result_rows"]))' "$REPORT")
           git commit -m "Update Alpine results through $AS_OF"
           git push origin HEAD:main
           {
             echo "Published validated Alpine results through $AS_OF."
-            echo "Acquired races: $races; replayed result rows: $rows."
+            echo "Acquired races: $races; classified performance rows: $rows; rating transitions: $transitions."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Retain authenticated migration deferral separately
@@ -128,6 +153,9 @@ jobs:
             ${{ steps.parameters.outputs.output_root }}/gap-report.json
             ${{ steps.parameters.outputs.output_root }}/acquisition/report.json
             ${{ steps.parameters.outputs.output_root }}/acquisition/results.csv
+            ${{ steps.parameters.outputs.output_root }}/acquisition/raw/
+            ${{ steps.parameters.outputs.output_root }}/acquisition/two-run/
+            ${{ steps.parameters.outputs.output_root }}/participation/
             ${{ steps.parameters.outputs.output_root }}/identity/report.json
             ${{ steps.parameters.outputs.output_root }}/identity/identity_map.csv
             ${{ steps.parameters.outputs.output_root }}/replay/report.json

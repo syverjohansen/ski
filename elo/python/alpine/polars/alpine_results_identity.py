@@ -257,7 +257,7 @@ def map_identities(
                     raise IdentityError("unified provider binding conflicts with observed code/sex")
                 canonical_id = binding["canonical_athlete_id"]
                 if (sex, canonical_id) not in athletes:
-                    raise IdentityError("known_registry_identity_missing_supplied_history")
+                    raise IdentityError(f"known_registry_identity_missing_supplied_history: AL/{sex}/{canonical_id}")
                 method = "unified_provider_binding"
             else:
                 candidate_ids = name_index.get((sex, normalized_name(fis_name)), set())
