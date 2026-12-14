@@ -253,6 +253,31 @@ def _validate_candidates(rows: list[dict[str, str]]) -> int:
     return next(iter(seasons))
 
 
+def historical_newcomer_seed(reference_rows, *, sex, candidate):
+    """Original reference-only newcomer guard, exposed for source preflight.
+
+    Returns accepted metadata, never constructs a rating state. Identity/native
+    authority and complete selected-reference provenance remain caller gates.
+    """
+    athlete_id = candidate["canonical_athlete_id"]
+    if any(row["ID"] != athlete_id for row in reference_rows):
+        raise EloReplayError("reference actor selection differs from exact existing ID")
+    eligible = [r for r in reference_rows
+                if r["Date"] < candidate["date"] and r.get("Sex", sex) == sex]
+    if not eligible:
+        raise EloReplayError(f"canonical athlete {sex}/{athlete_id} has no accepted rating history or historical reference")
+    birthdays = {r.get("Birthday", "").split("T", 1)[0] for r in eligible}
+    if len(birthdays) != 1 or not next(iter(birthdays)):
+        raise EloReplayError(f"historical newcomer has conflicting birthdays: {sex}/{athlete_id}")
+    seed = max(eligible, key=lambda r: r["Date"])
+    if seed["Skier"] != candidate["canonical_name"] or seed["Nation"] != candidate["canonical_nation"]:
+        raise EloReplayError(f"historical newcomer metadata disagrees for {sex}/{athlete_id}")
+    birthday = seed.get("Birthday", "")
+    if not birthday or _age_on(birthday, candidate["date"]) < 0:
+        raise EloReplayError(f"historical newcomer has invalid birthday: {sex}/{athlete_id}")
+    return seed
+
+
 def replay_sex(
     *,
     sex: str,
@@ -287,19 +312,8 @@ def replay_sex(
         athlete_ids = [row["canonical_athlete_id"] for row in race_rows]
         for row, athlete_id in zip(race_rows, athlete_ids):
             if athlete_id not in states:
-                eligible = [r for r in historical.get(athlete_id, [])
-                            if r["Date"] < row["date"] and r.get("Sex", sex) == sex]
-                if not eligible:
-                    raise EloReplayError(f"canonical athlete {sex}/{athlete_id} has no accepted rating history or historical reference")
-                birthdays = {r.get("Birthday", "").split("T", 1)[0] for r in eligible}
-                if len(birthdays) != 1 or not next(iter(birthdays)):
-                    raise EloReplayError(f"historical newcomer has conflicting birthdays: {sex}/{athlete_id}")
-                seed = max(eligible, key=lambda r: r["Date"])
-                if seed["Skier"] != row["canonical_name"] or seed["Nation"] != row["canonical_nation"]:
-                    raise EloReplayError(f"historical newcomer metadata disagrees for {sex}/{athlete_id}")
+                seed = historical_newcomer_seed(historical.get(athlete_id, []), sex=sex, candidate=row)
                 birthday = seed.get("Birthday", "")
-                if not birthday or _age_on(birthday, row["date"]) < 0:
-                    raise EloReplayError(f"historical newcomer has invalid birthday: {sex}/{athlete_id}")
                 states[athlete_id] = AthleteState(name=seed["Skier"], nation=seed["Nation"], birthday=birthday,
                                                   experience=0, ratings={stream: BASE_ELO for stream in STREAMS})
             state = states[athlete_id]

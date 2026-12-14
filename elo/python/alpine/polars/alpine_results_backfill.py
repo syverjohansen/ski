@@ -321,11 +321,17 @@ def acquire_backfill(
     as_of: date,
     output_dir: Path,
     fetcher: Callable[[str], bytes] = fetch_html,
+    missing_override: list[MissingRace] | None = None,
 ) -> dict[str, object]:
     output_dir = validate_output_dir(output_dir, (schedule, men_chrono, ladies_chrono))
     missing, completed_count = find_missing_races(
         schedule, men_chrono, ladies_chrono, as_of
     )
+    if missing_override is not None:
+        if (len(set(missing_override)) != len(missing_override)
+                or not set(missing_override) <= set(missing)):
+            raise BackfillError('invalid checkpoint-qualified acquisition membership')
+        missing = list(missing_override)
     if not missing:
         raise BackfillError("no completed results gaps were found")
 

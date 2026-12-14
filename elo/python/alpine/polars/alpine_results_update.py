@@ -49,6 +49,13 @@ def build_results_update(
     men_reference: Path | None = None,
     ladies_reference: Path | None = None,
     committed_baseline: Path | None = None,
+    participation_bootstrap: Path | None = None,
+    participation_bootstrap_sha256: str | None = None,
+    acquisition_cache: Path | None = None,
+    acquisition_cache_sha256: str | None = None,
+    participation_preflight: bool = False,
+    participation_reference_manifest: Path | None = None,
+    participation_reference_manifest_sha256: str | None = None,
 ) -> dict[str, object]:
     output_root = output_root.expanduser().resolve()
     output_root.mkdir(parents=True, exist_ok=True)
@@ -57,6 +64,26 @@ def build_results_update(
     missing, completed_count = find_missing_races(
         schedule, men_chrono, ladies_chrono, as_of
     )
+    # Once adopted, validate the complete accepted state before even a no-op.
+    from alpine_results_participation import check_normal_checkpoint
+    participation_checkpoint = check_normal_checkpoint(men_chrono, ladies_chrono)
+    if participation_checkpoint:
+        expected_reference = participation_checkpoint.get('reference_manifest_sha256')
+        if expected_reference:
+            from alpine_reference_metadata import load_reference_bundle
+            if participation_reference_manifest is None or participation_reference_manifest_sha256 != expected_reference:
+                raise ResultsUpdateError('accepted reference metadata authority missing')
+            load_reference_bundle(participation_reference_manifest, expected_reference)
+        accepted_events = {(e['sex'], e['season'], e['date'], e['race']): e
+                           for e in participation_checkpoint['events']}
+        pending = []
+        for gap in missing:
+            event = accepted_events.get((gap.sex, gap.season, gap.date, gap.race))
+            if event is None:
+                pending.append(gap)
+            elif [gap.distance, gap.city, gap.country] not in event['shapes']:
+                raise ResultsUpdateError('accepted participation event context differs from schedule')
+        missing = pending
     gap_report = build_report(missing, as_of=as_of, completed_count=completed_count)
     _atomic_json(output_root / "gap-report.json", gap_report)
     if not missing:
@@ -72,9 +99,10 @@ def build_results_update(
 
     preservation_paths = {"schedule": schedule, "men_chrono": men_chrono,
                           "ladies_chrono": ladies_chrono, "aliases": aliases}
-    if men_reference is not None:
+    participation_mode = participation_checkpoint is not None or participation_bootstrap is not None
+    if men_reference is not None and not participation_mode:
         preservation_paths["men_reference"] = men_reference
-    if ladies_reference is not None:
+    if ladies_reference is not None and not participation_mode:
         preservation_paths["ladies_reference"] = ladies_reference
     # Hash-only preservation proof. A failure can never become a typed deferral;
     # legacy mocks/other paths still fail or proceed under their existing gates.
@@ -95,9 +123,57 @@ def build_results_update(
         "as_of": as_of,
         "output_dir": output_root / "acquisition",
     }
-    if fetcher is not None:
+    if participation_checkpoint is not None:
+        acquisition_arguments['missing_override'] = missing
+    if acquisition_cache is not None:
+        if fetcher is not None:
+            raise ResultsUpdateError('choose exact retained cache or fetcher, not both')
+        from alpine_results_participation import cached_acquisition_fetcher
+        acquisition_arguments['fetcher'] = cached_acquisition_fetcher(acquisition_cache, acquisition_cache_sha256)
+    elif fetcher is not None:
         acquisition_arguments["fetcher"] = fetcher
     acquisition = acquire_backfill(**acquisition_arguments)
+    if participation_checkpoint is not None or participation_bootstrap is not None:
+        from alpine_results_participation import build_participation_candidate
+        try:
+            promotion = build_participation_candidate(
+                acquisition_root=output_root / 'acquisition', expected_missing=missing, schedule=schedule,
+                men_chrono=men_chrono, ladies_chrono=ladies_chrono, aliases=aliases,
+                as_of=as_of, output_root=output_root / 'participation',
+                preflight_only=participation_preflight,
+                reference_manifest=participation_reference_manifest,
+                reference_manifest_sha256=participation_reference_manifest_sha256,
+                bootstrap=participation_bootstrap,
+                bootstrap_sha256=participation_bootstrap_sha256,
+                registry=(men_chrono.parent / 'athlete_registry.csv')
+                         if (men_chrono.parent / 'athlete_registry.csv').is_file() else None)
+        except Exception as exc:
+            _atomic_json(output_root / 'report.json', {
+                'schema_version': 'nordicnumbers.alpine-results-update/v1',
+                'status': 'blocked_participation_authority', 'publication_ready': False,
+                'error': f'{type(exc).__name__}: {exc}'})
+            raise
+        if participation_preflight:
+            report = {'schema_version': 'nordicnumbers.alpine-results-update/v1',
+                      'status': 'preflight', 'as_of': as_of.isoformat(),
+                      'preflight_file': 'participation/preflight.json',
+                      'rating_generation_performed': False, 'publication_ready': False}
+            _atomic_json(output_root / 'report.json', report)
+            return report
+        report = {
+            'schema_version': 'nordicnumbers.alpine-results-update/v1',
+            'status': 'candidate', 'as_of': as_of.isoformat(),
+            'participation_promotion': 'participation/promotion/report.json',
+            'participation_promotion_sha256': __import__('hashlib').sha256(
+                (output_root / 'participation/promotion/report.json').read_bytes()).hexdigest(),
+            'missing_race_count_before': len(missing), 'missing_race_count_after': 0,
+            'completed_schedule_races': completed_count,
+            'acquired_race_count': acquisition['acquired_race_count'],
+            'acquired_result_rows': acquisition['acquired_result_rows'],
+            'replayed_result_rows': promotion['transitions'],
+            'promotion': promotion}
+        _atomic_json(output_root / 'report.json', report)
+        return report
     if acquisition.get("requires_rating_performance_view_migration"):
         blocked = {
             "schema_version": "nordicnumbers.alpine-results-update/v1",
@@ -197,6 +273,18 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output-root", required=True, type=Path)
     parser.add_argument("--committed-baseline", type=Path,
                         help="Pre-stage committed schedule provenance sidecar for typed deferral")
+    parser.add_argument('--participation-bootstrap', type=Path,
+                        help='Separately reviewed exact initial accepted-state authority')
+    parser.add_argument('--participation-bootstrap-sha256',
+                        help='Independent reviewed bootstrap byte hash; no implicit adoption')
+    parser.add_argument('--acquisition-cache', type=Path,
+                        help='Exact retained acquisition directory; no network fallback')
+    parser.add_argument('--acquisition-cache-sha256',
+                        help='Independent retained acquisition/report.json hash')
+    parser.add_argument('--participation-reference-manifest', type=Path)
+    parser.add_argument('--participation-reference-manifest-sha256')
+    parser.add_argument('--participation-preflight', action='store_true',
+                        help='Source/identity/prior metadata only; never rate or promote')
     parser.add_argument("--men-reference", type=Path)
     parser.add_argument("--ladies-reference", type=Path)
     parser.add_argument(
@@ -212,7 +300,7 @@ def main() -> int:
     missing, _ = find_missing_races(
         args.schedule, args.men_chrono, args.ladies_chrono, args.as_of
     )
-    if missing and not args.allow_network:
+    if missing and not args.allow_network and args.acquisition_cache is None:
         raise ResultsUpdateError("result acquisition requires --allow-network")
     try:
         report = build_results_update(
@@ -223,6 +311,13 @@ def main() -> int:
             as_of=args.as_of,
             output_root=args.output_root,
             committed_baseline=args.committed_baseline,
+            participation_preflight=args.participation_preflight,
+            participation_reference_manifest=args.participation_reference_manifest,
+            participation_reference_manifest_sha256=args.participation_reference_manifest_sha256,
+            acquisition_cache=args.acquisition_cache,
+            acquisition_cache_sha256=args.acquisition_cache_sha256,
+            participation_bootstrap=args.participation_bootstrap,
+            participation_bootstrap_sha256=args.participation_bootstrap_sha256,
             men_reference=args.men_reference,
             ladies_reference=args.ladies_reference,
         )
