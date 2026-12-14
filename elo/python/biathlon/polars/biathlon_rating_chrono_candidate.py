@@ -13,6 +13,9 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import csv
+import sys
+import numpy as np
 import json
 import shutil
 import tempfile
@@ -33,6 +36,7 @@ from biathlon_chrono_parity import (
 from biathlon_elevation_parity import add_elevation, compare_elevation
 from biathlon_elo_parity import (
     ARTIFACT_NAMES,
+    INPUT_PARITY_FIELDS,
     STREAMS,
     _read_csv,
     accepted_output_frame,
@@ -141,6 +145,114 @@ def _allowed_derived_events(
     return events
 
 
+
+CHECKPOINT_NAME = "rating_append_checkpoint.json"
+CHECKPOINT_SCHEMA = "nordicnumbers.biathlon-accepted-append/v1"
+
+
+def _producer_runtime():
+    return {"python": f"{sys.version_info.major}.{sys.version_info.minor}",
+            "polars": pl.__version__, "numpy": np.__version__}
+
+
+def _membership_receipt(rows):
+    members = sorted(tuple(row[field] for field in INPUT_PARITY_FIELDS) for row in rows)
+    return {"rows": len(members), "sha256": hashlib.sha256(
+        json.dumps(members, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()}
+
+
+def _promoted_history_sha(rows):
+    # Exact same field order/newlines/CSV serialization as promotion._write_rows.
+    class Digest:
+        def __init__(self): self.hash = hashlib.sha256()
+        def write(self, text): self.hash.update(text.encode("utf-8")); return len(text)
+    out = Digest()
+    writer = csv.DictWriter(out, fieldnames=list(rows[0]), extrasaction="ignore", lineterminator="\n")
+    writer.writeheader(); writer.writerows(rows)
+    return out.hash.hexdigest()
+
+
+def _checkpoint(root, policy, engine_sha):
+    path = root / CHECKPOINT_NAME
+    if not path.exists():
+        return {"schema_version": CHECKPOINT_SCHEMA, "policy": policy,
+                "engine_sha256": engine_sha, "builder_sha256": _sha256(Path(__file__)),
+                "parity_sha256": _sha256(Path(__file__).with_name("biathlon_elo_parity.py")),
+                "runtime": _producer_runtime(), "streams": {}, "sha256": None}
+    try:
+        value = json.loads(path.read_text())
+        if (value["schema_version"] != CHECKPOINT_SCHEMA or value["policy"] != policy
+                or value["engine_sha256"] != engine_sha
+                or value["builder_sha256"] != _sha256(Path(__file__))
+                or value["parity_sha256"] != _sha256(Path(__file__).with_name("biathlon_elo_parity.py"))
+                or value["runtime"] != _producer_runtime()
+                or not isinstance(value["streams"], dict)):
+            raise ValueError("checkpoint schema/policy/producer differs")
+        value["sha256"] = _sha256(path)
+        return value
+    except (ValueError, KeyError, TypeError) as error:
+        return {"error": str(error), "streams": {}, "sha256": _sha256(path)}
+
+
+def _checkpoint_baseline(checkpoint, key, rows, history_path, ratings_path, tolerance):
+    if checkpoint.get("error"):
+        return {"status": "failed", "reason": "invalid_accepted_append_checkpoint", "error": checkpoint["error"]}
+    entry = checkpoint["streams"].get(key)
+    if entry is None:
+        return None  # No prior certificate: original-source baseline is mandatory.
+    try:
+        anchor = entry["anchor"]
+        parity = anchor["parity"]
+        if (parity["status"] != "passed" or parity["tolerance"] != tolerance
+                or parity.get("verification") != "original_source_full_baseline"
+                or parity.get("rating_mismatches") != 0
+                or parity.get("missing_rows") != 0 or parity.get("unexpected_rows") != 0):
+            raise ValueError("unverified baseline anchor")
+        prior_output, prior_input = anchor["output_sha256"], anchor["input_sha256"]
+        steps = entry["steps"]
+        if not steps:
+            raise ValueError("checkpoint lacks accepted transition")
+        for step in steps:
+            if step["prior_output_sha256"] != prior_output or step["prior_input_sha256"] != prior_input:
+                raise ValueError("broken accepted transition chain")
+            prior_output, prior_input = step["output_sha256"], step["input_sha256"]
+        last = steps[-1]
+        if (prior_output != _sha256(ratings_path) or prior_input != _sha256(history_path)
+                or last["input_membership"] != _membership_receipt(rows)):
+            raise ValueError("accepted input/membership/rating bytes do not match checkpoint")
+        return {"status": "passed", "verification": "accepted_incremental_checkpoint",
+                "checkpoint_sha256": checkpoint["sha256"], "accepted_input_sha256": prior_input,
+                "accepted_output_sha256": prior_output, "input_membership": last["input_membership"]}
+    except (ValueError, KeyError, TypeError) as error:
+        return {"status": "failed", "reason": "invalid_accepted_append_checkpoint", "error": str(error)}
+
+
+def validate_promoted_checkpoint(path, policy, root, *, engine_sha, required_keys=(), tolerance=1e-9):
+    """Bind promoted bytes to the certificate before/after atomic application."""
+    try:
+        value = json.loads(path.read_text())
+        if (value["schema_version"] != CHECKPOINT_SCHEMA or value["policy"] != policy
+                or value["engine_sha256"] != engine_sha
+                or value["builder_sha256"] != _sha256(Path(__file__))
+                or value["parity_sha256"] != _sha256(Path(__file__).with_name("biathlon_elo_parity.py"))
+                or value["runtime"] != _producer_runtime()
+                or not set(required_keys) <= set(value["streams"])):
+            raise ValueError("wrong checkpoint schema/policy/producer or incomplete stream set")
+        value["sha256"] = _sha256(path)
+        for key, entry in value["streams"].items():
+            sex, stream = key.split("/")
+            if sex not in {"M", "L"} or stream not in STREAMS:
+                raise ValueError("unrecognized checkpoint stream")
+            history = root / ("men_scrape_update.csv" if sex == "M" else "ladies_scrape_update.csv")
+            ratings = root / ARTIFACT_NAMES[stream][sex]
+            verified = _checkpoint_baseline(value, key, _read_csv(history), history, ratings, tolerance)
+            if verified is None or verified["status"] != "passed":
+                raise ValueError("checkpoint refers to different promoted input/output or broken transition")
+        return value
+    except (ValueError, KeyError, TypeError) as error:
+        raise IBUContractError(f"invalid promoted append checkpoint: {error}") from error
+
+
 def build_candidates(
     *,
     candidate_dir: Path,
@@ -186,6 +298,10 @@ def build_candidates(
         "application": {"status": "disabled", "performed": False},
         "publication": {"status": "disabled"},
     }
+    prefix_failed = False
+    engine_sha = _sha256(engine_path.expanduser().resolve())
+    report["engine_sha256"] = engine_sha
+    report["append_checkpoints"] = {}
     try:
         accepted_dirs = {"individual": individual_dir, "relay": relay_dir}
         relay_chronos: dict[str, Any] = {}
@@ -193,10 +309,11 @@ def build_candidates(
         relay_sex_events = {"M": set(), "L": set()}
         for policy, include_relays in POLICIES.items():
             accepted_dir = accepted_dirs[policy]
+            checkpoint = _checkpoint(accepted_dir, policy, engine_sha)
+            next_entries = dict(checkpoint.get("streams", {}))
             policy_candidate_dir = _policy_candidate_dir(candidate_dir, policy)
             policy_report: dict[str, Any] = {}
             ratings_dir = staging / "full_ratings" / policy
-            policy_has_candidates = False
             for sex, prefix in (("M", "men"), ("L", "ladies")):
                 accepted_history = _read_csv(
                     accepted_dir / f"{prefix}_scrape_update.csv"
@@ -205,7 +322,6 @@ def build_candidates(
                     policy_candidate_dir / f"{prefix}_results_candidate.csv"
                 )
                 if event_candidates:
-                    policy_has_candidates = True
                     spliced, input_report = splice_candidates(
                         accepted_history, event_candidates
                     )
@@ -243,19 +359,50 @@ def build_candidates(
                 for stream, race_type in STREAMS.items():
                     accepted_path = accepted_dir / ARTIFACT_NAMES[stream][sex]
                     no_change = input_report["mode"] == "no_change"
-                    generated = (accepted_output_frame(accepted_path) if no_change else engine.elo(
-                        stream_input(
-                            frame,
-                            include_relays=include_relays,
-                            race_type=race_type,
-                        )
-                    ))
+                    accepted_ratings = accepted_output_frame(accepted_path)
+                    baseline = None
+                    if (input_report["mode"] == "additive" or checkpoint.get("error")
+                            or (no_change and f"{sex}/{stream}" in checkpoint.get("streams", {}))):
+                        # Never conceal old drift by just copying accepted rows.
+                        # The unmodified replay must first reproduce its prefix.
+                        history_path = accepted_dir / f"{prefix}_scrape_update.csv"
+                        baseline = _checkpoint_baseline(checkpoint, f"{sex}/{stream}",
+                            accepted_history, history_path, accepted_path, tolerance)
+                        if baseline is None:
+                            baseline = compare_ratings(
+                                engine.elo(stream_input(history_frame(accepted_history),
+                                    include_relays=include_relays, race_type=race_type)),
+                                accepted_ratings, tolerance=tolerance,
+                            )
+                            baseline["verification"] = "original_source_full_baseline"
+                        if baseline["status"] != "passed":
+                            report["status"] = "failed"
+                            sex_report["streams"][stream] = {
+                                "status": "failed", "accepted_prefix_parity": baseline,
+                                "reason": baseline.get("reason", "original_source_accepted_prefix_drift"),
+                            }
+                            prefix_failed = True
+                            reason = baseline.get("reason", "original_source_accepted_prefix_drift")
+                            report["failure_reason"] = f"{reason}:{policy}/{sex}/{stream}"
+                            break
+                    if no_change:
+                        generated = accepted_ratings
+                    elif input_report["mode"] == "additive":
+                        generated = engine.elo(stream_input(frame,
+                            include_relays=include_relays, race_type=race_type),
+                            accepted_prefix=accepted_ratings)
+                    else:
+                        generated = engine.elo(stream_input(frame,
+                            include_relays=include_relays, race_type=race_type))
                     comparison = compare_ratings(
                         generated,
                         accepted_output_frame(accepted_path),
                         tolerance=tolerance,
                         allowed_additive_events=allowed_additive_events,
                     )
+                    if baseline is not None:
+                        comparison["accepted_prefix_parity"] = baseline
+                        comparison["rating_mode"] = "immutable_accepted_prefix_then_original_formula_suffix"
                     comparison["accepted_artifact"] = str(accepted_path)
                     artifact = ratings_dir / ARTIFACT_NAMES[stream][sex]
                     artifact.parent.mkdir(parents=True, exist_ok=True)
@@ -268,21 +415,33 @@ def build_candidates(
                     comparison["candidate"] = _candidate_receipt(
                         artifact, generated.height, staging
                     )
+                    if baseline is not None and comparison["status"] == "passed" and input_report["mode"] == "additive":
+                        previous = checkpoint.get("streams", {}).get(f"{sex}/{stream}")
+                        old_sha, old_input = _sha256(accepted_path), _sha256(history_path)
+                        anchor = previous["anchor"] if previous else {
+                            "input_sha256": old_input, "output_sha256": old_sha,
+                            "input_membership": _membership_receipt(accepted_history), "parity": baseline}
+                        counts = stream_input(frame, include_relays=include_relays, race_type=race_type)
+                        season_counts = counts.group_by("Season").agg(pl.len().alias("entries")).sort("Season").to_dicts()
+                        step = {"prior_input_sha256": old_input, "prior_output_sha256": old_sha,
+                            "prior_checkpoint_sha256": checkpoint.get("sha256"),
+                            "input_sha256": _promoted_history_sha(spliced),
+                            "input_membership": _membership_receipt(spliced),
+                            "output_sha256": comparison["candidate"]["sha256"],
+                            "output_rows": generated.height, "candidate_vintage_season_entries": season_counts}
+                        next_entries[f"{sex}/{stream}"] = {"anchor": anchor,
+                            "steps": [*(previous["steps"] if previous else []), step]}
                     sex_report["streams"][stream] = comparison
                     if comparison["status"] != "passed":
                         report["status"] = "failed"
                 policy_report[sex] = sex_report
 
-            if not policy_has_candidates:
-                raise IBUContractError(
-                    f"{policy} candidate set contains no result rows"
-                )
 
             chrono_report: dict[str, Any] = {}
             elevation_report: dict[str, Any] = {}
             if all(
-                policy_report.get(sex, {}).get("input_parity", {}).get("status")
-                == "passed"
+                policy_report.get(sex, {}).get("input_parity", {}).get("status") == "passed"
+                and all(v.get("status") == "passed" for v in policy_report[sex]["streams"].values())
                 for sex in ("M", "L")
             ):
                 for sex, label in SEXES.items():
@@ -352,13 +511,22 @@ def build_candidates(
             policy_report["chronos"] = chrono_report
             policy_report["elevation_chronos"] = elevation_report
             report["policies"][policy] = policy_report
+            if prefix_failed:
+                break
+            cp_path = staging / "append_checkpoints" / policy / CHECKPOINT_NAME
+            cp_path.parent.mkdir(parents=True, exist_ok=True)
+            cp_path.write_text(json.dumps({"schema_version": CHECKPOINT_SCHEMA, "policy": policy,
+                "engine_sha256": engine_sha, "builder_sha256": _sha256(Path(__file__)),
+                "parity_sha256": _sha256(Path(__file__).with_name("biathlon_elo_parity.py")),
+                "runtime": _producer_runtime(), "streams": next_entries}, sort_keys=True, indent=2) + "\n")
+            report["append_checkpoints"][policy] = _candidate_receipt(cp_path, len(next_entries), staging)
 
         relay_event_types = {
             race_type
             for _, race_type in relay_candidate_events
             if "Relay" in race_type
         }
-        if relay_event_types:
+        if relay_event_types and report["status"] != "failed":
             if aggregator_path is None:
                 raise IBUContractError(
                     "relay result candidates require the relay aggregator"
@@ -439,7 +607,9 @@ def build_candidates(
         if before != after or source_before != source_after:
             report["status"] = "failed"
         if report["status"] == "passed":
-            report["ready_for_promotion_bundle"] = True
+            report["no_change"] = all(report["policies"][policy][sex]["input_parity"]["mode"] == "no_change"
+                for policy in POLICIES for sex in ("M", "L"))
+            report["ready_for_promotion_bundle"] = not report["no_change"]
         with (staging / "rating_chrono_candidate_report.json").open(
             "w", encoding="utf-8"
         ) as handle:

@@ -136,3 +136,39 @@ def test_apply_rejects_accepted_tree_drift(
             relay_dir=relay,
             aliases_path=aliases_path,
         )
+
+
+def test_checkpoint_is_mandatory_in_atomic_inventory_even_if_manifest_drops_it(tmp_path,monkeypatch):
+    report,bundle,individual,relay,aliases=_candidate(tmp_path,monkeypatch)
+    target=bundle/'promotion/individual'/promotion.CHECKPOINT_NAME;target.unlink()
+    report['artifacts']=[x for x in report['artifacts'] if x['file']!='promotion/individual/'+promotion.CHECKPOINT_NAME]
+    (bundle/'promotion_report.json').write_text(json.dumps(report))
+    with pytest.raises(IBUContractError,match='checkpoint is missing'):
+        promotion.apply_promotion(bundle_dir=bundle,individual_dir=individual,relay_dir=relay,aliases_path=aliases)
+    assert not (individual/promotion.CHECKPOINT_NAME).exists()
+
+
+def test_old_new_checkpoint_mismatch_rejects_even_with_updated_outer_checksum(tmp_path,monkeypatch):
+    report,bundle,individual,relay,aliases=_candidate(tmp_path,monkeypatch)
+    target=bundle/'promotion/individual'/promotion.CHECKPOINT_NAME;value=json.loads(target.read_text());value['streams']['L/overall']['steps'][-1]['output_sha256']='0'*64;target.write_text(json.dumps(value))
+    for entry in report['artifacts']:
+        if entry['file']=='promotion/individual/'+promotion.CHECKPOINT_NAME:entry.update(bytes=target.stat().st_size,sha256=promotion._sha256(target))
+    (bundle/'promotion_report.json').write_text(json.dumps(report))
+    with pytest.raises(IBUContractError,match='different promoted input/output'):
+        promotion.apply_promotion(bundle_dir=bundle,individual_dir=individual,relay_dir=relay,aliases_path=aliases)
+    assert not (individual/promotion.CHECKPOINT_NAME).exists()
+
+
+def test_atomic_rollback_removes_new_checkpoint_and_restores_old_ratings(tmp_path,monkeypatch):
+    report,bundle,individual,relay,aliases=_candidate(tmp_path,monkeypatch)
+    before={p:p.read_bytes() for root in (individual,relay) for p in root.iterdir() if p.is_file()}
+    replace=promotion.os.replace
+    def fail_after_individual_checkpoint(source,destination):
+        if Path(destination)==relay/'L.csv':raise OSError('fixture failure after first checkpoint')
+        return replace(source,destination)
+    monkeypatch.setattr(promotion.os,'replace',fail_after_individual_checkpoint)
+    with pytest.raises(IBUContractError,match='rolled back'):
+        promotion.apply_promotion(bundle_dir=bundle,individual_dir=individual,relay_dir=relay,aliases_path=aliases)
+    assert {p:p.read_bytes() for p in before}==before
+    assert not (individual/promotion.CHECKPOINT_NAME).exists()
+    assert not (relay/promotion.CHECKPOINT_NAME).exists()

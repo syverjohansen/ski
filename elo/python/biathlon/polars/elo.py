@@ -439,7 +439,58 @@ def parallel_process_skiers(season_df, id_dict, discount, base_elo, seasons, sea
     new_rows = new_rows.select(elo_df.columns)
     return pl.concat([elo_df, new_rows]), id_dict
 
-def elo(df, base_elo=1300, K=1, discount=.85):
+
+def _accepted_append_state(df, accepted_prefix, columns):
+    """Validate an immutable accepted event prefix and recover its exact state.
+
+    Only synthetic snapshots in seasons receiving new races are refreshed.
+    Historical event rows are never recalculated with a later season's K.
+    """
+    required = ["Date", "Season", "Race", "Place", "ID", "RaceType", "Leg"]
+    prefix = accepted_prefix.select(columns)
+    if prefix.schema.get("Birthday") == pl.String:
+        prefix = prefix.with_columns(pl.col("Birthday").str.to_datetime())
+    prefix = prefix.with_columns([pl.col(c).cast(df.schema[c]) for c in columns if c in df.schema])
+    physical = prefix.filter(pl.col("RaceType") != "Offseason")
+    keys = physical.select(required).rows()
+    if len(keys) != len(set(keys)):
+        raise ValueError("accepted rating prefix has duplicate physical keys")
+    source_keys = df.select(required).rows()
+    if len(source_keys) != len(set(source_keys)) or not set(keys) <= set(source_keys):
+        raise ValueError("accepted rating prefix is not an exact input subset")
+    events = set(physical.select(["Season", "Race"]).rows())
+    supplied = df.filter(pl.struct(["Season", "Race"]).map_elements(
+        lambda row: (row["Season"], row["Race"]) in events, return_dtype=pl.Boolean))
+    if set(supplied.select(required).rows()) != set(keys):
+        raise ValueError("accepted rating prefix must contain complete event fields")
+    pending = df.filter(~pl.struct(["Season", "Race"]).map_elements(
+        lambda row: (row["Season"], row["Race"]) in events, return_dtype=pl.Boolean))
+    if pending.is_empty():
+        return prefix, {}, events
+    if events and (min(pending.select(["Season", "Race"]).rows()) <= max(events)
+            or pending["Date"].min() < physical["Date"].max()):
+        raise ValueError("additive ratings require a strictly later chronological event suffix")
+    event_contexts = {}
+    for season, race, day, kind in pending.select(["Season", "Race", "Date", "RaceType"]).rows():
+        key = (season, race)
+        context = (day, kind)
+        if key in event_contexts and event_contexts[key] != context:
+            raise ValueError("ambiguous date/type for original engine race key")
+        event_contexts[key] = context
+    days = [event_contexts[key][0] for key in sorted(event_contexts)]
+    if days != sorted(days):
+        raise ValueError("additive event numbering is not chronological")
+    first_season = pending["Season"].min()
+    retained = prefix.filter(~((pl.col("RaceType") == "Offseason") & (pl.col("Season") >= first_season)))
+    ordered = retained.with_columns((pl.col("RaceType") == "Offseason").alias("_snapshot")).sort(["Season", "_snapshot", "Race", "Place"])
+    states = {}
+    for actor, value in ordered.select(["ID", "Elo"]).rows():
+        if not np.isfinite(value):
+            raise ValueError("accepted rating prefix has non-finite state")
+        states[actor] = value
+    return retained, states, events
+
+def elo(df, base_elo=1300, K=1, discount=.85, *, accepted_prefix=None):
     """
     Calculate ELO ratings for all biathletes in the dataset
     
@@ -448,6 +499,10 @@ def elo(df, base_elo=1300, K=1, discount=.85):
         base_elo: Base ELO rating for new biathletes
         K: K-factor for ELO calculation
         discount: Season-end discount factor
+        accepted_prefix: Optional authoritative prior ratings, only after caller
+            baseline parity. Reuses their exact states/events and computes the
+            chronological new suffix with original candidate-vintage K; this
+            is incremental append, not a full-batch historical rebuild.
     
     Returns:
         DataFrame with ELO ratings
@@ -480,6 +535,13 @@ def elo(df, base_elo=1300, K=1, discount=.85):
     
     # Getting a list of all the seasons in the df
     seasons = df['Season'].unique().to_list()
+    accepted_events = set()
+    if accepted_prefix is not None:
+        # Original full replay remains unchanged. Append mode starts only after
+        # the caller proves original-source parity against accepted artifacts.
+        elo_df, states, accepted_events = _accepted_append_state(df, accepted_prefix, column_order)
+        id_dict.update(states)
+        seasons = sorted(seasons)
 
     # RACERS APPROACH (current):
     # Calculate max_racers (total race entries) across all seasons
@@ -507,6 +569,10 @@ def elo(df, base_elo=1300, K=1, discount=.85):
         season_elo_df = init_elo_df()
         
         races = season_df['Race'].unique().to_list()
+        if accepted_prefix is not None:
+            races = sorted(r for r in races if (seasons[season], r) not in accepted_events)
+            if not races:
+                continue
         for race in range(len(races)):
             # Isolate the race into a df and sort by Place
             race_df = season_df.filter(pl.col('Race')==races[race]).sort('Place')
