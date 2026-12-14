@@ -17,7 +17,7 @@ import json
 import re
 import tempfile
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
 from html.parser import HTMLParser
 from pathlib import Path
@@ -25,6 +25,7 @@ from pathlib import Path
 from cross_country_results_backfill import (
     BackfillError,
     fetch_html,
+    parse_fis_page,
     validate_output_dir,
     validate_results_url,
 )
@@ -187,6 +188,28 @@ def validate_team_page_identity(
             f"{label!r}"
         )
     return parser
+
+
+def team_sprint_final_url(html: bytes, event: TeamScheduleEvent) -> str:
+    """Follow only the same date/sex/discipline final listed by the source page."""
+    if event.distance != "Ts":
+        return event.results_url
+    page = parse_fis_page(html)
+    label = page.selected_race_label.split("|", 1)[0].strip()
+    if "Team Sprint Qualification" not in label:
+        return event.results_url
+    expected_date = datetime.strptime(event.date, "%Y-%m-%d").strftime("%d.%m.%Y")
+    expected_sex = "Men's" if event.sex == "M" else "Women's"
+    if (not label.startswith(f"{expected_date} - {expected_sex} ")
+            or page.selected_race_id != validate_results_url(event.results_url)):
+        raise BackfillError("team sprint qualification source does not match scheduled event")
+    expected = label.replace("Team Sprint Qualification", "Team Sprint")
+    candidates = [race_id for race_id, candidate in page.options.items()
+                  if candidate.split("|", 1)[0].strip() == expected and race_id.isdigit()]
+    if len(candidates) != 1 or candidates[0] == page.selected_race_id:
+        raise BackfillError(f"expected one matching team sprint final, found {candidates}")
+    return ("https://www.fis-ski.com/DB/general/results.html?sectorcode=CC&raceid="
+            + candidates[0])
 
 
 def parse_team_results(
@@ -355,6 +378,11 @@ def acquire_team_backfill(
     for event in audit.missing:
         validate_results_url(event.results_url)
         html = fetcher(event.results_url)
+        source_url = team_sprint_final_url(html, event)
+        if source_url != event.results_url:
+            validate_results_url(source_url)
+            html = fetcher(source_url)
+            event = replace(event, results_url=source_url)
         digest = hashlib.sha256(html).hexdigest()
         parser = validate_team_page_identity(html, event)
         teams = parse_team_results(html, distance=event.distance, parser=parser)
