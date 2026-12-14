@@ -22,7 +22,8 @@ from typing import Any
 
 from biathlon_additive_result_adapter import REPORT_SCHEMA as ADAPTER_SCHEMA
 from biathlon_elo_parity import _read_csv, splice_candidates
-from biathlon_rating_chrono_candidate import REPORT_SCHEMA as DERIVED_SCHEMA
+from biathlon_rating_chrono_candidate import (REPORT_SCHEMA as DERIVED_SCHEMA, CHECKPOINT_NAME,
+    validate_promoted_checkpoint)
 from biathlon_runtime_shadow import fingerprint_tree
 from ibu_source_contract import IBUContractError
 
@@ -102,7 +103,7 @@ def _same_trees(observed: dict[str, Any], expected: dict[str, Any]) -> bool:
 def _receipt(path: Path, root: Path) -> dict[str, Any]:
     return {
         "file": path.relative_to(root).as_posix(),
-        "rows": _csv_rows(path),
+        "rows": None if path.name == CHECKPOINT_NAME else _csv_rows(path),
         "bytes": path.stat().st_size,
         "sha256": _sha256(path),
     }
@@ -230,6 +231,24 @@ def build_promotion(
                     promotion / policy / filename,
                 )
 
+        checkpoint_keys = {}
+        for policy in roots:
+            receipt = derived.get("append_checkpoints", {}).get(policy)
+            if not isinstance(receipt, dict):
+                raise PromotionError(f"missing derived append checkpoint: {policy}")
+            source = derived_dir / str(receipt.get("file"))
+            if (source.name != CHECKPOINT_NAME or not source.is_file()
+                    or receipt.get("sha256") != _sha256(source)):
+                raise PromotionError(f"derived append checkpoint drifted: {policy}")
+            destination = promotion / policy / CHECKPOINT_NAME
+            shutil.copy2(source, destination)
+            checkpoint_keys[policy] = [f"{sex}/{stream}" for sex in ("M", "L")
+                if derived["policies"][policy][sex]["input_parity"]["mode"] == "additive"
+                for stream in derived["policies"][policy][sex]["streams"]]
+            validate_promoted_checkpoint(destination, policy, promotion / policy,
+                engine_sha=derived["engine_sha256"], required_keys=checkpoint_keys[policy],
+                tolerance=derived["tolerance"])
+
         team_receipts = derived.get("relay_team_artifacts", {})
         for comparison in team_receipts.values():
             receipt = comparison.get("candidate") if isinstance(comparison, dict) else None
@@ -254,7 +273,7 @@ def build_promotion(
 
         artifacts = [
             _receipt(path, staging)
-            for path in sorted(promotion.rglob("*.csv"))
+            for path in sorted(promotion.rglob("*")) if path.is_file()
         ]
         report: dict[str, Any] = {
             "schema_version": REPORT_SCHEMA,
@@ -268,6 +287,9 @@ def build_promotion(
             },
             "artifacts": artifacts,
             "target_count": len(artifacts),
+            "engine_sha256": derived["engine_sha256"],
+            "checkpoint_required_keys": checkpoint_keys,
+            "tolerance": derived["tolerance"],
             "apply_ready": True,
             "application": {"status": "disabled", "performed": False},
             "publication": {"status": "disabled"},
@@ -312,25 +334,36 @@ def apply_promotion(
     expected = {item["file"]: item for item in report.get("artifacts", [])}
     actual = {
         path.relative_to(bundle_dir).as_posix(): path
-        for path in (bundle_dir / "promotion").rglob("*.csv")
+        for path in (bundle_dir / "promotion").rglob("*") if path.is_file()
     }
     if set(actual) != set(expected):
         raise PromotionError("promotion inventory does not match its report")
     for relative, path in actual.items():
+        parts = Path(relative).parts
+        if (len(parts) != 3 or parts[0] != "promotion" or parts[1] not in {"individual", "relay", "identity"}
+                or (path.suffix != ".csv" and not (parts[1] in {"individual", "relay"} and path.name == CHECKPOINT_NAME))):
+            raise PromotionError(f"unexpected promotion artifact: {relative}")
         receipt = expected[relative]
         if (
-            receipt.get("rows") != _csv_rows(path)
+            receipt.get("rows") != (None if path.name == CHECKPOINT_NAME else _csv_rows(path))
             or receipt.get("bytes") != path.stat().st_size
             or receipt.get("sha256") != _sha256(path)
         ):
             raise PromotionError(f"promotion artifact drifted: {relative}")
 
     roots = {"individual": individual_dir, "relay": relay_dir}
+    for policy in roots:
+        checkpoint = bundle_dir / "promotion" / policy / CHECKPOINT_NAME
+        if not checkpoint.is_file():
+            raise PromotionError(f"promotion checkpoint is missing: {policy}")
+        validate_promoted_checkpoint(checkpoint, policy, checkpoint.parent,
+            engine_sha=report["engine_sha256"], required_keys=report["checkpoint_required_keys"][policy],
+            tolerance=report["tolerance"])
     destinations: dict[str, Path] = {}
     for relative in actual:
         _, policy, filename = Path(relative).parts
         destination = aliases_path if policy == "identity" else roots[policy] / filename
-        if not destination.is_file():
+        if not destination.is_file() and not (policy in roots and filename == CHECKPOINT_NAME):
             raise PromotionError(f"accepted promotion target is missing: {policy}/{filename}")
         destinations[relative] = destination
 
@@ -341,7 +374,8 @@ def apply_promotion(
         for relative, destination in destinations.items():
             saved = backup / relative
             saved.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(destination, saved)
+            if destination.is_file():
+                shutil.copy2(destination, saved)
             with tempfile.NamedTemporaryFile(
                 dir=destination.parent,
                 prefix=f".{destination.name}.additive.",
@@ -358,7 +392,10 @@ def apply_promotion(
                 raise PromotionError(f"post-apply verification failed: {relative}")
     except Exception as error:
         for relative in replaced:
-            shutil.copy2(backup / relative, destinations[relative])
+            if (backup / relative).is_file():
+                shutil.copy2(backup / relative, destinations[relative])
+            else:
+                destinations[relative].unlink(missing_ok=True)
         raise PromotionError(f"additive apply failed and was rolled back: {error}") from error
     finally:
         for path in staged.values():

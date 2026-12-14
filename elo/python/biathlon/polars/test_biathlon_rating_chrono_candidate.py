@@ -57,7 +57,7 @@ def write_rows(path: Path, rows: list[dict[str, object]], fields: list[str]) -> 
 
 class FakeEngine:
     @staticmethod
-    def elo(frame: pl.DataFrame) -> pl.DataFrame:
+    def elo(frame: pl.DataFrame, *, accepted_prefix=None) -> pl.DataFrame:
         return frame.with_columns(
             pl.lit(1300.0).alias("Pelo"),
             pl.lit(1300.0).alias("Elo"),
@@ -110,6 +110,7 @@ def fixture(tmp_path: Path) -> tuple[Path, Path, Path]:
             ],
             HISTORY_FIELDS,
         )
+    (tmp_path / "elo.py").write_text("# Fictional FakeEngine fixture only\n")
     return candidates, individual, relay
 
 
@@ -315,3 +316,125 @@ def test_additive_team_aggregation_preserves_historical_values_and_member_order(
         candidate.append_team_events(generated,path,{('2025-11-28','Mixed Relay')})
     with pytest.raises(IBUContractError,match='every new event'):
         candidate.append_team_events(generated,path,{('2027-11-28','Mixed Relay')})
+
+
+def test_additive_baseline_drift_stops_before_append_and_chrono(tmp_path,monkeypatch):
+    candidates,individual,relay=fixture(tmp_path)
+    additive=row('L','Sprint');additive.update(Date='2026-11-26',Season='2027',Race='1')
+    for policy in ('individual','relay'):
+        for sex,prefix in (('M','men'),('L','ladies')):
+            write_rows(candidates/policy/f'{prefix}_results_candidate.csv',[additive] if sex=='L' else [],HISTORY_FIELDS)
+    for accepted in (individual,relay):
+        path=accepted/'L.csv';pl.read_csv(path).with_columns((pl.col('Elo')+1).alias('Elo')).write_csv(path)
+    calls=[]
+    class GuardedFake(FakeEngine):
+        @staticmethod
+        def elo(frame,*,accepted_prefix=None):
+            calls.append(accepted_prefix is not None)
+            return FakeEngine.elo(frame,accepted_prefix=accepted_prefix)
+    monkeypatch.setattr(candidate,'load_engine',lambda _:GuardedFake())
+    output=tmp_path/'output';report=candidate.build_candidates(candidate_dir=candidates,individual_dir=individual,relay_dir=relay,engine_path=tmp_path/'elo.py',output_dir=output)
+    assert report['status']=='failed'
+    failed=report['policies']['individual']['L']['streams']['overall']
+    assert failed['reason']=='original_source_accepted_prefix_drift'
+    assert failed['accepted_prefix_parity']['rating_mismatches']>0
+    assert not (output/'full_ratings/individual/L.csv').exists()
+    assert report['policies']['individual']['chronos']=={}
+    assert 'relay' not in report['policies']  # First baseline failure stops the unit.
+    assert calls==[False]  # No append is attempted after the bad original prefix.
+    assert report['failure_reason']=='original_source_accepted_prefix_drift:individual/L/overall' 
+    assert report['accepted_data_mutated'] is False
+    assert report['apply_ready'] is False
+
+
+def actual_append_fixture(tmp_path,monkeypatch):
+    from test_biathlon_elo_parity import _append_engine,_append_history
+    engine=_append_engine();candidates,individual,relay=fixture(tmp_path)
+    (tmp_path/'actual-engine.py').write_bytes(Path(__file__).with_name('elo.py').read_bytes())
+    histories={}
+    for accepted,include_relays in ((individual,False),(relay,True)):
+        for sex,prefix in (('M','men'),('L','ladies')):
+            history=[dict(x,Sex=sex,ID=sex+x['ID']) for x in _append_history()]
+            for number,kind in enumerate(('Sprint','Pursuit','Mass Start'),5):
+                for actor,place in (('10','1'),('20','2'),('30','3')):
+                    history.append(dict(row(sex,kind),ID=sex+actor,Place=place,Season='2025',Race=str(number),Date=f'2024-12-{number:02d}'))
+            histories[accepted,sex]=history
+            write_rows(accepted/f'{prefix}_scrape_update.csv',history,HISTORY_FIELDS)
+            for stream,kind in STREAMS.items():
+                engine.elo(stream_input(history_frame(history),include_relays=include_relays,race_type=kind)).write_csv(accepted/ARTIFACT_NAMES[stream][sex])
+            chrono=build_chrono(accepted,sex);chrono.write_csv(accepted/f'{prefix}_chrono.csv');add_elevation(chrono,accepted/'elevation.csv').write_csv(accepted/f'{prefix}_chrono_elevation.csv')
+    monkeypatch.setattr(candidate,'load_engine',lambda _:engine)
+    aliases=tmp_path/'ibu_identity_aliases.csv';aliases.write_text('IBUId,ID,reason\n')
+    def next_rows(number):
+        return [dict(row('L','Individual'),ID='L'+actor,Place=place,Season='2026',Race=str(number),Date=f'2025-12-{number:02d}') for actor,place in (('10','1'),('30','2'))]
+    def build(number):
+        for policy in ('individual','relay'):
+            for sex,prefix in (('M','men'),('L','ladies')):write_rows(candidates/policy/f'{prefix}_results_candidate.csv',next_rows(number) if sex=='L' and number>0 else [],HISTORY_FIELDS)
+        import json
+        from biathlon_additive_result_adapter import REPORT_SCHEMA as ADAPTER_SCHEMA
+        from biathlon_runtime_shadow import fingerprint_tree
+        alias_candidate=candidates/'identity_aliases_candidate.csv';alias_candidate.write_bytes(aliases.read_bytes())
+        receipts={}
+        for path in candidates.rglob('*.csv'):
+            if path.parent.name in ('individual','relay') or path==alias_candidate:
+                receipts[path.relative_to(candidates).as_posix()]={'rows':len(candidate._read_csv(path)),'sha256':candidate._sha256(path)}
+        fingerprints={'individual':fingerprint_tree(individual),'relay':fingerprint_tree(relay)}
+        (candidates/'adapter_report.json').write_text(json.dumps(dict(schema_version=ADAPTER_SCHEMA,status='passed',season_id='2526',race_ids=[f'fixture{number}'],candidate_files=receipts,accepted_fingerprints={'before':fingerprints,'after':fingerprints},accepted_data_mutated=False,ready_for_derived_rehearsal=True,application={'status':'disabled','performed':False},publication={'status':'disabled'},aliases={'source_sha256':candidate._sha256(aliases)})))
+        return candidate.build_candidates(candidate_dir=candidates,individual_dir=individual,relay_dir=relay,engine_path=tmp_path/'actual-engine.py',output_dir=tmp_path/f'output{number}')
+    def accept(number):
+        from biathlon_additive_promotion import build_promotion,apply_promotion
+        bundle=tmp_path/f'bundle{number}'
+        build_promotion(adapter_dir=candidates,derived_dir=tmp_path/f'output{number}',individual_dir=individual,relay_dir=relay,aliases_path=aliases,output_dir=bundle)
+        result=apply_promotion(bundle_dir=bundle,individual_dir=individual,relay_dir=relay,aliases_path=aliases)
+        assert result['performed'] is True
+        assert all((root/candidate.CHECKPOINT_NAME).is_file() for root in (individual,relay))
+    return build,accept,individual,relay
+
+
+def test_two_successive_actual_builder_appends_preserve_all_accepted_batches(tmp_path,monkeypatch):
+    build,accept,individual,relay=actual_append_fixture(tmp_path,monkeypatch)
+    first=build(2);assert first['status']=='passed';accept(2)
+    prior=candidate.accepted_output_frame(individual/'L.csv').filter(pl.col('RaceType')!='Offseason')
+    second=build(3);assert second['status']=='passed',second.get('failure_reason')
+    after=candidate.accepted_output_frame(tmp_path/'output3/full_ratings/individual/L.csv')
+    for original in prior.to_dicts():
+        selected=after.filter((pl.col('Season')==original['Season'])&(pl.col('Race')==original['Race'])&(pl.col('ID')==original['ID']))
+        assert selected.to_dicts()==[original]
+
+
+@pytest.mark.parametrize('damage',['bytes','input_keys','producer','missing','malformed','future_checkpoint','chain'])
+def test_incremental_checkpoint_fails_closed_on_changed_preimages(tmp_path,monkeypatch,damage):
+    import json,shutil
+    build,accept,individual,relay=actual_append_fixture(tmp_path,monkeypatch)
+    assert build(2)['status']=='passed';accept(2)
+    checkpoint=individual/candidate.CHECKPOINT_NAME
+    if damage=='bytes':
+        with (individual/'L.csv').open('ab') as f:f.write(b'\n')
+    elif damage=='input_keys':
+        p=individual/'ladies_scrape_update.csv';rows=candidate._read_csv(p);rows[0]['ID']='different-source-key';write_rows(p,rows,HISTORY_FIELDS)
+    elif damage=='producer':
+        with (tmp_path/'actual-engine.py').open('a') as f:f.write('\n# changed producer source\n')
+    elif damage=='missing':checkpoint.unlink()
+    elif damage=='malformed':checkpoint.write_text('{broken')
+    elif damage=='future_checkpoint':
+        assert build(3)['status']=='passed'
+        shutil.copyfile(tmp_path/'output3/append_checkpoints/individual'/candidate.CHECKPOINT_NAME,checkpoint)
+    else:
+        value=json.loads(checkpoint.read_text());value['streams']['L/overall']['steps'][0]['prior_output_sha256']='0'*64;checkpoint.write_text(json.dumps(value))
+    number=4 if damage=='future_checkpoint' else 3
+    report=build(number)
+    assert report['status']=='failed'
+    assert ('original_source_accepted_prefix_drift' if damage=='missing' else 'invalid_accepted_append_checkpoint') in report['failure_reason']
+    assert report['accepted_data_mutated'] is False
+    assert report['ready_for_promotion_bundle'] is False
+
+
+def test_incremental_builder_no_change_is_byte_idempotent(tmp_path,monkeypatch):
+    build,accept,individual,relay=actual_append_fixture(tmp_path,monkeypatch)
+    assert build(2)['status']=='passed';accept(2)
+    original={policy:(root/candidate.CHECKPOINT_NAME).read_bytes() for policy,root in [('individual',individual),('relay',relay)]}
+    for n in (0,-1):
+        report=build(n);assert report['status']=='passed' and report['no_change']
+        assert report['ready_for_promotion_bundle'] is False
+        for policy in original:
+            assert (tmp_path/f'output{n}'/'append_checkpoints'/policy/candidate.CHECKPOINT_NAME).read_bytes()==original[policy]
