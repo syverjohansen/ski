@@ -1,0 +1,2298 @@
+{
+  "builder_sha256": "882cf9c967d1c010c5c7f0d434e04e79edda08ede7c1cbfe6d4196c1185f1cf8",
+  "engine_sha256": "a50400ea22fd2379185458ac3a58f71ea1676bd20a048d11a3a1de7cff58ca99",
+  "parity_sha256": "1199600a7f965bdd8a8a062de39ed04552f8f95242ee03db7119199e5b658e6e",
+  "policy": "individual",
+  "runtime": {
+    "numpy": "2.1.1",
+    "polars": "0.20.31",
+    "python": "3.12"
+  },
+  "schema_version": "nordicnumbers.biathlon-accepted-append/v1",
+  "streams": {
+    "L/individual": {
+      "anchor": {
+        "input_membership": {
+          "rows": 75749,
+          "sha256": "4adaedfffb6741438b4393cb3aad975a9232af253719f7811dea755a97b4de31"
+        },
+        "input_sha256": "380261b55a73cb46251a7af6bf2974d976a908f70b179f17688496da8d8fd88f",
+        "output_sha256": "42688fc0639169071f7e3a22a96ab8de4e533cfcef802724579b0ec8f74dd2bc",
+        "parity": {
+          "accepted_rows": 19275,
+          "authorized_additive_rows": 0,
+          "authorized_missing_rows": 0,
+          "authorized_modified_rows": 0,
+          "duplicate_accepted_keys": false,
+          "duplicate_generated_keys": false,
+          "generated_rows": 19275,
+          "maximum_absolute_rating_difference": 0.0,
+          "mismatch_examples": [],
+          "missing_examples": [],
+          "missing_rows": 0,
+          "rating_mismatches": 0,
+          "status": "passed",
+          "tolerance": 1e-09,
+          "unauthorized_missing_rows": 0,
+          "unauthorized_unexpected_examples": [],
+          "unauthorized_unexpected_rows": 0,
+          "unexpected_examples": [],
+          "unexpected_rows": 0,
+          "verification": "original_source_full_baseline"
+        }
+      },
+      "steps": [
+        {
+          "candidate_vintage_season_entries": [
+            {
+              "Season": 1983,
+              "entries": 8
+            },
+            {
+              "Season": 1984,
+              "entries": 61
+            },
+            {
+              "Season": 1985,
+              "entries": 53
+            },
+            {
+              "Season": 1986,
+              "entries": 33
+            },
+            {
+              "Season": 1987,
+              "entries": 48
+            },
+            {
+              "Season": 1988,
+              "entries": 158
+            },
+            {
+              "Season": 1989,
+              "entries": 251
+            },
+            {
+              "Season": 1990,
+              "entries": 295
+            },
+            {
+              "Season": 1991,
+              "entries": 385
+            },
+            {
+              "Season": 1992,
+              "entries": 417
+            },
+            {
+              "Season": 1993,
+              "entries": 479
+            },
+            {
+              "Season": 1994,
+              "entries": 592
+            },
+            {
+              "Season": 1995,
+              "entries": 558
+            },
+            {
+              "Season": 1996,
+              "entries": 613
+            },
+            {
+              "Season": 1997,
+              "entries": 623
+            },
+            {
+              "Season": 1998,
+              "entries": 447
+            },
+            {
+              "Season": 1999,
+              "entries": 220
+            },
+            {
+              "Season": 2000,
+              "entries": 329
+            },
+            {
+              "Season": 2001,
+              "entries": 347
+            },
+            {
+              "Season": 2002,
+              "entries": 365
+            },
+            {
+              "Season": 2003,
+              "entries": 222
+            },
+            {
+              "Season": 2004,
+              "entries": 256
+            },
+            {
+              "Season": 2005,
+              "entries": 400
+            },
+            {
+              "Season": 2006,
+              "entries": 287
+            },
+            {
+              "Season": 2007,
+              "entries": 348
+            },
+            {
+              "Season": 2008,
+              "entries": 281
+            },
+            {
+              "Season": 2009,
+              "entries": 383
+            },
+            {
+              "Season": 2010,
+              "entries": 394
+            },
+            {
+              "Season": 2011,
+              "entries": 369
+            },
+            {
+              "Season": 2012,
+              "entries": 292
+            },
+            {
+              "Season": 2013,
+              "entries": 301
+            },
+            {
+              "Season": 2014,
+              "entries": 268
+            },
+            {
+              "Season": 2015,
+              "entries": 277
+            },
+            {
+              "Season": 2016,
+              "entries": 287
+            },
+            {
+              "Season": 2017,
+              "entries": 294
+            },
+            {
+              "Season": 2018,
+              "entries": 288
+            },
+            {
+              "Season": 2019,
+              "entries": 282
+            },
+            {
+              "Season": 2020,
+              "entries": 297
+            },
+            {
+              "Season": 2021,
+              "entries": 287
+            },
+            {
+              "Season": 2022,
+              "entries": 291
+            },
+            {
+              "Season": 2023,
+              "entries": 368
+            },
+            {
+              "Season": 2024,
+              "entries": 371
+            },
+            {
+              "Season": 2025,
+              "entries": 385
+            },
+            {
+              "Season": 2026,
+              "entries": 381
+            },
+            {
+              "Season": 2027,
+              "entries": 102
+            }
+          ],
+          "input_membership": {
+            "rows": 75937,
+            "sha256": "af62922ec86fea131682367e88b83c19d74a3082d400dab11f4dda67d91e565a"
+          },
+          "input_sha256": "b9e33c68ac418d9b5c0ba4c5bb4f919828d2c8cebe8bd7f01820feee7ab5f43e",
+          "output_rows": 19275,
+          "output_sha256": "42688fc0639169071f7e3a22a96ab8de4e533cfcef802724579b0ec8f74dd2bc",
+          "prior_checkpoint_sha256": null,
+          "prior_input_sha256": "380261b55a73cb46251a7af6bf2974d976a908f70b179f17688496da8d8fd88f",
+          "prior_output_sha256": "42688fc0639169071f7e3a22a96ab8de4e533cfcef802724579b0ec8f74dd2bc"
+        }
+      ]
+    },
+    "L/mass_start": {
+      "anchor": {
+        "input_membership": {
+          "rows": 75749,
+          "sha256": "4adaedfffb6741438b4393cb3aad975a9232af253719f7811dea755a97b4de31"
+        },
+        "input_sha256": "380261b55a73cb46251a7af6bf2974d976a908f70b179f17688496da8d8fd88f",
+        "output_sha256": "88b29260227010598d70451d228c569e3a7e027ff9aef5515200b98048e01496",
+        "parity": {
+          "accepted_rows": 5230,
+          "authorized_additive_rows": 0,
+          "authorized_missing_rows": 0,
+          "authorized_modified_rows": 0,
+          "duplicate_accepted_keys": false,
+          "duplicate_generated_keys": false,
+          "generated_rows": 5230,
+          "maximum_absolute_rating_difference": 0.0,
+          "mismatch_examples": [],
+          "missing_examples": [],
+          "missing_rows": 0,
+          "rating_mismatches": 0,
+          "status": "passed",
+          "tolerance": 1e-09,
+          "unauthorized_missing_rows": 0,
+          "unauthorized_unexpected_examples": [],
+          "unauthorized_unexpected_rows": 0,
+          "unexpected_examples": [],
+          "unexpected_rows": 0,
+          "verification": "original_source_full_baseline"
+        }
+      },
+      "steps": [
+        {
+          "candidate_vintage_season_entries": [
+            {
+              "Season": 1997,
+              "entries": 25
+            },
+            {
+              "Season": 1999,
+              "entries": 46
+            },
+            {
+              "Season": 2000,
+              "entries": 102
+            },
+            {
+              "Season": 2001,
+              "entries": 117
+            },
+            {
+              "Season": 2002,
+              "entries": 90
+            },
+            {
+              "Season": 2003,
+              "entries": 118
+            },
+            {
+              "Season": 2004,
+              "entries": 116
+            },
+            {
+              "Season": 2005,
+              "entries": 119
+            },
+            {
+              "Season": 2006,
+              "entries": 147
+            },
+            {
+              "Season": 2007,
+              "entries": 145
+            },
+            {
+              "Season": 2008,
+              "entries": 149
+            },
+            {
+              "Season": 2009,
+              "entries": 145
+            },
+            {
+              "Season": 2010,
+              "entries": 148
+            },
+            {
+              "Season": 2011,
+              "entries": 149
+            },
+            {
+              "Season": 2012,
+              "entries": 148
+            },
+            {
+              "Season": 2013,
+              "entries": 149
+            },
+            {
+              "Season": 2014,
+              "entries": 114
+            },
+            {
+              "Season": 2015,
+              "entries": 141
+            },
+            {
+              "Season": 2016,
+              "entries": 146
+            },
+            {
+              "Season": 2017,
+              "entries": 148
+            },
+            {
+              "Season": 2018,
+              "entries": 180
+            },
+            {
+              "Season": 2019,
+              "entries": 148
+            },
+            {
+              "Season": 2020,
+              "entries": 149
+            },
+            {
+              "Season": 2021,
+              "entries": 150
+            },
+            {
+              "Season": 2022,
+              "entries": 150
+            },
+            {
+              "Season": 2023,
+              "entries": 150
+            },
+            {
+              "Season": 2024,
+              "entries": 150
+            },
+            {
+              "Season": 2025,
+              "entries": 180
+            },
+            {
+              "Season": 2026,
+              "entries": 150
+            },
+            {
+              "Season": 2027,
+              "entries": 30
+            }
+          ],
+          "input_membership": {
+            "rows": 75937,
+            "sha256": "af62922ec86fea131682367e88b83c19d74a3082d400dab11f4dda67d91e565a"
+          },
+          "input_sha256": "b9e33c68ac418d9b5c0ba4c5bb4f919828d2c8cebe8bd7f01820feee7ab5f43e",
+          "output_rows": 5290,
+          "output_sha256": "1d922da6f6c15d53cf8268d83871287ac55eb269ead953b7ca9f3cfa9a98b159",
+          "prior_checkpoint_sha256": null,
+          "prior_input_sha256": "380261b55a73cb46251a7af6bf2974d976a908f70b179f17688496da8d8fd88f",
+          "prior_output_sha256": "88b29260227010598d70451d228c569e3a7e027ff9aef5515200b98048e01496"
+        }
+      ]
+    },
+    "L/overall": {
+      "anchor": {
+        "input_membership": {
+          "rows": 75749,
+          "sha256": "4adaedfffb6741438b4393cb3aad975a9232af253719f7811dea755a97b4de31"
+        },
+        "input_sha256": "380261b55a73cb46251a7af6bf2974d976a908f70b179f17688496da8d8fd88f",
+        "output_sha256": "094f821cb090a2a146af6e6bb213e432df5d2c6357ea49d4d05b6ce4b53b9bb4",
+        "parity": {
+          "accepted_rows": 65341,
+          "authorized_additive_rows": 0,
+          "authorized_missing_rows": 0,
+          "authorized_modified_rows": 0,
+          "duplicate_accepted_keys": false,
+          "duplicate_generated_keys": false,
+          "generated_rows": 65341,
+          "maximum_absolute_rating_difference": 0.0,
+          "mismatch_examples": [],
+          "missing_examples": [],
+          "missing_rows": 0,
+          "rating_mismatches": 0,
+          "status": "passed",
+          "tolerance": 1e-09,
+          "unauthorized_missing_rows": 0,
+          "unauthorized_unexpected_examples": [],
+          "unauthorized_unexpected_rows": 0,
+          "unexpected_examples": [],
+          "unexpected_rows": 0,
+          "verification": "original_source_full_baseline"
+        }
+      },
+      "steps": [
+        {
+          "candidate_vintage_season_entries": [
+            {
+              "Season": 1983,
+              "entries": 16
+            },
+            {
+              "Season": 1984,
+              "entries": 122
+            },
+            {
+              "Season": 1985,
+              "entries": 100
+            },
+            {
+              "Season": 1986,
+              "entries": 67
+            },
+            {
+              "Season": 1987,
+              "entries": 94
+            },
+            {
+              "Season": 1988,
+              "entries": 302
+            },
+            {
+              "Season": 1989,
+              "entries": 448
+            },
+            {
+              "Season": 1990,
+              "entries": 490
+            },
+            {
+              "Season": 1991,
+              "entries": 729
+            },
+            {
+              "Season": 1992,
+              "entries": 815
+            },
+            {
+              "Season": 1993,
+              "entries": 976
+            },
+            {
+              "Season": 1994,
+              "entries": 1177
+            },
+            {
+              "Season": 1995,
+              "entries": 1031
+            },
+            {
+              "Season": 1996,
+              "entries": 1179
+            },
+            {
+              "Season": 1997,
+              "entries": 1638
+            },
+            {
+              "Season": 1998,
+              "entries": 1340
+            },
+            {
+              "Season": 1999,
+              "entries": 1363
+            },
+            {
+              "Season": 2000,
+              "entries": 1542
+            },
+            {
+              "Season": 2001,
+              "entries": 1713
+            },
+            {
+              "Season": 2002,
+              "entries": 1573
+            },
+            {
+              "Season": 2003,
+              "entries": 1409
+            },
+            {
+              "Season": 2004,
+              "entries": 1681
+            },
+            {
+              "Season": 2005,
+              "entries": 1979
+            },
+            {
+              "Season": 2006,
+              "entries": 1756
+            },
+            {
+              "Season": 2007,
+              "entries": 1790
+            },
+            {
+              "Season": 2008,
+              "entries": 1715
+            },
+            {
+              "Season": 2009,
+              "entries": 1823
+            },
+            {
+              "Season": 2010,
+              "entries": 1838
+            },
+            {
+              "Season": 2011,
+              "entries": 1730
+            },
+            {
+              "Season": 2012,
+              "entries": 1749
+            },
+            {
+              "Season": 2013,
+              "entries": 1872
+            },
+            {
+              "Season": 2014,
+              "entries": 1784
+            },
+            {
+              "Season": 2015,
+              "entries": 1717
+            },
+            {
+              "Season": 2016,
+              "entries": 1734
+            },
+            {
+              "Season": 2017,
+              "entries": 1832
+            },
+            {
+              "Season": 2018,
+              "entries": 1771
+            },
+            {
+              "Season": 2019,
+              "entries": 1737
+            },
+            {
+              "Season": 2020,
+              "entries": 1533
+            },
+            {
+              "Season": 2021,
+              "entries": 1932
+            },
+            {
+              "Season": 2022,
+              "entries": 1874
+            },
+            {
+              "Season": 2023,
+              "entries": 1677
+            },
+            {
+              "Season": 2024,
+              "entries": 1706
+            },
+            {
+              "Season": 2025,
+              "entries": 1756
+            },
+            {
+              "Season": 2026,
+              "entries": 1797
+            },
+            {
+              "Season": 2027,
+              "entries": 547
+            }
+          ],
+          "input_membership": {
+            "rows": 75937,
+            "sha256": "af62922ec86fea131682367e88b83c19d74a3082d400dab11f4dda67d91e565a"
+          },
+          "input_sha256": "b9e33c68ac418d9b5c0ba4c5bb4f919828d2c8cebe8bd7f01820feee7ab5f43e",
+          "output_rows": 65543,
+          "output_sha256": "445873437e62f8b2e23c083fb0a8daa1d26333450fc68ef0c5096a764cb329df",
+          "prior_checkpoint_sha256": null,
+          "prior_input_sha256": "380261b55a73cb46251a7af6bf2974d976a908f70b179f17688496da8d8fd88f",
+          "prior_output_sha256": "094f821cb090a2a146af6e6bb213e432df5d2c6357ea49d4d05b6ce4b53b9bb4"
+        }
+      ]
+    },
+    "L/pursuit": {
+      "anchor": {
+        "input_membership": {
+          "rows": 75749,
+          "sha256": "4adaedfffb6741438b4393cb3aad975a9232af253719f7811dea755a97b4de31"
+        },
+        "input_sha256": "380261b55a73cb46251a7af6bf2974d976a908f70b179f17688496da8d8fd88f",
+        "output_sha256": "48dec927231359ae53af8cbdd6f242b0029edf1e3b71af8c643bcca4deb648ad",
+        "parity": {
+          "accepted_rows": 15380,
+          "authorized_additive_rows": 0,
+          "authorized_missing_rows": 0,
+          "authorized_modified_rows": 0,
+          "duplicate_accepted_keys": false,
+          "duplicate_generated_keys": false,
+          "generated_rows": 15380,
+          "maximum_absolute_rating_difference": 0.0,
+          "mismatch_examples": [],
+          "missing_examples": [],
+          "missing_rows": 0,
+          "rating_mismatches": 0,
+          "status": "passed",
+          "tolerance": 1e-09,
+          "unauthorized_missing_rows": 0,
+          "unauthorized_unexpected_examples": [],
+          "unauthorized_unexpected_rows": 0,
+          "unexpected_examples": [],
+          "unexpected_rows": 0,
+          "verification": "original_source_full_baseline"
+        }
+      },
+      "steps": [
+        {
+          "candidate_vintage_season_entries": [
+            {
+              "Season": 1997,
+              "entries": 207
+            },
+            {
+              "Season": 1998,
+              "entries": 156
+            },
+            {
+              "Season": 1999,
+              "entries": 445
+            },
+            {
+              "Season": 2000,
+              "entries": 468
+            },
+            {
+              "Season": 2001,
+              "entries": 355
+            },
+            {
+              "Season": 2002,
+              "entries": 436
+            },
+            {
+              "Season": 2003,
+              "entries": 365
+            },
+            {
+              "Season": 2004,
+              "entries": 481
+            },
+            {
+              "Season": 2005,
+              "entries": 482
+            },
+            {
+              "Season": 2006,
+              "entries": 410
+            },
+            {
+              "Season": 2007,
+              "entries": 415
+            },
+            {
+              "Season": 2008,
+              "entries": 435
+            },
+            {
+              "Season": 2009,
+              "entries": 382
+            },
+            {
+              "Season": 2010,
+              "entries": 328
+            },
+            {
+              "Season": 2011,
+              "entries": 361
+            },
+            {
+              "Season": 2012,
+              "entries": 421
+            },
+            {
+              "Season": 2013,
+              "entries": 452
+            },
+            {
+              "Season": 2014,
+              "entries": 487
+            },
+            {
+              "Season": 2015,
+              "entries": 381
+            },
+            {
+              "Season": 2016,
+              "entries": 452
+            },
+            {
+              "Season": 2017,
+              "entries": 506
+            },
+            {
+              "Season": 2018,
+              "entries": 456
+            },
+            {
+              "Season": 2019,
+              "entries": 433
+            },
+            {
+              "Season": 2020,
+              "entries": 282
+            },
+            {
+              "Season": 2021,
+              "entries": 463
+            },
+            {
+              "Season": 2022,
+              "entries": 443
+            },
+            {
+              "Season": 2023,
+              "entries": 393
+            },
+            {
+              "Season": 2024,
+              "entries": 441
+            },
+            {
+              "Season": 2025,
+              "entries": 393
+            },
+            {
+              "Season": 2026,
+              "entries": 461
+            },
+            {
+              "Season": 2027,
+              "entries": 116
+            }
+          ],
+          "input_membership": {
+            "rows": 75937,
+            "sha256": "af62922ec86fea131682367e88b83c19d74a3082d400dab11f4dda67d91e565a"
+          },
+          "input_sha256": "b9e33c68ac418d9b5c0ba4c5bb4f919828d2c8cebe8bd7f01820feee7ab5f43e",
+          "output_rows": 15461,
+          "output_sha256": "f9b7d922e3e4153b20a07d767e026508a38e4c8018b07806f61b7341f7d646b6",
+          "prior_checkpoint_sha256": null,
+          "prior_input_sha256": "380261b55a73cb46251a7af6bf2974d976a908f70b179f17688496da8d8fd88f",
+          "prior_output_sha256": "48dec927231359ae53af8cbdd6f242b0029edf1e3b71af8c643bcca4deb648ad"
+        }
+      ]
+    },
+    "L/sprint": {
+      "anchor": {
+        "input_membership": {
+          "rows": 75749,
+          "sha256": "4adaedfffb6741438b4393cb3aad975a9232af253719f7811dea755a97b4de31"
+        },
+        "input_sha256": "380261b55a73cb46251a7af6bf2974d976a908f70b179f17688496da8d8fd88f",
+        "output_sha256": "3c7b95fa39004882619f90668f6d3039dd0c8492565948f0a41df0593cc875ee",
+        "parity": {
+          "accepted_rows": 35063,
+          "authorized_additive_rows": 0,
+          "authorized_missing_rows": 0,
+          "authorized_modified_rows": 0,
+          "duplicate_accepted_keys": false,
+          "duplicate_generated_keys": false,
+          "generated_rows": 35063,
+          "maximum_absolute_rating_difference": 0.0,
+          "mismatch_examples": [],
+          "missing_examples": [],
+          "missing_rows": 0,
+          "rating_mismatches": 0,
+          "status": "passed",
+          "tolerance": 1e-09,
+          "unauthorized_missing_rows": 0,
+          "unauthorized_unexpected_examples": [],
+          "unauthorized_unexpected_rows": 0,
+          "unexpected_examples": [],
+          "unexpected_rows": 0,
+          "verification": "original_source_full_baseline"
+        }
+      },
+      "steps": [
+        {
+          "candidate_vintage_season_entries": [
+            {
+              "Season": 1983,
+              "entries": 8
+            },
+            {
+              "Season": 1984,
+              "entries": 61
+            },
+            {
+              "Season": 1985,
+              "entries": 47
+            },
+            {
+              "Season": 1986,
+              "entries": 34
+            },
+            {
+              "Season": 1987,
+              "entries": 46
+            },
+            {
+              "Season": 1988,
+              "entries": 144
+            },
+            {
+              "Season": 1989,
+              "entries": 197
+            },
+            {
+              "Season": 1990,
+              "entries": 195
+            },
+            {
+              "Season": 1991,
+              "entries": 344
+            },
+            {
+              "Season": 1992,
+              "entries": 398
+            },
+            {
+              "Season": 1993,
+              "entries": 497
+            },
+            {
+              "Season": 1994,
+              "entries": 585
+            },
+            {
+              "Season": 1995,
+              "entries": 473
+            },
+            {
+              "Season": 1996,
+              "entries": 566
+            },
+            {
+              "Season": 1997,
+              "entries": 783
+            },
+            {
+              "Season": 1998,
+              "entries": 737
+            },
+            {
+              "Season": 1999,
+              "entries": 652
+            },
+            {
+              "Season": 2000,
+              "entries": 643
+            },
+            {
+              "Season": 2001,
+              "entries": 894
+            },
+            {
+              "Season": 2002,
+              "entries": 682
+            },
+            {
+              "Season": 2003,
+              "entries": 704
+            },
+            {
+              "Season": 2004,
+              "entries": 828
+            },
+            {
+              "Season": 2005,
+              "entries": 978
+            },
+            {
+              "Season": 2006,
+              "entries": 912
+            },
+            {
+              "Season": 2007,
+              "entries": 882
+            },
+            {
+              "Season": 2008,
+              "entries": 850
+            },
+            {
+              "Season": 2009,
+              "entries": 913
+            },
+            {
+              "Season": 2010,
+              "entries": 968
+            },
+            {
+              "Season": 2011,
+              "entries": 851
+            },
+            {
+              "Season": 2012,
+              "entries": 888
+            },
+            {
+              "Season": 2013,
+              "entries": 970
+            },
+            {
+              "Season": 2014,
+              "entries": 915
+            },
+            {
+              "Season": 2015,
+              "entries": 918
+            },
+            {
+              "Season": 2016,
+              "entries": 849
+            },
+            {
+              "Season": 2017,
+              "entries": 884
+            },
+            {
+              "Season": 2018,
+              "entries": 847
+            },
+            {
+              "Season": 2019,
+              "entries": 874
+            },
+            {
+              "Season": 2020,
+              "entries": 805
+            },
+            {
+              "Season": 2021,
+              "entries": 1032
+            },
+            {
+              "Season": 2022,
+              "entries": 990
+            },
+            {
+              "Season": 2023,
+              "entries": 766
+            },
+            {
+              "Season": 2024,
+              "entries": 744
+            },
+            {
+              "Season": 2025,
+              "entries": 798
+            },
+            {
+              "Season": 2026,
+              "entries": 805
+            },
+            {
+              "Season": 2027,
+              "entries": 299
+            }
+          ],
+          "input_membership": {
+            "rows": 75937,
+            "sha256": "af62922ec86fea131682367e88b83c19d74a3082d400dab11f4dda67d91e565a"
+          },
+          "input_sha256": "b9e33c68ac418d9b5c0ba4c5bb4f919828d2c8cebe8bd7f01820feee7ab5f43e",
+          "output_rows": 35178,
+          "output_sha256": "a4cf294ef20e13d46f9557d81aecf5728c5a652c9dda19dbaaf27c48d3022df7",
+          "prior_checkpoint_sha256": null,
+          "prior_input_sha256": "380261b55a73cb46251a7af6bf2974d976a908f70b179f17688496da8d8fd88f",
+          "prior_output_sha256": "3c7b95fa39004882619f90668f6d3039dd0c8492565948f0a41df0593cc875ee"
+        }
+      ]
+    },
+    "M/individual": {
+      "anchor": {
+        "input_membership": {
+          "rows": 94347,
+          "sha256": "e399cc74c48da3118029e5746c997245454f494ee3e092d96589d632c4dd3b54"
+        },
+        "input_sha256": "12a1ca3dd1a879bc414205e065b0f2fc0c2003e948e877c90c217931c0603d4b",
+        "output_sha256": "3465504ed983276191b559953cf721235f87fe0e7de5bf943941f8bba53c60ff",
+        "parity": {
+          "accepted_rows": 28394,
+          "authorized_additive_rows": 0,
+          "authorized_missing_rows": 0,
+          "authorized_modified_rows": 0,
+          "duplicate_accepted_keys": false,
+          "duplicate_generated_keys": false,
+          "generated_rows": 28394,
+          "maximum_absolute_rating_difference": 0.0,
+          "mismatch_examples": [],
+          "missing_examples": [],
+          "missing_rows": 0,
+          "rating_mismatches": 0,
+          "status": "passed",
+          "tolerance": 1e-09,
+          "unauthorized_missing_rows": 0,
+          "unauthorized_unexpected_examples": [],
+          "unauthorized_unexpected_rows": 0,
+          "unexpected_examples": [],
+          "unexpected_rows": 0,
+          "verification": "original_source_full_baseline"
+        }
+      },
+      "steps": [
+        {
+          "candidate_vintage_season_entries": [
+            {
+              "Season": 1958,
+              "entries": 38
+            },
+            {
+              "Season": 1959,
+              "entries": 49
+            },
+            {
+              "Season": 1960,
+              "entries": 30
+            },
+            {
+              "Season": 1961,
+              "entries": 49
+            },
+            {
+              "Season": 1962,
+              "entries": 68
+            },
+            {
+              "Season": 1963,
+              "entries": 81
+            },
+            {
+              "Season": 1964,
+              "entries": 49
+            },
+            {
+              "Season": 1965,
+              "entries": 82
+            },
+            {
+              "Season": 1966,
+              "entries": 52
+            },
+            {
+              "Season": 1967,
+              "entries": 50
+            },
+            {
+              "Season": 1968,
+              "entries": 59
+            },
+            {
+              "Season": 1969,
+              "entries": 56
+            },
+            {
+              "Season": 1970,
+              "entries": 56
+            },
+            {
+              "Season": 1971,
+              "entries": 54
+            },
+            {
+              "Season": 1972,
+              "entries": 53
+            },
+            {
+              "Season": 1973,
+              "entries": 39
+            },
+            {
+              "Season": 1974,
+              "entries": 57
+            },
+            {
+              "Season": 1975,
+              "entries": 67
+            },
+            {
+              "Season": 1976,
+              "entries": 51
+            },
+            {
+              "Season": 1977,
+              "entries": 44
+            },
+            {
+              "Season": 1978,
+              "entries": 126
+            },
+            {
+              "Season": 1979,
+              "entries": 111
+            },
+            {
+              "Season": 1980,
+              "entries": 75
+            },
+            {
+              "Season": 1981,
+              "entries": 100
+            },
+            {
+              "Season": 1982,
+              "entries": 176
+            },
+            {
+              "Season": 1983,
+              "entries": 111
+            },
+            {
+              "Season": 1984,
+              "entries": 240
+            },
+            {
+              "Season": 1985,
+              "entries": 318
+            },
+            {
+              "Season": 1986,
+              "entries": 309
+            },
+            {
+              "Season": 1987,
+              "entries": 501
+            },
+            {
+              "Season": 1988,
+              "entries": 408
+            },
+            {
+              "Season": 1989,
+              "entries": 660
+            },
+            {
+              "Season": 1990,
+              "entries": 317
+            },
+            {
+              "Season": 1991,
+              "entries": 653
+            },
+            {
+              "Season": 1992,
+              "entries": 660
+            },
+            {
+              "Season": 1993,
+              "entries": 709
+            },
+            {
+              "Season": 1994,
+              "entries": 812
+            },
+            {
+              "Season": 1995,
+              "entries": 800
+            },
+            {
+              "Season": 1996,
+              "entries": 707
+            },
+            {
+              "Season": 1997,
+              "entries": 724
+            },
+            {
+              "Season": 1998,
+              "entries": 526
+            },
+            {
+              "Season": 1999,
+              "entries": 276
+            },
+            {
+              "Season": 2000,
+              "entries": 394
+            },
+            {
+              "Season": 2001,
+              "entries": 394
+            },
+            {
+              "Season": 2002,
+              "entries": 406
+            },
+            {
+              "Season": 2003,
+              "entries": 259
+            },
+            {
+              "Season": 2004,
+              "entries": 329
+            },
+            {
+              "Season": 2005,
+              "entries": 466
+            },
+            {
+              "Season": 2006,
+              "entries": 317
+            },
+            {
+              "Season": 2007,
+              "entries": 417
+            },
+            {
+              "Season": 2008,
+              "entries": 321
+            },
+            {
+              "Season": 2009,
+              "entries": 444
+            },
+            {
+              "Season": 2010,
+              "entries": 448
+            },
+            {
+              "Season": 2011,
+              "entries": 410
+            },
+            {
+              "Season": 2012,
+              "entries": 336
+            },
+            {
+              "Season": 2013,
+              "entries": 328
+            },
+            {
+              "Season": 2014,
+              "entries": 287
+            },
+            {
+              "Season": 2015,
+              "entries": 318
+            },
+            {
+              "Season": 2016,
+              "entries": 306
+            },
+            {
+              "Season": 2017,
+              "entries": 308
+            },
+            {
+              "Season": 2018,
+              "entries": 301
+            },
+            {
+              "Season": 2019,
+              "entries": 301
+            },
+            {
+              "Season": 2020,
+              "entries": 316
+            },
+            {
+              "Season": 2021,
+              "entries": 298
+            },
+            {
+              "Season": 2022,
+              "entries": 307
+            },
+            {
+              "Season": 2023,
+              "entries": 385
+            },
+            {
+              "Season": 2024,
+              "entries": 398
+            },
+            {
+              "Season": 2025,
+              "entries": 395
+            },
+            {
+              "Season": 2026,
+              "entries": 386
+            },
+            {
+              "Season": 2027,
+              "entries": 104
+            }
+          ],
+          "input_membership": {
+            "rows": 94536,
+            "sha256": "34b526cdd0005e2fc72f1f86a3e37694a37aab54d9488465af89c3bfba976809"
+          },
+          "input_sha256": "3097d9128504a4827d6362b00fb27fdd03619cc58d70576a6f0579359935f451",
+          "output_rows": 28394,
+          "output_sha256": "3465504ed983276191b559953cf721235f87fe0e7de5bf943941f8bba53c60ff",
+          "prior_checkpoint_sha256": null,
+          "prior_input_sha256": "12a1ca3dd1a879bc414205e065b0f2fc0c2003e948e877c90c217931c0603d4b",
+          "prior_output_sha256": "3465504ed983276191b559953cf721235f87fe0e7de5bf943941f8bba53c60ff"
+        }
+      ]
+    },
+    "M/mass_start": {
+      "anchor": {
+        "input_membership": {
+          "rows": 94347,
+          "sha256": "e399cc74c48da3118029e5746c997245454f494ee3e092d96589d632c4dd3b54"
+        },
+        "input_sha256": "12a1ca3dd1a879bc414205e065b0f2fc0c2003e948e877c90c217931c0603d4b",
+        "output_sha256": "1aa6421f87a4b94add328cfab7e12c5e8fe8f42109101720b492d8b540ca3c6b",
+        "parity": {
+          "accepted_rows": 5233,
+          "authorized_additive_rows": 0,
+          "authorized_missing_rows": 0,
+          "authorized_modified_rows": 0,
+          "duplicate_accepted_keys": false,
+          "duplicate_generated_keys": false,
+          "generated_rows": 5233,
+          "maximum_absolute_rating_difference": 0.0,
+          "mismatch_examples": [],
+          "missing_examples": [],
+          "missing_rows": 0,
+          "rating_mismatches": 0,
+          "status": "passed",
+          "tolerance": 1e-09,
+          "unauthorized_missing_rows": 0,
+          "unauthorized_unexpected_examples": [],
+          "unauthorized_unexpected_rows": 0,
+          "unexpected_examples": [],
+          "unexpected_rows": 0,
+          "verification": "original_source_full_baseline"
+        }
+      },
+      "steps": [
+        {
+          "candidate_vintage_season_entries": [
+            {
+              "Season": 1997,
+              "entries": 22
+            },
+            {
+              "Season": 1999,
+              "entries": 49
+            },
+            {
+              "Season": 2000,
+              "entries": 105
+            },
+            {
+              "Season": 2001,
+              "entries": 118
+            },
+            {
+              "Season": 2002,
+              "entries": 88
+            },
+            {
+              "Season": 2003,
+              "entries": 119
+            },
+            {
+              "Season": 2004,
+              "entries": 120
+            },
+            {
+              "Season": 2005,
+              "entries": 119
+            },
+            {
+              "Season": 2006,
+              "entries": 149
+            },
+            {
+              "Season": 2007,
+              "entries": 147
+            },
+            {
+              "Season": 2008,
+              "entries": 149
+            },
+            {
+              "Season": 2009,
+              "entries": 146
+            },
+            {
+              "Season": 2010,
+              "entries": 150
+            },
+            {
+              "Season": 2011,
+              "entries": 150
+            },
+            {
+              "Season": 2012,
+              "entries": 148
+            },
+            {
+              "Season": 2013,
+              "entries": 150
+            },
+            {
+              "Season": 2014,
+              "entries": 110
+            },
+            {
+              "Season": 2015,
+              "entries": 149
+            },
+            {
+              "Season": 2016,
+              "entries": 149
+            },
+            {
+              "Season": 2017,
+              "entries": 149
+            },
+            {
+              "Season": 2018,
+              "entries": 180
+            },
+            {
+              "Season": 2019,
+              "entries": 150
+            },
+            {
+              "Season": 2020,
+              "entries": 150
+            },
+            {
+              "Season": 2021,
+              "entries": 150
+            },
+            {
+              "Season": 2022,
+              "entries": 150
+            },
+            {
+              "Season": 2023,
+              "entries": 149
+            },
+            {
+              "Season": 2024,
+              "entries": 150
+            },
+            {
+              "Season": 2025,
+              "entries": 180
+            },
+            {
+              "Season": 2026,
+              "entries": 149
+            },
+            {
+              "Season": 2027,
+              "entries": 30
+            }
+          ],
+          "input_membership": {
+            "rows": 94536,
+            "sha256": "34b526cdd0005e2fc72f1f86a3e37694a37aab54d9488465af89c3bfba976809"
+          },
+          "input_sha256": "3097d9128504a4827d6362b00fb27fdd03619cc58d70576a6f0579359935f451",
+          "output_rows": 5293,
+          "output_sha256": "c1f0ff8de9aa816dcc8974e5c72ef6f127abc2e40e91baf797e775f9df11e436",
+          "prior_checkpoint_sha256": null,
+          "prior_input_sha256": "12a1ca3dd1a879bc414205e065b0f2fc0c2003e948e877c90c217931c0603d4b",
+          "prior_output_sha256": "1aa6421f87a4b94add328cfab7e12c5e8fe8f42109101720b492d8b540ca3c6b"
+        }
+      ]
+    },
+    "M/overall": {
+      "anchor": {
+        "input_membership": {
+          "rows": 94347,
+          "sha256": "e399cc74c48da3118029e5746c997245454f494ee3e092d96589d632c4dd3b54"
+        },
+        "input_sha256": "12a1ca3dd1a879bc414205e065b0f2fc0c2003e948e877c90c217931c0603d4b",
+        "output_sha256": "5f6a51feb846e88e293b78b202d5635e57603f5353f4c996ebd78358ba7c3062",
+        "parity": {
+          "accepted_rows": 82251,
+          "authorized_additive_rows": 0,
+          "authorized_missing_rows": 0,
+          "authorized_modified_rows": 0,
+          "duplicate_accepted_keys": false,
+          "duplicate_generated_keys": false,
+          "generated_rows": 82251,
+          "maximum_absolute_rating_difference": 0.0,
+          "mismatch_examples": [],
+          "missing_examples": [],
+          "missing_rows": 0,
+          "rating_mismatches": 0,
+          "status": "passed",
+          "tolerance": 1e-09,
+          "unauthorized_missing_rows": 0,
+          "unauthorized_unexpected_examples": [],
+          "unauthorized_unexpected_rows": 0,
+          "unexpected_examples": [],
+          "unexpected_rows": 0,
+          "verification": "original_source_full_baseline"
+        }
+      },
+      "steps": [
+        {
+          "candidate_vintage_season_entries": [
+            {
+              "Season": 1958,
+              "entries": 38
+            },
+            {
+              "Season": 1959,
+              "entries": 49
+            },
+            {
+              "Season": 1960,
+              "entries": 30
+            },
+            {
+              "Season": 1961,
+              "entries": 49
+            },
+            {
+              "Season": 1962,
+              "entries": 68
+            },
+            {
+              "Season": 1963,
+              "entries": 81
+            },
+            {
+              "Season": 1964,
+              "entries": 49
+            },
+            {
+              "Season": 1965,
+              "entries": 82
+            },
+            {
+              "Season": 1966,
+              "entries": 52
+            },
+            {
+              "Season": 1967,
+              "entries": 50
+            },
+            {
+              "Season": 1968,
+              "entries": 59
+            },
+            {
+              "Season": 1969,
+              "entries": 56
+            },
+            {
+              "Season": 1970,
+              "entries": 56
+            },
+            {
+              "Season": 1971,
+              "entries": 54
+            },
+            {
+              "Season": 1972,
+              "entries": 53
+            },
+            {
+              "Season": 1973,
+              "entries": 39
+            },
+            {
+              "Season": 1974,
+              "entries": 113
+            },
+            {
+              "Season": 1975,
+              "entries": 133
+            },
+            {
+              "Season": 1976,
+              "entries": 106
+            },
+            {
+              "Season": 1977,
+              "entries": 89
+            },
+            {
+              "Season": 1978,
+              "entries": 249
+            },
+            {
+              "Season": 1979,
+              "entries": 224
+            },
+            {
+              "Season": 1980,
+              "entries": 162
+            },
+            {
+              "Season": 1981,
+              "entries": 209
+            },
+            {
+              "Season": 1982,
+              "entries": 286
+            },
+            {
+              "Season": 1983,
+              "entries": 226
+            },
+            {
+              "Season": 1984,
+              "entries": 492
+            },
+            {
+              "Season": 1985,
+              "entries": 660
+            },
+            {
+              "Season": 1986,
+              "entries": 625
+            },
+            {
+              "Season": 1987,
+              "entries": 997
+            },
+            {
+              "Season": 1988,
+              "entries": 742
+            },
+            {
+              "Season": 1989,
+              "entries": 1162
+            },
+            {
+              "Season": 1990,
+              "entries": 651
+            },
+            {
+              "Season": 1991,
+              "entries": 1230
+            },
+            {
+              "Season": 1992,
+              "entries": 1296
+            },
+            {
+              "Season": 1993,
+              "entries": 1414
+            },
+            {
+              "Season": 1994,
+              "entries": 1590
+            },
+            {
+              "Season": 1995,
+              "entries": 1471
+            },
+            {
+              "Season": 1996,
+              "entries": 1419
+            },
+            {
+              "Season": 1997,
+              "entries": 1903
+            },
+            {
+              "Season": 1998,
+              "entries": 1538
+            },
+            {
+              "Season": 1999,
+              "entries": 1615
+            },
+            {
+              "Season": 2000,
+              "entries": 1760
+            },
+            {
+              "Season": 2001,
+              "entries": 1940
+            },
+            {
+              "Season": 2002,
+              "entries": 1759
+            },
+            {
+              "Season": 2003,
+              "entries": 1596
+            },
+            {
+              "Season": 2004,
+              "entries": 1915
+            },
+            {
+              "Season": 2005,
+              "entries": 2207
+            },
+            {
+              "Season": 2006,
+              "entries": 1960
+            },
+            {
+              "Season": 2007,
+              "entries": 2075
+            },
+            {
+              "Season": 2008,
+              "entries": 1882
+            },
+            {
+              "Season": 2009,
+              "entries": 2084
+            },
+            {
+              "Season": 2010,
+              "entries": 2072
+            },
+            {
+              "Season": 2011,
+              "entries": 1908
+            },
+            {
+              "Season": 2012,
+              "entries": 1931
+            },
+            {
+              "Season": 2013,
+              "entries": 1974
+            },
+            {
+              "Season": 2014,
+              "entries": 1836
+            },
+            {
+              "Season": 2015,
+              "entries": 1878
+            },
+            {
+              "Season": 2016,
+              "entries": 1789
+            },
+            {
+              "Season": 2017,
+              "entries": 1898
+            },
+            {
+              "Season": 2018,
+              "entries": 1842
+            },
+            {
+              "Season": 2019,
+              "entries": 1836
+            },
+            {
+              "Season": 2020,
+              "entries": 1600
+            },
+            {
+              "Season": 2021,
+              "entries": 1955
+            },
+            {
+              "Season": 2022,
+              "entries": 1944
+            },
+            {
+              "Season": 2023,
+              "entries": 1792
+            },
+            {
+              "Season": 2024,
+              "entries": 1783
+            },
+            {
+              "Season": 2025,
+              "entries": 1788
+            },
+            {
+              "Season": 2026,
+              "entries": 1817
+            },
+            {
+              "Season": 2027,
+              "entries": 569
+            }
+          ],
+          "input_membership": {
+            "rows": 94536,
+            "sha256": "34b526cdd0005e2fc72f1f86a3e37694a37aab54d9488465af89c3bfba976809"
+          },
+          "input_sha256": "3097d9128504a4827d6362b00fb27fdd03619cc58d70576a6f0579359935f451",
+          "output_rows": 82450,
+          "output_sha256": "678d375c31294d8df3b76e4520cc6113be84bc243cc49f65a552de494ebe57e7",
+          "prior_checkpoint_sha256": null,
+          "prior_input_sha256": "12a1ca3dd1a879bc414205e065b0f2fc0c2003e948e877c90c217931c0603d4b",
+          "prior_output_sha256": "5f6a51feb846e88e293b78b202d5635e57603f5353f4c996ebd78358ba7c3062"
+        }
+      ]
+    },
+    "M/pursuit": {
+      "anchor": {
+        "input_membership": {
+          "rows": 94347,
+          "sha256": "e399cc74c48da3118029e5746c997245454f494ee3e092d96589d632c4dd3b54"
+        },
+        "input_sha256": "12a1ca3dd1a879bc414205e065b0f2fc0c2003e948e877c90c217931c0603d4b",
+        "output_sha256": "2e17615d780692e2db24a4cba6fb81d9b48a39b7bfcc40fd322c1ae055724372",
+        "parity": {
+          "accepted_rows": 16093,
+          "authorized_additive_rows": 0,
+          "authorized_missing_rows": 0,
+          "authorized_modified_rows": 0,
+          "duplicate_accepted_keys": false,
+          "duplicate_generated_keys": false,
+          "generated_rows": 16093,
+          "maximum_absolute_rating_difference": 0.0,
+          "mismatch_examples": [],
+          "missing_examples": [],
+          "missing_rows": 0,
+          "rating_mismatches": 0,
+          "status": "passed",
+          "tolerance": 1e-09,
+          "unauthorized_missing_rows": 0,
+          "unauthorized_unexpected_examples": [],
+          "unauthorized_unexpected_rows": 0,
+          "unexpected_examples": [],
+          "unexpected_rows": 0,
+          "verification": "original_source_full_baseline"
+        }
+      },
+      "steps": [
+        {
+          "candidate_vintage_season_entries": [
+            {
+              "Season": 1997,
+              "entries": 214
+            },
+            {
+              "Season": 1998,
+              "entries": 155
+            },
+            {
+              "Season": 1999,
+              "entries": 499
+            },
+            {
+              "Season": 2000,
+              "entries": 493
+            },
+            {
+              "Season": 2001,
+              "entries": 399
+            },
+            {
+              "Season": 2002,
+              "entries": 470
+            },
+            {
+              "Season": 2003,
+              "entries": 375
+            },
+            {
+              "Season": 2004,
+              "entries": 477
+            },
+            {
+              "Season": 2005,
+              "entries": 489
+            },
+            {
+              "Season": 2006,
+              "entries": 432
+            },
+            {
+              "Season": 2007,
+              "entries": 441
+            },
+            {
+              "Season": 2008,
+              "entries": 449
+            },
+            {
+              "Season": 2009,
+              "entries": 399
+            },
+            {
+              "Season": 2010,
+              "entries": 345
+            },
+            {
+              "Season": 2011,
+              "entries": 399
+            },
+            {
+              "Season": 2012,
+              "entries": 444
+            },
+            {
+              "Season": 2013,
+              "entries": 459
+            },
+            {
+              "Season": 2014,
+              "entries": 504
+            },
+            {
+              "Season": 2015,
+              "entries": 398
+            },
+            {
+              "Season": 2016,
+              "entries": 451
+            },
+            {
+              "Season": 2017,
+              "entries": 510
+            },
+            {
+              "Season": 2018,
+              "entries": 457
+            },
+            {
+              "Season": 2019,
+              "entries": 445
+            },
+            {
+              "Season": 2020,
+              "entries": 285
+            },
+            {
+              "Season": 2021,
+              "entries": 471
+            },
+            {
+              "Season": 2022,
+              "entries": 460
+            },
+            {
+              "Season": 2023,
+              "entries": 452
+            },
+            {
+              "Season": 2024,
+              "entries": 446
+            },
+            {
+              "Season": 2025,
+              "entries": 396
+            },
+            {
+              "Season": 2026,
+              "entries": 457
+            },
+            {
+              "Season": 2027,
+              "entries": 119
+            }
+          ],
+          "input_membership": {
+            "rows": 94536,
+            "sha256": "34b526cdd0005e2fc72f1f86a3e37694a37aab54d9488465af89c3bfba976809"
+          },
+          "input_sha256": "3097d9128504a4827d6362b00fb27fdd03619cc58d70576a6f0579359935f451",
+          "output_rows": 16162,
+          "output_sha256": "56cbc32453a1b766a20d4133c9bc39e19768c78c2a7d1694d6186765c07aee57",
+          "prior_checkpoint_sha256": null,
+          "prior_input_sha256": "12a1ca3dd1a879bc414205e065b0f2fc0c2003e948e877c90c217931c0603d4b",
+          "prior_output_sha256": "2e17615d780692e2db24a4cba6fb81d9b48a39b7bfcc40fd322c1ae055724372"
+        }
+      ]
+    },
+    "M/sprint": {
+      "anchor": {
+        "input_membership": {
+          "rows": 94347,
+          "sha256": "e399cc74c48da3118029e5746c997245454f494ee3e092d96589d632c4dd3b54"
+        },
+        "input_sha256": "12a1ca3dd1a879bc414205e065b0f2fc0c2003e948e877c90c217931c0603d4b",
+        "output_sha256": "c89681e45c7f49f02f2d48fdbe1ea66bc00ac48a67f4427c23ec88a82f9adbd7",
+        "parity": {
+          "accepted_rows": 44350,
+          "authorized_additive_rows": 0,
+          "authorized_missing_rows": 0,
+          "authorized_modified_rows": 0,
+          "duplicate_accepted_keys": false,
+          "duplicate_generated_keys": false,
+          "generated_rows": 44350,
+          "maximum_absolute_rating_difference": 0.0,
+          "mismatch_examples": [],
+          "missing_examples": [],
+          "missing_rows": 0,
+          "rating_mismatches": 0,
+          "status": "passed",
+          "tolerance": 1e-09,
+          "unauthorized_missing_rows": 0,
+          "unauthorized_unexpected_examples": [],
+          "unauthorized_unexpected_rows": 0,
+          "unexpected_examples": [],
+          "unexpected_rows": 0,
+          "verification": "original_source_full_baseline"
+        }
+      },
+      "steps": [
+        {
+          "candidate_vintage_season_entries": [
+            {
+              "Season": 1974,
+              "entries": 56
+            },
+            {
+              "Season": 1975,
+              "entries": 66
+            },
+            {
+              "Season": 1976,
+              "entries": 55
+            },
+            {
+              "Season": 1977,
+              "entries": 45
+            },
+            {
+              "Season": 1978,
+              "entries": 123
+            },
+            {
+              "Season": 1979,
+              "entries": 113
+            },
+            {
+              "Season": 1980,
+              "entries": 87
+            },
+            {
+              "Season": 1981,
+              "entries": 109
+            },
+            {
+              "Season": 1982,
+              "entries": 110
+            },
+            {
+              "Season": 1983,
+              "entries": 115
+            },
+            {
+              "Season": 1984,
+              "entries": 252
+            },
+            {
+              "Season": 1985,
+              "entries": 342
+            },
+            {
+              "Season": 1986,
+              "entries": 316
+            },
+            {
+              "Season": 1987,
+              "entries": 496
+            },
+            {
+              "Season": 1988,
+              "entries": 334
+            },
+            {
+              "Season": 1989,
+              "entries": 502
+            },
+            {
+              "Season": 1990,
+              "entries": 334
+            },
+            {
+              "Season": 1991,
+              "entries": 577
+            },
+            {
+              "Season": 1992,
+              "entries": 636
+            },
+            {
+              "Season": 1993,
+              "entries": 705
+            },
+            {
+              "Season": 1994,
+              "entries": 778
+            },
+            {
+              "Season": 1995,
+              "entries": 671
+            },
+            {
+              "Season": 1996,
+              "entries": 712
+            },
+            {
+              "Season": 1997,
+              "entries": 943
+            },
+            {
+              "Season": 1998,
+              "entries": 857
+            },
+            {
+              "Season": 1999,
+              "entries": 791
+            },
+            {
+              "Season": 2000,
+              "entries": 768
+            },
+            {
+              "Season": 2001,
+              "entries": 1029
+            },
+            {
+              "Season": 2002,
+              "entries": 795
+            },
+            {
+              "Season": 2003,
+              "entries": 843
+            },
+            {
+              "Season": 2004,
+              "entries": 989
+            },
+            {
+              "Season": 2005,
+              "entries": 1133
+            },
+            {
+              "Season": 2006,
+              "entries": 1062
+            },
+            {
+              "Season": 2007,
+              "entries": 1070
+            },
+            {
+              "Season": 2008,
+              "entries": 963
+            },
+            {
+              "Season": 2009,
+              "entries": 1095
+            },
+            {
+              "Season": 2010,
+              "entries": 1129
+            },
+            {
+              "Season": 2011,
+              "entries": 949
+            },
+            {
+              "Season": 2012,
+              "entries": 1003
+            },
+            {
+              "Season": 2013,
+              "entries": 1037
+            },
+            {
+              "Season": 2014,
+              "entries": 935
+            },
+            {
+              "Season": 2015,
+              "entries": 1013
+            },
+            {
+              "Season": 2016,
+              "entries": 883
+            },
+            {
+              "Season": 2017,
+              "entries": 931
+            },
+            {
+              "Season": 2018,
+              "entries": 904
+            },
+            {
+              "Season": 2019,
+              "entries": 940
+            },
+            {
+              "Season": 2020,
+              "entries": 849
+            },
+            {
+              "Season": 2021,
+              "entries": 1036
+            },
+            {
+              "Season": 2022,
+              "entries": 1027
+            },
+            {
+              "Season": 2023,
+              "entries": 806
+            },
+            {
+              "Season": 2024,
+              "entries": 789
+            },
+            {
+              "Season": 2025,
+              "entries": 817
+            },
+            {
+              "Season": 2026,
+              "entries": 825
+            },
+            {
+              "Season": 2027,
+              "entries": 316
+            }
+          ],
+          "input_membership": {
+            "rows": 94536,
+            "sha256": "34b526cdd0005e2fc72f1f86a3e37694a37aab54d9488465af89c3bfba976809"
+          },
+          "input_sha256": "3097d9128504a4827d6362b00fb27fdd03619cc58d70576a6f0579359935f451",
+          "output_rows": 44461,
+          "output_sha256": "a9419eaaeb7de7cf6aadb3bf316eef49d1791cac412159a4893adc7251189fe7",
+          "prior_checkpoint_sha256": null,
+          "prior_input_sha256": "12a1ca3dd1a879bc414205e065b0f2fc0c2003e948e877c90c217931c0603d4b",
+          "prior_output_sha256": "c89681e45c7f49f02f2d48fdbe1ea66bc00ac48a67f4427c23ec88a82f9adbd7"
+        }
+      ]
+    }
+  }
+}
