@@ -26,6 +26,12 @@ ACCEPTED_FILES = (
 )
 
 
+def accepted_files(event: dict[str, str]) -> tuple[str, ...]:
+    if event.get("event_kind") == "team" and event.get("sex") == "Mixed":
+        return (*ACCEPTED_FILES, "mixed_team_chrono.csv")
+    return ACCEPTED_FILES
+
+
 def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -96,7 +102,8 @@ def _aggregate_rows(path: Path) -> list[dict[str, str]]:
 
 
 def _validate_aggregate_candidate(
-    path: Path, accepted_path: Path, expected_new_teams: int, event_sex: str
+    path: Path, accepted_path: Path, expected_new_teams: int, event_sex: str,
+    *, expected_team_size: int | None = None,
 ) -> None:
     rows = _aggregate_rows(path)
     accepted_by_key = {
@@ -129,6 +136,7 @@ def _validate_aggregate_candidate(
             or int(row["TeamSize"]) != len(members)
             or len(members) < 2 or len(set(members)) != len(members)
             or len(names) != len(members)
+            or (expected_team_size is not None and len(members) != expected_team_size)
         ):
             raise PromotionError(f"{path}:{number}: invalid team")
         seen.add(key)
@@ -137,11 +145,12 @@ def _validate_aggregate_candidate(
 def _validate_candidate_set(
     report: dict[str, Any], report_dir: Path, accepted_dir: Path
 ) -> tuple[dict[str, Path], dict[str, str], dict[str, str]]:
+    files = accepted_files(report.get("event", {}))
     outputs = report.get("outputs")
     baselines = report.get("accepted_before")
-    if not isinstance(outputs, dict) or set(outputs) != set(ACCEPTED_FILES):
+    if not isinstance(outputs, dict) or set(outputs) != set(files):
         raise PromotionError("promotion report has incomplete outputs")
-    if not isinstance(baselines, dict) or set(baselines) != set(ACCEPTED_FILES):
+    if not isinstance(baselines, dict) or set(baselines) != set(files):
         raise PromotionError("promotion report has incomplete accepted baseline")
     members = report.get("mapped_member_rows")
     teams = report.get("mapped_team_rows")
@@ -150,13 +159,22 @@ def _validate_candidate_set(
     if (
         not isinstance(members, int) or not isinstance(teams, int)
         or not isinstance(event, dict) or not isinstance(row_deltas, dict)
-        or set(row_deltas) != set(ACCEPTED_FILES)
+        or set(row_deltas) != set(files)
         or any(not isinstance(value, int) or value < 0 for value in row_deltas.values())
     ):
         raise PromotionError("promotion report has invalid member/team counts")
     event_kind = event.get("event_kind")
     event_sex = event.get("sex")
-    if event_kind == "team_sprint" and event_sex == "Mixed":
+    if event_kind == "team" and event_sex == "Mixed":
+        if teams <= 0 or members != teams * 4:
+            raise PromotionError("promotion report has invalid four-member mixed-team counts")
+        if (not teams * 2 <= row_deltas["men_chrono.csv"] <= teams * 4
+            or not teams * 2 <= row_deltas["ladies_chrono.csv"] <= teams * 4
+            or row_deltas["men_team_chrono.csv"] != 0
+            or row_deltas["team_sprint_chrono.csv"] != 0
+            or row_deltas["mixed_team_chrono.csv"] != teams):
+            raise PromotionError("four-member mixed-team row deltas do not match mapped teams")
+    elif event_kind == "team_sprint" and event_sex == "Mixed":
         if members != teams * 2:
             raise PromotionError("promotion report has invalid mixed-team counts")
         if (
@@ -197,7 +215,7 @@ def _validate_candidate_set(
     candidate_hashes: dict[str, str] = {}
     baseline_hashes: dict[str, str] = {}
     baseline_rows: dict[str, int] = {}
-    for name in ACCEPTED_FILES:
+    for name in files:
         candidate = report_dir / name
         accepted = accepted_dir / name
         output = outputs[name]
@@ -222,9 +240,12 @@ def _validate_candidate_set(
     for name, expected_delta in row_deltas.items():
         if _rows(candidates[name]) != baseline_rows[name] + expected_delta:
             raise PromotionError(f"{name} row delta does not match mapped event")
-    for name in ("men_team_chrono.csv", "team_sprint_chrono.csv"):
+    for name in files:
+        if name in {"men_chrono.csv", "ladies_chrono.csv"}:
+            continue
         _validate_aggregate_candidate(
-            candidates[name], accepted_dir / name, row_deltas[name], str(event_sex)
+            candidates[name], accepted_dir / name, row_deltas[name], str(event_sex),
+            expected_team_size=4 if name == "mixed_team_chrono.csv" else None,
         )
     return candidates, candidate_hashes, baseline_hashes
 
@@ -246,7 +267,8 @@ def apply_promotion(
         raise PromotionError("backup root cannot be inside accepted data")
     if accepted_dir in receipt_path.parents:
         raise PromotionError("receipt cannot be inside accepted data")
-    accepted_paths = {name: accepted_dir / name for name in ACCEPTED_FILES}
+    files = accepted_files(report.get("event", {}))
+    accepted_paths = {name: accepted_dir / name for name in files}
     candidates, candidate_hashes, baseline_hashes = _validate_candidate_set(
         report, promotion_report.parent, accepted_dir
     )
@@ -260,7 +282,7 @@ def apply_promotion(
         if {name: _sha(path) for name, path in accepted_paths.items()} != baseline_hashes:
             raise PromotionError("accepted histories changed while acquiring the lock")
         backup_dir.mkdir(parents=True, exist_ok=False)
-        backups = {name: backup_dir / name for name in ACCEPTED_FILES}
+        backups = {name: backup_dir / name for name in files}
         for name, accepted in accepted_paths.items():
             _copy_and_sync(accepted, backups[name])
 

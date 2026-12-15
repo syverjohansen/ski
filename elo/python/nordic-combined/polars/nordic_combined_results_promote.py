@@ -94,11 +94,19 @@ def _validate_inputs(report: dict[str, object], sources: list[Path]) -> dict[str
     return observed
 
 
+def replay_files(event: dict[str, str]) -> dict[str, str]:
+    files = dict(REPLAY_FILES)
+    if event.get("event_kind") == "team" and event.get("sex") == "Mixed":
+        files["candidate_mixed_team_chrono.csv"] = "mixed_team_chrono.csv"
+    return files
+
+
 def _validate_replay_outputs(report: dict[str, object], replay_dir: Path) -> None:
+    files = replay_files(report.get("event", {}))
     evidence = report.get("outputs")
-    if not isinstance(evidence, dict) or set(evidence) != set(REPLAY_FILES):
+    if not isinstance(evidence, dict) or set(evidence) != set(files):
         raise PromotionError("replay report has incomplete output evidence")
-    for filename in REPLAY_FILES:
+    for filename in files:
         receipt = evidence[filename]
         path = replay_dir / filename
         if not isinstance(receipt, dict):
@@ -133,8 +141,8 @@ def _validate_mapped(mapped_results: Path, season: int) -> tuple[int, int, dict[
             if len(members) < 2 or orders != list(range(1, len(members) + 1)):
                 raise PromotionError(f"team {key} has invalid member order")
             sexes = Counter(row["canonical_sex"] for row in members)
-            if event["sex"] == "Mixed" and sexes != Counter({"M": 1, "L": 1}):
-                raise PromotionError(f"mixed team {key} is not one man and one woman")
+            if event["sex"] == "Mixed" and sexes != Counter({"M": 2, "L": 2} if event["event_kind"] == "team" else {"M": 1, "L": 1}):
+                raise PromotionError(f"mixed team {key} has the wrong mixed roster")
             if event["sex"] != "Mixed" and set(sexes) != {event["sex"]}:
                 raise PromotionError(f"team {key} contains an athlete of the wrong sex")
     return len(rows), len(teams), event
@@ -161,7 +169,8 @@ def _validate_candidates(
     if event["event_kind"] == "individual":
         return
     aggregate_file = (
-        "men_team_chrono.csv" if event["event_kind"] == "team"
+        "mixed_team_chrono.csv" if event["event_kind"] == "team" and event["sex"] == "Mixed"
+        else "men_team_chrono.csv" if event["event_kind"] == "team"
         else "team_sprint_chrono.csv"
     )
     team_rows = _read(candidate_dir / aggregate_file)
@@ -200,12 +209,15 @@ def build_promotion_candidate(
     expected_season: int, output_dir: Path,
     men_reference_history: Path | None = None,
     ladies_reference_history: Path | None = None,
+    mixed_team_history: Path | None = None,
 ) -> dict[str, object]:
     replay_report = replay_report.expanduser().resolve()
     replay_dir = replay_report.parent
     accepted_sources = [
         men_history, ladies_history, team_history, team_sprint_history,
     ]
+    if mixed_team_history is not None:
+        accepted_sources.append(mixed_team_history)
     reference_sources = [
         *(
             path
@@ -218,6 +230,9 @@ def build_promotion_candidate(
     report = _load_report(replay_report, expected_report_sha256)
     if report.get("season") != expected_season:
         raise PromotionError("replay season does not match approved candidate season")
+    files = replay_files(report.get("event", {}))
+    if ("mixed_team_chrono.csv" in files.values()) != (mixed_team_history is not None):
+        raise PromotionError("mixed Team requires its explicit accepted mixed-team history only")
     before = _validate_inputs(report, sources)
     _validate_replay_outputs(report, replay_dir)
     members, teams, event = _validate_mapped(mapped_results, expected_season)
@@ -226,7 +241,7 @@ def build_promotion_candidate(
     if report.get("event") != event:
         raise PromotionError("replay event identity does not match mapped evidence")
     row_deltas = report.get("row_deltas")
-    if not isinstance(row_deltas, dict) or set(row_deltas) != set(REPLAY_FILES.values()):
+    if not isinstance(row_deltas, dict) or set(row_deltas) != set(files.values()):
         raise PromotionError("replay report has incomplete row deltas")
 
     output_dir.parent.mkdir(parents=True, exist_ok=True)
@@ -238,6 +253,7 @@ def build_promotion_candidate(
                 mapped_results=mapped_results, men_history=men_history,
                 ladies_history=ladies_history, team_history=team_history,
                 team_sprint_history=team_sprint_history,
+                mixed_team_history=mixed_team_history,
                 men_reference_history=men_reference_history,
                 ladies_reference_history=ladies_reference_history,
                 season=expected_season, output_dir=fresh,
@@ -246,7 +262,7 @@ def build_promotion_candidate(
             raise PromotionError(f"fresh replay failed: {exc}") from exc
         if fresh_report["inserted_member_rows"] != members or fresh_report["inserted_team_rows"] != teams:
             raise PromotionError("fresh replay insertion counts changed")
-        for replay_name, accepted_name in REPLAY_FILES.items():
+        for replay_name, accepted_name in files.items():
             original = replay_dir / replay_name
             regenerated = fresh / replay_name
             if _sha(original) != _sha(regenerated):
@@ -283,7 +299,7 @@ def build_promotion_candidate(
             },
             "outputs": {
                 name: {"file": name, "rows": _rows(staging / name), "sha256": _sha(staging / name)}
-                for name in REPLAY_FILES.values()
+                for name in files.values()
             },
         }
         shutil.rmtree(fresh)
@@ -308,6 +324,7 @@ def main() -> int:
         "--team-history", type=Path,
         default=Path("relay/excel365/men_team_chrono.csv"),
     )
+    parser.add_argument("--mixed-team-history", type=Path)
     parser.add_argument("--team-sprint-history", required=True, type=Path)
     parser.add_argument("--expected-season", required=True, type=int)
     parser.add_argument("--output-dir", required=True, type=Path)

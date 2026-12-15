@@ -9,6 +9,7 @@ import hashlib
 import io
 import json
 import math
+import shutil
 import tempfile
 from collections import Counter, defaultdict
 from datetime import date, datetime
@@ -53,7 +54,7 @@ def mapped_event(rows: list[dict[str, str]], season: int) -> dict[str, str]:
                 raise ReplayError("individual result contains an athlete of the wrong sex")
             if any(row.get(field, "").strip() for field in ("team_name", "team_nation", "member_order")):
                 raise ReplayError("individual result contains team-member metadata")
-    elif event_kind == "team" and sex == "M":
+    elif event_kind == "team" and sex in {"M", "Mixed"}:
         if race_type != "Team":
             raise ReplayError(f"team event has race type {race_type!r}")
     elif event_kind == "team_sprint" and sex in {"M", "Mixed"}:
@@ -61,16 +62,41 @@ def mapped_event(rows: list[dict[str, str]], season: int) -> dict[str, str]:
             raise ReplayError(f"team-sprint event has race type {race_type!r}")
     else:
         raise ReplayError(
-            "supported events are individual races, men's teams, and men's or mixed team sprints"
+            "supported events are individual races, men's or mixed teams, and men's or mixed team sprints"
         )
     if event_kind in {"team", "team_sprint"}:
         for row in rows:
             if any(not row.get(field, "").strip() for field in ("team_name", "team_nation", "member_order")):
                 raise ReplayError("team result is missing team-member metadata")
+    if event_kind in {"team", "team_sprint"} and sex == "Mixed":
+        validate_team_members(rows, event_kind, sex)
     return {
         "date": event_date, "sex": sex, "event_kind": event_kind, "race": race,
         "race_type": race_type, "championship": championship,
     }
+
+
+def validate_team_members(rows: list[dict[str, str]], kind: str, sex: str) -> None:
+    """Mixed Team is four athletes; Mixed Team Sprint is two, never interchangeable."""
+    teams = defaultdict(list)
+    seen = set()
+    for row in rows:
+        actor = (row.get("canonical_sex"), row.get("canonical_athlete_id"))
+        if not actor[1] or actor[0] not in {"M", "L"} or actor in seen:
+            raise ReplayError("missing, invalid or duplicate team athlete")
+        seen.add(actor)
+        teams[(row["place"], row["team_name"], row["team_nation"])].append(row)
+    for key, members in teams.items():
+        size = 4 if kind == "team" else 2
+        if sorted(int(row["member_order"]) for row in members) != list(range(1, size + 1)):
+            raise ReplayError(f"team {key} must contain exactly {size} ordered members")
+        sexes = Counter(row["canonical_sex"] for row in members)
+        expected = Counter({"M": size // 2, "L": size // 2}) if sex == "Mixed" else Counter({sex: size})
+        if sexes != expected:
+            raise ReplayError(f"team {key} has invalid member sexes")
+        # MemberIDs is the existing untyped aggregate column; reject a lossy encoding.
+        if len({row["canonical_athlete_id"] for row in members}) != size:
+            raise ReplayError(f"team {key} has overlapping male/female numeric IDs")
 
 
 def _read(path: Path) -> tuple[list[str], list[dict[str, str]]]:
@@ -242,10 +268,10 @@ def aggregate_team_event(
     men_candidate: list[dict[str, object]], ladies_candidate: list[dict[str, object]],
     *, fields: list[str], season: int, event_kind: str,
 ) -> list[dict[str, object]]:
-    mapped_keys = {(row["date"], row["canonical_athlete_id"]) for row in mapped}
-    candidate_lookup: dict[tuple[str, str], dict[str, object]] = {}
+    mapped_keys = {(row["date"], row["canonical_sex"], row["canonical_athlete_id"]) for row in mapped}
+    candidate_lookup: dict[tuple[str, str, str], dict[str, object]] = {}
     for row in [*men_candidate, *ladies_candidate]:
-        key = (str(row["Date"]), str(row["ID"]))
+        key = (str(row["Date"]), str(row["Sex"]), str(row["ID"]))
         if key not in mapped_keys or str(row["Season"]) != str(season) or row["Race"] == "0":
             continue
         if key in candidate_lookup:
@@ -257,6 +283,8 @@ def aggregate_team_event(
     if candidate_lookup.keys() != mapped_keys:
         missing = sorted(mapped_keys - candidate_lookup.keys())
         raise ReplayError(f"missing replayed team members: {missing}")
+    if mapped[0]["sex"] == "Mixed":
+        validate_team_members(mapped, event_kind, "Mixed")
     teams: dict[tuple[int, str, str], list[dict[str, str]]] = defaultdict(list)
     for row in mapped:
         teams[(int(row["place"]), row["team_name"], row["team_nation"])].append(row)
@@ -267,12 +295,12 @@ def aggregate_team_event(
             raise ReplayError(f"team {team_name} has invalid member order")
         event_sex = members[0]["sex"]
         member_sexes = [row["canonical_sex"] for row in members]
-        if event_sex == "Mixed" and Counter(member_sexes) != Counter({"M": 1, "L": 1}):
-            raise ReplayError(f"mixed team {team_name} is not one man and one woman")
+        if event_sex == "Mixed" and Counter(member_sexes) != Counter({"M": 2, "L": 2} if event_kind == "team" else {"M": 1, "L": 1}):
+            raise ReplayError(f"mixed team {team_name} has the wrong mixed roster")
         if event_sex != "Mixed" and any(value != event_sex for value in member_sexes):
             raise ReplayError(f"team {team_name} contains an athlete of the wrong sex")
         ordered = sorted(members, key=lambda item: int(item["member_order"]))
-        athlete_rows = [candidate_lookup[(row["date"], row["canonical_athlete_id"])] for row in ordered]
+        athlete_rows = [candidate_lookup[(row["date"], row["canonical_sex"], row["canonical_athlete_id"])] for row in ordered]
         if len({str(row["Nation"]) for row in athlete_rows}) != 1:
             raise ReplayError(f"team {team_name} has conflicting canonical nations")
         first = members[0]
@@ -318,6 +346,7 @@ def run_replay(
     team_history: Path, team_sprint_history: Path, season: int, output_dir: Path,
     men_reference_history: Path | None = None,
     ladies_reference_history: Path | None = None,
+    mixed_team_history: Path | None = None,
 ) -> dict[str, object]:
     sources = [
         mapped_results, men_history, ladies_history, team_history, team_sprint_history,
@@ -327,6 +356,8 @@ def run_replay(
             if path is not None
         ),
     ]
+    if mixed_team_history is not None:
+        sources.append(mixed_team_history)
     before = {path: _sha(path) for path in sources}
     resolved = output_dir.resolve()
     if any(path.resolve().parent == resolved or path.resolve().parent in resolved.parents for path in sources):
@@ -335,6 +366,9 @@ def run_replay(
     if not mapped or any(not row.get("canonical_athlete_id") for row in mapped):
         raise ReplayError("mapped results are empty or unresolved")
     event = mapped_event(mapped, season)
+    mixed_event = event["event_kind"] == "team" and event["sex"] == "Mixed"
+    if mixed_event != (mixed_team_history is not None):
+        raise ReplayError("mixed Team requires its explicit accepted mixed-team history only")
     men_fields, men = _read(men_history); ladies_fields, ladies = _read(ladies_history)
     men_reference = _read(men_reference_history)[1] if men_reference_history else []
     ladies_reference = _read(ladies_reference_history)[1] if ladies_reference_history else []
@@ -352,7 +386,7 @@ def run_replay(
             teams, mapped, men_candidate, ladies_candidate,
             fields=team_fields, season=season, event_kind="team",
         )
-        if event["event_kind"] == "team"
+        if event["event_kind"] == "team" and not mixed_event
         else list(teams)
     )
     sprint_candidate = (
@@ -369,14 +403,26 @@ def run_replay(
         "candidate_men_team_chrono.csv": (team_fields, team_candidate),
         "candidate_team_sprint_chrono.csv": (sprint_fields, sprint_candidate),
     }
+    mixed_delta = 0
+    if mixed_event:
+        mixed_fields, mixed = _read(mixed_team_history)
+        mixed_candidate = aggregate_team_event(mixed, mapped, men_candidate, ladies_candidate,
+            fields=mixed_fields, season=season, event_kind="team")
+        outputs["candidate_mixed_team_chrono.csv"] = (mixed_fields, mixed_candidate)
+        mixed_delta = len(mixed_candidate) - len(mixed)
     for name, (fields, rows) in outputs.items(): _atomic_csv(output_dir / name, fields, rows)
+    # Keep unrelated aggregate files byte-exact, including their original CSV encoding.
+    if event["event_kind"] != "team" or mixed_event:
+        shutil.copyfile(team_history, output_dir / "candidate_men_team_chrono.csv")
+    if event["event_kind"] != "team_sprint":
+        shutil.copyfile(team_sprint_history, output_dir / "candidate_team_sprint_chrono.csv")
     if before != {path: _sha(path) for path in sources}:
         raise ReplayError("an accepted input changed during replay")
     report = {
         "schema_version": "nordicnumbers.nordic-combined-results-replay/v1",
         "season": season, "event": event, "inserted_member_rows": len(mapped),
         "inserted_team_rows": (
-            len(team_candidate) - len(teams)
+            len(team_candidate) - len(teams) + mixed_delta
             + len(sprint_candidate) - len(team_sprint)
         ),
         "row_deltas": {
@@ -384,6 +430,7 @@ def run_replay(
             "ladies_chrono.csv": len(ladies_candidate) - len(ladies),
             "men_team_chrono.csv": len(team_candidate) - len(teams),
             "team_sprint_chrono.csv": len(sprint_candidate) - len(team_sprint),
+            **({"mixed_team_chrono.csv": mixed_delta} if mixed_event else {}),
         },
         "k_factors": {"M": men_k, "L": ladies_k},
         "changed_existing_rating_rows": {"M": men_changed, "L": ladies_changed},
@@ -418,6 +465,7 @@ def main() -> int:
         "--team-history", type=Path,
         default=Path("relay/excel365/men_team_chrono.csv"),
     )
+    parser.add_argument("--mixed-team-history", type=Path)
     parser.add_argument("--team-sprint-history", required=True, type=Path)
     parser.add_argument("--season", required=True, type=int)
     parser.add_argument("--output-dir", required=True, type=Path)
