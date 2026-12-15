@@ -22,6 +22,8 @@ jobs:
         with:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /elo/python/ski/polars/cross_country_athlete_registry.py
+            /elo/python/ski/polars/cross_country_prediction_sources.py
             /elo/python/biathlon/polars/*.py
             /elo/python/biathlon/polars/ibu_identity_aliases.csv
             /elo/python/biathlon/polars/tests/fixtures/
@@ -36,6 +38,7 @@ jobs:
           uv run --isolated --python 3.12
           --with polars==0.20.31 --with pandas==2.2.3 --with numpy==2.1.1 --with pytest
           python -m pytest -q
+          test_biathlon_athlete_registry.py
           test_biathlon_official_adapter.py
           test_biathlon_additive_result_adapter.py
           test_biathlon_final_results_capture.py

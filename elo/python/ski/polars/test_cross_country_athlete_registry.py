@@ -1043,8 +1043,10 @@ class ExplicitSportRegistryTests(unittest.TestCase):
         self.assertEqual(r.lookup([value],sex='M',sector='JP',canonical_athlete_id='10'),None)
         self.assertEqual(r.upsert([value],seed,sector='IBU'),[value])
         self.assertEqual(r.canonical_view([value],sector='IBU'),[value])
-        for changes in ({'FIScompetitorID':'123'},{'FIScode':'3001'},{'IBUId':'invalid-IBU'}):
+        for changes in ({'FIScompetitorID':'123'},{'FIScode':'3001'},{'IBUId':'invalid\nIBU'}):
             with self.assertRaises(ValueError):r.from_seed_row(dict(seed,**changes),sector='IBU')
+        opaque=dict(seed,IBUId=' BT-CZE-M-SRERAD ')
+        self.assertEqual(r.from_seed_row(opaque,sector='IBU')['ibu_id'],opaque['IBUId'])
         with self.assertRaises(ValueError):r.from_seed_row(self.seed(),sector='IBU')
 
     def test_load_upsert_native_view_and_latest_state_do_not_allocate_or_reset(self):
