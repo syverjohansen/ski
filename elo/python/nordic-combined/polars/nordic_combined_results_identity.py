@@ -180,13 +180,19 @@ def map_identities(
     men_reference_history: Path | None = None,
     ladies_reference_history: Path | None = None,
     athlete_registry_path: Path | None = None,
+    historical_metadata_receipt: Path | None = None,
+    historical_metadata_sha256: str | None = None,
 ) -> dict[str, object]:
     if athlete_registry_path is None:
         sibling = men_history.parent / "athlete_registry.csv"
         athlete_registry_path = sibling if sibling.is_file() else None
+    from nordic_combined_historical_metadata import load_receipt, select, public_receipt
+    historical = load_receipt(historical_metadata_receipt, historical_metadata_sha256)
+    historical_used = set()
     unified = _unified_bindings(athlete_registry_path)
     sources = [
         results, men_history, ladies_history, aliases_path,
+        *((historical_metadata_receipt,) if historical_metadata_receipt else ()),
         *((athlete_registry_path,) if athlete_registry_path else ()),
         *(
             path
@@ -241,7 +247,14 @@ def map_identities(
             athlete = athletes.get(key)
             method = "unified_provider_binding"
             if athlete is None:
-                reason = "known_registry_identity_missing_supplied_history"
+                descriptor = select(historical, row, unified)
+                if descriptor is not None:
+                    m = descriptor["metadata"]
+                    athlete = Athlete(m["Sex"], m["ID"], m["Skier"], m["Nation"])
+                    historical_used.add((m["Sex"], m["ID"]))
+                    method = "reviewed_historical_metadata_binding"
+                else:
+                    reason = "known_registry_identity_missing_supplied_history"
         else:
             sexes = ("M", "L") if event_sex == "Mixed" else (event_sex,)
             for sex in sexes:
@@ -289,6 +302,8 @@ def map_identities(
         "status": "mapped" if not unresolved else "blocked",
         "replay_eligible": not unresolved, "accepted_histories_modified": False,
     }
+    if historical is not None:
+        report["historical_metadata"] = public_receipt(historical, historical_metadata_sha256, historical_used)
     if athlete_registry_path is not None:
         report["athlete_registry_sha256"] = hashlib.sha256(athlete_registry_path.read_bytes()).hexdigest()
     _atomic(output_dir / "identity_report.json", json.dumps(report, indent=2, sort_keys=True) + "\n")
@@ -304,6 +319,8 @@ def main() -> int:
     parser.add_argument("--ladies-reference-history", type=Path)
     parser.add_argument("--aliases", required=True, type=Path)
     parser.add_argument("--athlete-registry", type=Path)
+    parser.add_argument("--historical-metadata-receipt", type=Path)
+    parser.add_argument("--historical-metadata-sha256")
     parser.add_argument("--output-dir", required=True, type=Path)
     args = parser.parse_args()
     report = map_identities(
@@ -314,6 +331,8 @@ def main() -> int:
         ladies_reference_history=args.ladies_reference_history,
         aliases_path=args.aliases,
         athlete_registry_path=args.athlete_registry,
+        historical_metadata_receipt=args.historical_metadata_receipt,
+        historical_metadata_sha256=args.historical_metadata_sha256,
         output_dir=args.output_dir,
     )
     print(json.dumps(report, indent=2, sort_keys=True))

@@ -174,6 +174,8 @@ def _candidate_row(mapped: dict[str, str], metadata: dict[str, str], race: int) 
 def replay_history(
     rows: list[dict[str, str]], mapped: list[dict[str, str]], *, season: int,
     fields: list[str], reference_rows: list[dict[str, str]] | None = None,
+    historical_metadata_rows: dict[tuple[str, str], dict[str, str]] | None = None,
+    historical_metadata_used: set[tuple[str, str]] | None = None,
 ) -> tuple[list[dict[str, object]], float, int]:
     required = {"Date", "Sex", "RaceType", "Place", "ID", "Season", "Race", "Pelo", "Elo", "Exp"}
     if missing := sorted(required - set(fields)):
@@ -214,6 +216,15 @@ def replay_history(
             if is_inserted:
                 athlete_id = source["canonical_athlete_id"]
                 metadata = _latest(previous + current + reference_rows, athlete_id, event_date)
+                if metadata is None and historical_metadata_rows is not None:
+                    metadata = historical_metadata_rows.get((sex, athlete_id))
+                    if metadata is not None:
+                        from nordic_combined_historical_metadata import METADATA_FIELDS, MetadataError
+                        if (set(metadata) != METADATA_FIELDS or metadata["ID"] != athlete_id
+                                or metadata["Sex"] != sex or metadata["Date"] >= event_date):
+                            raise MetadataError("historical fallback is not metadata-only or violates actor/cutoff")
+                        if historical_metadata_used is not None:
+                            historical_metadata_used.add((sex, athlete_id))
                 if metadata is None:
                     raise ReplayError(f"no canonical metadata for athlete {athlete_id}")
                 row = _candidate_row(source, metadata, race_number)
@@ -347,8 +358,22 @@ def run_replay(
     men_reference_history: Path | None = None,
     ladies_reference_history: Path | None = None,
     mixed_team_history: Path | None = None,
+    historical_metadata_receipt: Path | None = None,
+    historical_metadata_sha256: str | None = None,
+    athlete_registry: Path | None = None,
 ) -> dict[str, object]:
+    from nordic_combined_historical_metadata import load_receipt, select, verify_original_law, public_receipt
+    historical = load_receipt(historical_metadata_receipt, historical_metadata_sha256)
+    historical_rows = {}
+    historical_used = set()
+    if historical is None and athlete_registry is not None:
+        raise ReplayError("registry authority without historical receipt")
+    if historical is not None:
+        verify_original_law(_candidate_row, BASE_ELO)
+        if athlete_registry is None:
+            raise ReplayError("historical metadata requires explicit registry authority")
     sources = [
+        *((historical_metadata_receipt, athlete_registry) if historical is not None else ()),
         mapped_results, men_history, ladies_history, team_history, team_sprint_history,
         *(
             path
@@ -372,14 +397,29 @@ def run_replay(
     men_fields, men = _read(men_history); ladies_fields, ladies = _read(ladies_history)
     men_reference = _read(men_reference_history)[1] if men_reference_history else []
     ladies_reference = _read(ladies_reference_history)[1] if ladies_reference_history else []
+    if historical is not None:
+        from nordic_combined_results_identity import _unified_bindings
+        bindings = _unified_bindings(athlete_registry)
+        for row in mapped:
+            descriptor = select(historical, row, bindings, mapped=False)
+            if descriptor is None:
+                continue
+            m = descriptor["metadata"]
+            accepted_rows = men + men_reference if m["Sex"] == "M" else ladies + ladies_reference
+            if _latest(accepted_rows, m["ID"], row["date"]) is not None:
+                continue  # Accepted primary/rated-reference metadata and state retain precedence.
+            select(historical, row, bindings, mapped=True)
+            historical_rows[(m["Sex"], m["ID"])] = dict(m)
     team_fields, teams = _read(team_history)
     sprint_fields, team_sprint = _read(team_sprint_history)
     men_candidate, men_k, men_changed = replay_history(
-        men, mapped, season=season, fields=men_fields, reference_rows=men_reference
+        men, mapped, season=season, fields=men_fields, reference_rows=men_reference,
+        historical_metadata_rows=historical_rows, historical_metadata_used=historical_used
     )
     ladies_candidate, ladies_k, ladies_changed = replay_history(
         ladies, mapped, season=season, fields=ladies_fields,
         reference_rows=ladies_reference,
+        historical_metadata_rows=historical_rows, historical_metadata_used=historical_used,
     )
     team_candidate = (
         aggregate_team_event(
@@ -446,6 +486,23 @@ def run_replay(
             for name, (_, rows) in outputs.items()
         },
     }
+    if historical is not None:
+        report["metadata_authority_inputs"] = {
+            "receipt": {"file": str(historical_metadata_receipt.resolve()), "sha256": historical_metadata_sha256},
+            "registry": {"file": str(athlete_registry.resolve()), "sha256": _sha(athlete_registry)},
+        }
+        report["historical_metadata"] = public_receipt(historical, historical_metadata_sha256, historical_used)
+        report["historical_metadata"]["initialization_receipts"] = [
+            {"sex": sex, "local_id": actor, "date": event["date"],
+             "effective_Pelo": row["Pelo"], "result_Exp": row["Exp"],
+             "law": "original BASE1300/Exp0 only when accepted metadata/prior is absent",
+             "metadata_sha256": hashlib.sha256(json.dumps(
+                 historical_rows[(sex, actor)], sort_keys=True, separators=(",", ":")
+             ).encode()).hexdigest()}
+            for sex, actor in sorted(historical_used)
+            for row in (men_candidate if sex == "M" else ladies_candidate)
+            if str(row["ID"]) == actor and row["Date"] == event["date"] and str(row["Race"]) != "0"
+        ]
     report_text = json.dumps(report, indent=2, sort_keys=True) + "\n"
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=output_dir, delete=False) as handle:
         handle.write(report_text)
@@ -461,6 +518,9 @@ def main() -> int:
     parser.add_argument("--ladies-history", required=True, type=Path)
     parser.add_argument("--men-reference-history", type=Path)
     parser.add_argument("--ladies-reference-history", type=Path)
+    parser.add_argument("--historical-metadata-receipt", type=Path)
+    parser.add_argument("--historical-metadata-sha256")
+    parser.add_argument("--athlete-registry", type=Path)
     parser.add_argument(
         "--team-history", type=Path,
         default=Path("relay/excel365/men_team_chrono.csv"),
