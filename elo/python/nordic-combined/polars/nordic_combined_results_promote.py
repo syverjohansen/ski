@@ -81,7 +81,7 @@ def _validate_inputs(report: dict[str, object], sources: list[Path]) -> dict[str
         raise PromotionError("replay report has no input hashes")
     paths = [str(source.expanduser().resolve()) for source in sources]
     if len(set(paths)) != len(paths) or set(evidence) != set(paths):
-        raise PromotionError("unexpected/missing/duplicate replay source inventory")
+        raise PromotionError("replay did not validate input: unexpected/missing/duplicate replay source inventory")
     observed: dict[str, str] = {}
     for source in sources:
         path = str(source.expanduser().resolve())
