@@ -318,6 +318,11 @@ def prediction_identity(
                      reviewed is not None and resolve_local_id(r["canonical_id"], sex=sex) == reviewed["canonical_athlete_id"])
                         for r in aliases)):
         identity_hold(f"Prediction FIS code changed: {sex}/{name}")
+    if page and reviewed is None and any(
+        r.get("fis_competitor_id") and r["fis_competitor_id"] != page
+        for r in stable + aliases
+    ):
+        identity_hold(f"Prediction FIS page changed: {sex}/{name}")
     records = scores.to_dict("records")
     by_id = {str(r["ID"]).removesuffix(".0"): r for r in records}
     if bound_ids:
@@ -327,9 +332,17 @@ def prediction_identity(
         except RegistryConflict as error:
             identity_hold(str(error))
         if row is None:
-            identity_hold(
-                f"Persisted prediction identity lacks accepted ratings: {sex}/{aid}"
-            )
+            if not allow_unrated:
+                identity_hold(f"Known prediction identity has no accepted rating history: {sex}/{aid}")
+            # Registry authority identifies the person independently of model
+            # history. Reuse the existing unrated feature branch, not a new law.
+            metadata = stable or aliases
+            names = {r.get("display_name") or r.get("canonical_name", "") for r in metadata}
+            nations = {r.get("country") or r.get("canonical_nation", "") for r in metadata}
+            if len(names) != 1 or not all(names) or len(nations) != 1 or not all(nations):
+                identity_hold(f"Known prediction identity lacks unambiguous canonical metadata: {sex}/{aid}")
+            return _unrated_prediction_row(aid, next(iter(names)), next(iter(nations)),
+                "persisted_fis_binding_no_history")
         display = next(
             (
                 r.get("prediction_display_name")
@@ -383,6 +396,12 @@ def prediction_identity(
         )
     if not allow_unrated:
         identity_hold(f"No accepted rating input for official prediction identity: {sex}/{name}")
+    return _unrated_prediction_row(aid, canonical_name, nation,
+        "archive_unique_name" if matches else "newcomer_fis_identity")
+
+
+def _unrated_prediction_row(aid, canonical_name, nation, method):
+    """Existing no-history 1300 feature path; not accepted state or a rating seed."""
     return {
         "ID": int(aid),
         "Skier": canonical_name,
@@ -401,7 +420,5 @@ def prediction_identity(
                 "Freestyle_Elo",
             )
         },
-        "identity_match_method": "archive_unique_name"
-        if matches
-        else "newcomer_fis_identity",
+        "identity_match_method": method,
     }
