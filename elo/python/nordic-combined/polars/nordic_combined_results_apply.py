@@ -253,12 +253,28 @@ def _validate_candidate_set(
 def apply_promotion(
     promotion_report: Path, *, expected_report_sha256: str, accepted_dir: Path,
     approve_season: int, backup_root: Path, receipt_path: Path,
+    historical_metadata_receipt: Path | None = None,
+    historical_metadata_sha256: str | None = None,
+    athlete_registry: Path | None = None,
 ) -> dict[str, object]:
+    from nordic_combined_historical_metadata import load_receipt, validate_authority_inputs, validate_report_event
+    historical = load_receipt(historical_metadata_receipt, historical_metadata_sha256)
+    if (historical is not None) != (athlete_registry is not None):
+        raise PromotionError("historical receipt requires exactly its explicit registry")
     promotion_report = promotion_report.expanduser().resolve()
     accepted_dir = accepted_dir.expanduser().resolve()
     backup_root = backup_root.expanduser().resolve()
     receipt_path = receipt_path.expanduser().resolve()
     report, report_hash = _load_report(promotion_report, expected_report_sha256)
+    def validate_metadata_authority():
+        validate_report_event(historical, report)
+        validate_authority_inputs(report.get("metadata_authority_inputs"), historical,
+            historical_metadata_receipt, historical_metadata_sha256, athlete_registry)
+        if historical is None and "historical_metadata" in report:
+            raise PromotionError("historical promotion missing external authority")
+        if historical is not None and report.get("historical_metadata", {}).get("receipt_sha256") != historical_metadata_sha256:
+            raise PromotionError("historical promotion receipt mismatch")
+    validate_metadata_authority()
     if report.get("season") != approve_season:
         raise PromotionError(
             f"approved season {approve_season} does not match candidate season {report.get('season')}"
@@ -279,6 +295,7 @@ def apply_promotion(
     )
     backup_dir = backup_root / promotion_id
     with application_lock(accepted_dir):
+        validate_metadata_authority()
         if {name: _sha(path) for name, path in accepted_paths.items()} != baseline_hashes:
             raise PromotionError("accepted histories changed while acquiring the lock")
         backup_dir.mkdir(parents=True, exist_ok=False)
@@ -295,6 +312,7 @@ def apply_promotion(
                     temporary = Path(handle.name)
                 _copy_and_sync(candidate, temporary)
                 staged[name] = temporary
+            validate_metadata_authority()
             for name, accepted in accepted_paths.items():
                 os.replace(staged.pop(name), accepted)
         except Exception as exc:
@@ -340,6 +358,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--approve-season", required=True, type=int)
     parser.add_argument("--backup-root", required=True, type=Path)
     parser.add_argument("--receipt", dest="receipt_path", required=True, type=Path)
+    parser.add_argument("--historical-metadata-receipt", type=Path)
+    parser.add_argument("--historical-metadata-sha256")
+    parser.add_argument("--athlete-registry", type=Path)
     return parser.parse_args()
 
 

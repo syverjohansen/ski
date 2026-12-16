@@ -79,6 +79,9 @@ def _validate_inputs(report: dict[str, object], sources: list[Path]) -> dict[str
     evidence = report.get("inputs")
     if not isinstance(evidence, dict):
         raise PromotionError("replay report has no input hashes")
+    paths = [str(source.expanduser().resolve()) for source in sources]
+    if len(set(paths)) != len(paths) or set(evidence) != set(paths):
+        raise PromotionError("replay did not validate input: unexpected/missing/duplicate replay source inventory")
     observed: dict[str, str] = {}
     for source in sources:
         path = str(source.expanduser().resolve())
@@ -210,7 +213,14 @@ def build_promotion_candidate(
     men_reference_history: Path | None = None,
     ladies_reference_history: Path | None = None,
     mixed_team_history: Path | None = None,
+    historical_metadata_receipt: Path | None = None,
+    historical_metadata_sha256: str | None = None,
+    athlete_registry: Path | None = None,
 ) -> dict[str, object]:
+    from nordic_combined_historical_metadata import load_receipt, validate_authority_inputs, validate_report_event, MetadataError
+    historical = load_receipt(historical_metadata_receipt, historical_metadata_sha256)
+    if (historical is not None) != (athlete_registry is not None):
+        raise PromotionError("historical receipt requires exactly its explicit registry")
     replay_report = replay_report.expanduser().resolve()
     replay_dir = replay_report.parent
     accepted_sources = [
@@ -225,14 +235,22 @@ def build_promotion_candidate(
             if path is not None
         ),
     ]
-    sources = [mapped_results, *accepted_sources, *reference_sources]
+    authority_sources = [historical_metadata_receipt, athlete_registry] if historical is not None else []
+    sources = [mapped_results, *accepted_sources, *reference_sources, *authority_sources]
     output_dir = _validate_location(output_dir, sources)
     report = _load_report(replay_report, expected_report_sha256)
+    validate_report_event(historical, report)
     if report.get("season") != expected_season:
         raise PromotionError("replay season does not match approved candidate season")
     files = replay_files(report.get("event", {}))
     if ("mixed_team_chrono.csv" in files.values()) != (mixed_team_history is not None):
         raise PromotionError("mixed Team requires its explicit accepted mixed-team history only")
+    authority_inputs = validate_authority_inputs(report.get("metadata_authority_inputs"), historical,
+        historical_metadata_receipt, historical_metadata_sha256, athlete_registry)
+    if historical is None and "historical_metadata" in report:
+        raise PromotionError("historical replay missing external authority")
+    if historical is not None and report.get("historical_metadata", {}).get("receipt_sha256") != historical_metadata_sha256:
+        raise PromotionError("historical replay receipt mismatch")
     before = _validate_inputs(report, sources)
     _validate_replay_outputs(report, replay_dir)
     members, teams, event = _validate_mapped(mapped_results, expected_season)
@@ -257,6 +275,9 @@ def build_promotion_candidate(
                 men_reference_history=men_reference_history,
                 ladies_reference_history=ladies_reference_history,
                 season=expected_season, output_dir=fresh,
+                historical_metadata_receipt=historical_metadata_receipt,
+                historical_metadata_sha256=historical_metadata_sha256,
+                athlete_registry=athlete_registry,
             )
         except ReplayError as exc:
             raise PromotionError(f"fresh replay failed: {exc}") from exc
@@ -270,6 +291,9 @@ def build_promotion_candidate(
             shutil.copyfile(regenerated, staging / accepted_name)
         if fresh_report.get("event") != event:
             raise PromotionError("fresh replay event identity changed")
+        if (fresh_report.get("historical_metadata") != report.get("historical_metadata")
+                or fresh_report.get("metadata_authority_inputs") != report.get("metadata_authority_inputs")):
+            raise PromotionError("fresh historical metadata authority changed")
         if fresh_report.get("row_deltas") != row_deltas:
             raise PromotionError("fresh replay row deltas changed")
         _validate_candidates(staging, mapped_results, expected_season, event)
@@ -302,6 +326,9 @@ def build_promotion_candidate(
                 for name in files.values()
             },
         }
+        if historical is not None:
+            promotion["metadata_authority_inputs"] = authority_inputs
+            promotion["historical_metadata"] = report["historical_metadata"]
         shutil.rmtree(fresh)
         _atomic_json(staging / "report.json", promotion)
         staging.replace(output_dir)
@@ -320,6 +347,9 @@ def main() -> int:
     parser.add_argument("--ladies-history", required=True, type=Path)
     parser.add_argument("--men-reference-history", type=Path)
     parser.add_argument("--ladies-reference-history", type=Path)
+    parser.add_argument("--historical-metadata-receipt", type=Path)
+    parser.add_argument("--historical-metadata-sha256")
+    parser.add_argument("--athlete-registry", type=Path)
     parser.add_argument(
         "--team-history", type=Path,
         default=Path("relay/excel365/men_team_chrono.csv"),
