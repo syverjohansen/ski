@@ -8,6 +8,7 @@ from __future__ import annotations
 import csv
 import json
 import re
+import unicodedata
 from datetime import date
 from pathlib import Path
 
@@ -108,6 +109,12 @@ def _day(value: str) -> date:
 def _provider_only(row):
     return (not row.get("canonical_athlete_id") and not row.get("firstskisport_id")
             and bool(row.get("fis_competitor_id") or row.get("flgr_competitor_id") or row.get("ibu_id")))
+
+
+def valid_ibu_native_id(value):
+    """Exact opaque provider string; no decoding, trimming or normalization."""
+    return (isinstance(value,str) and 1<=len(value)<=256 and bool(value.strip())
+            and not any(unicodedata.category(c) in {"Cc","Cf","Cs"} for c in value))
 
 
 def _scope(row):
@@ -303,7 +310,10 @@ def validate_rows(rows, *, allow_unresolved_record_links=False):
             raise ValueError("at least one namespaced native/historical ID is required")
         for field in IDENTIFIERS:
             value = row.get(field, "")
-            pattern = (r"[A-Z0-9_]+" if field == "ibu_id" else r"-?[0-9]+"
+            if field == "ibu_id":
+                if value and not valid_ibu_native_id(value):raise ValueError("invalid opaque ibu_id")
+                continue
+            pattern = (r"-?[0-9]+"
                        if field == "canonical_athlete_id" or (field == "fis_code" and _scope(row)[0] == "AL")
                        else r"[0-9]+")
             if value and not re.fullmatch(pattern, value):
