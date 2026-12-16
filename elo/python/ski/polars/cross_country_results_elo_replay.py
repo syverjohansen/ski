@@ -456,6 +456,7 @@ def replay_sex(
     season: int,
     reference_history: Path | None = None,
     prediction_ledger: Path | None = None,
+    census_request=None,
 ) -> tuple[list[str], list[dict[str, object]], dict[str, float], dict[str, str]]:
     fields, states, history = load_starting_states(chrono, season)
     if reference_history is not None:
@@ -472,6 +473,9 @@ def replay_sex(
     )
     sex_candidates = [row for row in candidates if row["sex"] == sex]
     k_factors = calculate_k_factors(history, sex_candidates, season)
+    if census_request is not None:
+        from cross_country_frequency_k_receipts import incremental_receipt
+        incremental_receipt(history, sex_candidates, sex, season, census_request, stream_includes)
     existing_races = {
         (int(row["Season"]), int(row["Race"]))
         for row in history
@@ -556,6 +560,7 @@ def replay_results(
     men_reference_history: Path | None = None,
     ladies_reference_history: Path | None = None,
     prediction_ledger: Path | None = None,
+    census_requests=None,
 ) -> dict[str, object]:
     references = tuple(
         path
@@ -590,6 +595,12 @@ def replay_results(
         ("M", men_chrono, men_reference_history, "men_elo_rows.csv"),
         ("L", ladies_chrono, ladies_reference_history, "ladies_elo_rows.csv"),
     ):
+        _census_kwargs = {}
+        if census_requests is not None:
+            from cross_country_frequency_k_receipts import bind_existing_container
+            _census_kwargs["census_request"] = bind_existing_container(
+                census_requests, sex, source_hashes["men_chrono" if sex == "M" else "ladies_chrono"]
+            )
         fields, rows, factors, seeds = replay_sex(
             sex=sex,
             candidates=candidates,
@@ -597,6 +608,7 @@ def replay_results(
             season=season,
             reference_history=reference,
             prediction_ledger=prediction_ledger,
+            **_census_kwargs,
         )
         _atomic_text(output_dir / filename, _csv_text(rows, fields))
         result_counts[sex] = len(rows)

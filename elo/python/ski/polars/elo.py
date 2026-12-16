@@ -518,41 +518,55 @@ def elo(df, base_elo=1300, K=1, discount=.85):
     elo_df = elo_df.sort(['Date','Season', 'Race', 'Place'])
     return elo_df
 
-df = pl.DataFrame()
+def run_history(data, *, census_request=None):
+    df = pl.DataFrame()
+    _census_source = None
+    _census_seen = []
 
-json_str = sys.argv[1]
-data = json.loads(json_str)
-#print(data)
+    #print(data)
 
-# File string creation code remains the same
-file_string = ""
-for key, value in data.items():
-    if key == "relay":
-        if value == 1:
-            file_string = file_string + "rel_"
-        else:
-            df = handle_value(key, 0, df)
-    elif value is not None and value != "null":  # Skip null values
-        file_string = file_string + value + "_"
-        df = handle_value(key, value, df)
+    # File string creation code remains the same
+    file_string = ""
+    for key, value in data.items():
+        if key == "relay":
+            if value == 1:
+                file_string = file_string + "rel_"
+            else:
+                df = handle_value(key, 0, df)
+        elif value is not None and value != "null":  # Skip null values
+            file_string = file_string + value + "_"
+            df = handle_value(key, value, df)
+            if census_request is not None:
+                _census_seen.append(key)
+                if key == "sex":
+                    if len(_census_seen) != 1:
+                        raise ValueError("receipt requires sex-first loaded-source authority")
+                    _census_source = df
 
-# Remove trailing underscore if it exists
-file_string = file_string[:-1] if file_string.endswith('_') else file_string
+    # Remove trailing underscore if it exists
+    file_string = file_string[:-1] if file_string.endswith('_') else file_string
 
-# If file_string is empty, use just the sex value
-if not file_string:
-    file_string = data.get('sex', '')
+    # If file_string is empty, use just the sex value
+    if not file_string:
+        file_string = data.get('sex', '')
 
 
 
-#print(file_string)
-elo_df = elo(df)
-#print(elo_df.filter(pl.col("City") == "Tour de Ski"))
+    #print(file_string)
+    if census_request is not None:
+        from cross_country_frequency_k_receipts import historical_receipt
+        historical_receipt(_census_source, df, data, census_request, handle_value)
+    elo_df = elo(df)
+    #print(elo_df.filter(pl.col("City") == "Tour de Ski"))
 
-# Base path for output files
-base_path = "~/ski/elo/python/ski/polars/excel365"
+    # Base path for output files
+    base_path = "~/ski/elo/python/ski/polars/excel365"
 
-# Save CSV format
-elo_df.write_csv(f"{base_path}/{file_string}.csv")
-print(time.time() - start_time)
+    # Save CSV format
+    elo_df.write_csv(f"{base_path}/{file_string}.csv")
+    print(time.time() - start_time)
 
+
+
+if __name__ == "__main__":
+    run_history(json.loads(sys.argv[1]))
