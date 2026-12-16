@@ -196,7 +196,15 @@ def adapt_additive_results(
     output_dir: Path,
     aliases_path: Path | None = None,
     gap_evidence_dir: Path | None = None,
+    athlete_registry_path: Path | None = None,
+    identity_source_role: str | None = None,
 ) -> dict[str, Any]:
+    if bool(athlete_registry_path) != bool(identity_source_role):
+        raise IBUContractError("registry and explicit identity source-role must be supplied together")
+    if athlete_registry_path is not None and (identity_source_role != "accepted_individual_updater" or aliases_path is None):
+        raise IBUContractError("registry needs accepted updater role and existing legacy alias source")
+    registry_authority = ({"registry":_sha256(athlete_registry_path), "aliases":_sha256(aliases_path)}
+                          if athlete_registry_path is not None else None)
     capture_dir = capture_dir.expanduser().resolve()
     individual_dir = individual_dir.expanduser().resolve()
     relay_dir = relay_dir.expanduser().resolve()
@@ -290,14 +298,24 @@ def adapt_additive_results(
         [*histories["individual"]["M"], *histories["individual"]["L"]],
         aliases,
     )
+    if athlete_registry_path is not None:
+        from biathlon_registry_identity import load_reviewed_resolver
+        resolver = load_reviewed_resolver(
+            [*histories["individual"]["M"], *histories["individual"]["L"]],
+            registry_path=athlete_registry_path, aliases_path=aliases_path,
+            source_role=identity_source_role,
+            history_sources={"M":individual_dir/"men_scrape_update.csv", "L":individual_dir/"ladies_scrape_update.csv"},
+        )
     existing_alias_rows = _read_csv(aliases_path) if aliases_path is not None else []
-    next_local_id = 1 + max(
-        int(float(row["ID"]))
-        for policy in ("individual", "relay")
-        for sex in ("M", "L")
-        for row in histories[policy][sex]
-        if row.get("ID")
-    )
+    next_local_id = None
+    if athlete_registry_path is None:
+        next_local_id = 1 + max(
+            int(float(row["ID"]))
+            for policy in ("individual", "relay")
+            for sex in ("M", "L")
+            for row in histories[policy][sex]
+            if row.get("ID")
+        )
     new_identities: dict[str, Identity] = {}
     new_alias_rows: list[dict[str, str]] = []
     schedule = _schedule_index(schedule_path)
@@ -381,7 +399,7 @@ def adapt_additive_results(
             )
             if profile is None and ibu_id in new_identities:
                 profile, method = new_identities[ibu_id], "new_official_ibu_identity"
-            if profile is None:
+            if profile is None and athlete_registry_path is None:
                 biography_receipts = capture.get("biographies", {}).get("sha256", {})
                 bio_path = capture_dir / "raw" / f"{ibu_id}-bio.json"
                 if bio_path.is_file() and ibu_id in biography_receipts:
@@ -452,6 +470,8 @@ def adapt_additive_results(
                     }
                 )
 
+    if registry_authority is not None and registry_authority != {"registry":_sha256(athlete_registry_path), "aliases":_sha256(aliases_path)}:
+        raise IBUContractError("registry/alias authority changed during adaptation")
     output_dir.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=f".{output_dir.name}.", dir=output_dir.parent))
     try:
@@ -497,6 +517,23 @@ def adapt_additive_results(
                 "new_rows": len(new_alias_rows),
             },
             "candidate_files": files,
+            **({"registry_identity": {
+                "source_file":str(athlete_registry_path.resolve()),
+                "source_sha256":_sha256(athlete_registry_path),
+                "source_role":identity_source_role,
+                "legacy_aliases_exact":True,
+                "automatic_allocation":False,
+                "intake_required":[{
+                    **entry,
+                    "identity_state": entry["method"],
+                    "known_local_key": (["IBU",resolver.records[entry["IBUId"]]["sex"],resolver.records[entry["IBUId"]]["canonical_athlete_id"],identity_source_role]
+                        if entry["IBUId"] in resolver.records and resolver.records[entry["IBUId"]].get("canonical_athlete_id")
+                        and resolver.records[entry["IBUId"]]["sex"]==entry["sex"] else None),
+                    "source_evidence": {"capture_report":str(capture_path), "capture_report_sha256":_sha256(capture_path),
+                        "race_id":entry["race_id"], "native":entry["IBUId"]},
+                    "prerequisites": ["review identity if unlinked/conflicting", "source-qualified required metadata", "supported eligibility/participation", "accepted state or reviewed initializer"],
+                } for entry in unresolved],
+            }} if athlete_registry_path is not None else {}),
             "race_number_policy": {
                 "individual": "mixed advances men only; mixed rows use men's ordinal",
                 "relay": "mixed advances both sexes",
@@ -511,6 +548,8 @@ def adapt_additive_results(
             json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
         )
+        if registry_authority is not None and registry_authority != {"registry":_sha256(athlete_registry_path), "aliases":_sha256(aliases_path)}:
+            raise IBUContractError("registry/alias authority changed before candidate commit")
         staging.replace(output_dir)
         return report
     except Exception:
@@ -528,6 +567,8 @@ def main() -> int:
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--aliases", dest="aliases_path", type=Path)
     parser.add_argument("--gap-evidence-dir", type=Path)
+    parser.add_argument("--athlete-registry", dest="athlete_registry_path", type=Path)
+    parser.add_argument("--identity-source-role", choices=["accepted_individual_updater"])
     args = parser.parse_args()
     try:
         report = adapt_additive_results(**vars(args))

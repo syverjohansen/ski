@@ -5,6 +5,8 @@ on:
     paths:
       - ".github/workflows/biathlon-offline-tests.yml"
       - "elo/python/biathlon/polars/**"
+      - "elo/python/ski/polars/athlete_registry_tools.py"
+      - "elo/python/ski/polars/athlete_display_names.json"
   workflow_dispatch:
 
 permissions:
@@ -24,6 +26,8 @@ jobs:
           sparse-checkout: |
             /elo/python/ski/polars/cross_country_athlete_registry.py
             /elo/python/ski/polars/cross_country_prediction_sources.py
+            /elo/python/ski/polars/athlete_registry_tools.py
+            /elo/python/ski/polars/athlete_display_names.json
             /elo/python/biathlon/polars/*.py
             /elo/python/biathlon/polars/ibu_identity_aliases.csv
             /elo/python/biathlon/polars/tests/fixtures/
@@ -39,6 +43,7 @@ jobs:
           --with polars==0.20.31 --with pandas==2.2.3 --with numpy==2.1.1 --with pytest
           python -m pytest -q
           test_biathlon_athlete_registry.py
+          test_biathlon_registry_identity.py
           test_biathlon_official_adapter.py
           test_biathlon_additive_result_adapter.py
           test_biathlon_final_results_capture.py
