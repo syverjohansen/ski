@@ -116,8 +116,10 @@ class IntegrationTests(unittest.TestCase):
   _,_,s=self.inc(history=supplied()+[{'Event':'Offseason','Date':'synthetic datetime'}]);self.assertEqual(s[0]['receipt']['excluded_Offseason_marker_rows'],1)
  def test_bad_date_or_horizon_rejected(self):
   with self.assertRaises(ValueError):self.hist(rows=[row(day='2019-01-01')])
- def test_duplicate_members_rejected(self):
-  with self.assertRaises(ValueError):self.inc(history=supplied()+[supplied()[0]])
+ def test_duplicate_members_source_occurrences_preserved(self):
+  _,_,sink=self.inc(history=supplied()+[supplied()[0]])
+  self.assertEqual(sink[0]['seasons'][0].entries['Overall'],11)
+  self.assertEqual(sink[0]['seasons'][0].contexts['Overall'],5)
  def test_missing_all9_rejected(self):
   with self.assertRaises(ValueError):self.hist(request_change=lambda r:r['recipes'].pop('Classic'))
  def test_recipe_reload_forbidden(self):
