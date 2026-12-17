@@ -60,8 +60,9 @@ class CensusTests(unittest.TestCase):
  def test_partial_field_reject(self):
   v=views([row(),row(actor=2)]);v['Sprint_C']=[row()]
   with self.assertRaises(ValueError):hist(v)
- def test_duplicate_member(self):
-  with self.assertRaises(ValueError):inc([row(),row()])
+ def test_duplicate_member_source_rows_preserved(self):
+  c=inc([row(),row()]);self.assertEqual(c['seasons'][0].entries['Overall'],2);self.assertEqual(c['seasons'][0].contexts['Overall'],1)
+  proof=c['receipt']['season_content_bindings'][0]['payload']['contexts'][0];self.assertEqual(proof['distinct_native_members'],1);self.assertEqual(proof['repeated_members'],{'1':2})
  def test_same_native_context_conflicting_day(self):
   with self.assertRaises(ValueError):inc([row(),row(actor=2,day='2025-01-02')])
  def test_format_conflict(self):
@@ -120,4 +121,11 @@ class CensusTests(unittest.TestCase):
  def test_receipt_serializable_counts_and_reference(self):
   c=inc([row(),row(actor=2),row(race=2,season=2024,day='2024-01-01')]);json.dumps(c['receipt'],allow_nan=False)
   self.assertEqual(c['receipt']['entry_reference_max_by_stream']['Overall'],2);self.assertEqual(c['receipt']['count_summary'][-1]['last_result_day'],'2025-01-01')
+class MultisetTests(unittest.TestCase):
+ def test_missing_repeat_not_hidden_by_same_ID_set(self):
+  v=views([row(),row()]);v['Sprint_C']=[row()]
+  with self.assertRaises(ValueError):hist(v)
+ def test_1960_context_shape_preserved(self):
+  rr=[row(day='1960-03-19',season=1960,race=5,actor=1096,distance='50',tech='N/A',event='Pre World Cup')|dict(Sex='M',City='Holmenkollen',MS='0')]*2
+  c=inc(rr,sex='M',horizon=('1950-01-01','2026-01-01'));self.assertEqual(c['seasons'][0].entries['Overall'],2);self.assertEqual(c['seasons'][0].contexts['Distance_C'],1)
 if __name__=='__main__':unittest.main()

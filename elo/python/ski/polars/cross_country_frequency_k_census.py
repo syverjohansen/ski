@@ -1,7 +1,7 @@
 """Pure caller-owned census. No I/O, admission rewrite, ratings or K application."""
 import hashlib,json,re
 from datetime import date
-from collections import defaultdict
+from collections import defaultdict,Counter
 from cross_country_frequency_k import STREAMS,STREAM_TO_ELO,counts_from_admitted
 
 
@@ -47,10 +47,9 @@ def _groups(rows,a):
  if not isinstance(rows,(tuple,list)):raise ValueError('already-loaded metadata sequence only')
  groups={}
  for r in rows:
-  v=_row(r,a);key=(v['season'],v['race']);g=groups.setdefault(key,dict(day=v['day'],meta=v['meta'],members=set()))
+  v=_row(r,a);key=(v['season'],v['race']);g=groups.setdefault(key,dict(day=v['day'],meta=v['meta'],members=Counter()))
   if g['day']!=v['day'] or g['meta']!=v['meta']:raise ValueError('conflicting source context date/format')
-  if v['ID'] in g['members']:raise ValueError('duplicate source context/member row')
-  g['members'].add(v['ID'])
+  g['members'][v['ID']]+=1 # Preserve original source entry-row multiplicity; never dedup.
  return groups
 
 def _assemble(views,a,selector_id,extra_receipt):
@@ -63,22 +62,24 @@ def _assemble(views,a,selector_id,extra_receipt):
  seasons=defaultdict(list);proof=defaultdict(list)
  for (year,race),g in sorted(overall.items()):
   identity=dict(sex=a['sex'],season=year,race=race,day=g['day']);key=_digest(identity);streams=[s for s in STREAMS if (year,race) in views[s]]
-  seasons[year].append(dict(context_key=key,sex=a['sex'],season=year,day=g['day'],entries=len(g['members']),streams=streams))
-  proof[year].append(dict(identity=identity,context_key=key,metadata=g['meta'],member_sha256=_digest(sorted(g['members'],key=int)),entries=len(g['members']),streams=streams))
+  seasons[year].append(dict(context_key=key,sex=a['sex'],season=year,day=g['day'],entries=sum(g['members'].values()),streams=streams))
+  proof[year].append(dict(identity=identity,context_key=key,metadata=g['meta'],member_bag_sha256=_digest(sorted(g['members'].items())),distinct_native_members=len(g['members']),repeated_members={ID:n for ID,n in g['members'].items() if n>1},entries=sum(g['members'].values()),streams=streams))
  snapshots=[];bindings=[]
  for year,records in sorted(seasons.items()):
-  payload=dict(schema='caller-admitted-season-census/v1',sex=a['sex'],season=year,selector_id=selector_id,selector_sha256=a['selector_sha256'],reference_horizon=dict(start=a['start'],end_exclusive=a['end_exclusive']),contexts=proof[year]);digest=_digest(payload)
+  payload=dict(schema='caller-admitted-season-census/v2-occurrence-counts',sex=a['sex'],season=year,selector_id=selector_id,selector_sha256=a['selector_sha256'],reference_horizon=dict(start=a['start'],end_exclusive=a['end_exclusive']),contexts=proof[year]);digest=_digest(payload)
   snapshot=counts_from_admitted(records,sex=a['sex'],season=year,selector_id=selector_id,source_sha256=digest);snapshots.append(snapshot)
   for s in STREAMS:
    expected=[g for k,g in views[s].items() if k[0]==year]
-   if snapshot.contexts[s]!=len(expected) or snapshot.entries[s]!=sum(len(g['members']) for g in expected):raise ValueError('entry/context total closure')
+   if snapshot.contexts[s]!=len(expected) or snapshot.entries[s]!=sum(sum(g['members'].values()) for g in expected):raise ValueError('entry/context total closure')
   bindings.append(dict(content_sha256=digest,payload=payload))
  receipt=dict(status='STRUCTURAL_CENSUS_PASS' if snapshots else 'UNSUPPORTED_EMPTY_CENSUS',selector_id=selector_id,reference_horizon=a,reference_seasons=sorted(seasons),season_content_bindings=bindings,
   count_summary=[dict(sex=c.sex,season=c.season,last_result_day=c.last_result_day,entries=dict(c.entries),contexts=dict(c.contexts),source_sha256=c.source_sha256) for c in snapshots],
   entry_reference_max_by_stream={s:max(c.entries[s] for c in snapshots) for s in STREAMS} if snapshots else None,
   content_binding_rule='sha256 canonical payload before embedding digest; NOT container/file SHA',container_binding_role='caller-asserted already-authenticated input identity; adapter does not open/verify a file',
   context_key_rule='sha256 canonical sex/season/native Race/normalized day; not native calendar proof',study_selector_transfer_validated=False,
-  date_normalization='explicit YYYYMMDD or ISO day only; invalid dates fail',new_rating_or_K_application_calls=0,**extra_receipt)
+  counting_rule='source entry rows preserved; unique contexts; distinct native members separate; all9 member-multiset closure',
+  raw_record_provenance='UNAVAILABLE in current metadata-only caller API; never invent original row ordinal/raw hash. Research occurrence checkpoint binds those separately.',
+  date_normalization='explicit YYYYMMDD or ISO day only; invalid dates fail',new_rating_or_K_application_calls=0,K_application_allowed=False,**extra_receipt)
  return dict(seasons=tuple(snapshots),receipt=receipt)
 
 
