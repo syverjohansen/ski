@@ -202,4 +202,115 @@ class AdapterCallsiteTests(unittest.TestCase):
   self.seal();before=self.adapter._accepted_fingerprints(self.ind,self.relay);result=self.adapt('missing-history',True)
   entry=result['registry_identity']['intake_required'][0];self.assertEqual(entry['identity_state'],'known_identity_missing_history');self.assertEqual(entry['known_local_key'],['IBU','L',self.key['local_id'],SOURCE_ROLE]);self.assertEqual(result['identity']['new_official_identities'],0);self.assertEqual(self.adapter._accepted_fingerprints(self.ind,self.relay),before)
 
+
+class NormalRegistryCallerTests(unittest.TestCase):
+ """Actual normal entrypoint with acquisition/math isolated by injected stages."""
+ def setUp(self):
+  import importlib.util,types
+  from unittest.mock import patch,Mock
+  self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup);self.root=Path(self.tmp.name)
+  modules={}
+  for module,names in {
+   'biathlon_additive_promotion':['apply_promotion','build_promotion'],
+   'biathlon_additive_result_adapter':['adapt_additive_results'],
+   'biathlon_final_results_capture':['capture_final_results'],
+   'biathlon_rating_chrono_candidate':['build_candidates'],
+   'biathlon_results_gap':['audit_gaps'],
+  }.items():
+   stub=types.ModuleType(module)
+   for name in names:setattr(stub,name,Mock(name=name))
+   modules[module]=stub
+  spec=importlib.util.spec_from_file_location('_normal_registry_caller_fixture',Path(__file__).with_name('biathlon_results_update.py'))
+  self.caller=importlib.util.module_from_spec(spec)
+  with patch.dict(sys.modules,modules):spec.loader.exec_module(self.caller)
+  m=self.caller
+  m.audit_gaps.return_value={'status':'passed','summary':{'schedule_missing':0,'final_results_missing':1}}
+  m.capture_final_results.return_value={'status':'passed'}
+  m.adapt_additive_results.return_value={'status':'passed','identity':{'resolved':1,'unresolved':0},'registry_identity':{'intake_required':[]}}
+  m.build_candidates.return_value={'status':'passed'}
+  m.build_promotion.return_value={'status':'passed','race_ids':['fictional-race'],'target_count':35}
+  m.apply_promotion.return_value={'status':'passed','performed':True}
+  self.registry=self.root/'registry.csv';self.registry.write_text('fictional authority')
+  self.kw=dict(client=object(),season_id='2627',schedule_path=self.root/'schedule.csv',individual_dir=self.root/'individual',relay_dir=self.root/'relay',aliases_path=self.root/'aliases.csv',engine_path=self.root/'elo.py',aggregator_path=self.root/'aggregate.py',output_root=self.root/'output',apply=False)
+ def run_registry(self,**kw):
+  return self.caller.run_update(**{**self.kw,'athlete_registry_path':self.registry,'identity_source_role':SOURCE_ROLE,**kw})
+ def test_normal_caller_forwards_exact_optin_and_retains_evidence(self):
+  out=self.run_registry();self.assertEqual(out['status'],'candidate')
+  call=self.caller.adapt_additive_results.call_args.kwargs
+  self.assertEqual(call['athlete_registry_path'],self.registry);self.assertEqual(call['identity_source_role'],SOURCE_ROLE)
+  self.assertEqual(out['registry_identity_authority']['source_sha256'],hashlib.sha256(self.registry.read_bytes()).hexdigest())
+  self.assertEqual(out['identity_readiness']['counts'],dict(resolved=1,unknown_identity=0,identity_conflict=0,known_identity_missing_history=0))
+  self.caller.apply_promotion.assert_not_called()
+ def test_real_shared_registry_resolution_reaches_normal_missing_history_report(self):
+  rows=[make_row(local='42',native='BTFIXTURE1'),make_row(local='',native='fixture-provider-only')]
+  self.registry.write_text(registry.render_seed(rows))
+  aliases=self.root/'aliases.csv';aliases.write_text('IBUId,ID,reason\nBTFIXTURE1,42,fixture reviewed\n')
+  def actual_identity_stage(**kw):
+   resolver=load_reviewed_resolver([],registry_path=kw['athlete_registry_path'],aliases_path=kw['aliases_path'],source_role=kw['identity_source_role'],history_sources={'M':kw['individual_dir']/'men_scrape_update.csv','L':kw['individual_dir']/'ladies_scrape_update.csv'})
+   entries=[]
+   for native,sex in [('BTFIXTURE1','M'),('fixture-provider-only','M'),('fixture-unknown','M'),('BTFIXTURE1','L')]:
+    actor,why=resolver.resolve(ibu_id=native,official_name='name alone must not admit',sex=sex)
+    self.assertIsNone(actor)
+    entries.append({'identity_state':why,'known_local_key':['IBU','M','42',SOURCE_ROLE] if why=='known_identity_missing_history' else None})
+   self.assertEqual(entries[0]['known_local_key'],['IBU','M','42',SOURCE_ROLE])
+   return {'status':'failed','identity':{'resolved':0,'unresolved':4},'registry_identity':{'intake_required':entries}}
+  self.caller.adapt_additive_results.side_effect=actual_identity_stage
+  with self.assertRaisesRegex(IBUContractError,'adaptation did not pass'):self.run_registry(aliases_path=aliases)
+  counts=json.loads((self.root/'output/report.json').read_text())['identity_readiness']['counts']
+  self.assertEqual(counts,dict(resolved=0,unknown_identity=2,identity_conflict=1,known_identity_missing_history=1))
+  self.caller.build_candidates.assert_not_called();self.caller.apply_promotion.assert_not_called()
+ def test_default_route_keeps_adapter_call_and_report_shape(self):
+  out=self.caller.run_update(**self.kw);call=self.caller.adapt_additive_results.call_args.kwargs
+  self.assertNotIn('athlete_registry_path',call);self.assertNotIn('identity_source_role',call)
+  self.assertNotIn('registry_identity_authority',out);self.assertNotIn('identity_readiness',out)
+ def test_missing_history_is_known_and_stops_before_math(self):
+  entry={'identity_state':'known_identity_missing_history','known_local_key':['IBU','M','42',SOURCE_ROLE]}
+  self.caller.adapt_additive_results.return_value={'status':'failed','identity':{'resolved':0,'unresolved':1},'registry_identity':{'intake_required':[entry]}}
+  with self.assertRaisesRegex(IBUContractError,'adaptation did not pass'):self.run_registry()
+  out=json.loads((self.root/'output/report.json').read_text())
+  self.assertEqual(out['identity_readiness']['counts']['known_identity_missing_history'],1)
+  self.assertEqual(out['identity_readiness']['counts']['unknown_identity'],0)
+  self.caller.build_candidates.assert_not_called();self.caller.apply_promotion.assert_not_called()
+ def test_unknown_and_conflict_counts_do_not_seed_or_skip(self):
+  entries=[{'identity_state':x} for x in ['provider_only_intake_required','untracked_provider_intake_required','registry_source_sex_conflict']]
+  self.caller.adapt_additive_results.return_value={'status':'failed','identity':{'resolved':0,'unresolved':3},'registry_identity':{'intake_required':entries}}
+  with self.assertRaises(IBUContractError):self.run_registry()
+  counts=json.loads((self.root/'output/report.json').read_text())['identity_readiness']['counts']
+  self.assertEqual(counts,dict(resolved=0,unknown_identity=2,identity_conflict=1,known_identity_missing_history=0))
+  self.caller.build_candidates.assert_not_called();self.caller.apply_promotion.assert_not_called()
+ def test_arg_pairs_and_wrong_role_reject_before_acquisition(self):
+  for kw in [dict(identity_source_role=None),dict(athlete_registry_path=None),dict(identity_source_role='raw')]:
+   with self.subTest(kw=kw),self.assertRaises(IBUContractError):self.run_registry(**kw)
+  self.caller.audit_gaps.assert_not_called();self.assertFalse((self.root/'output').exists())
+ def test_noop_checks_authority_without_constructing_resolver_or_state(self):
+  self.caller.audit_gaps.return_value={'status':'passed','summary':{'schedule_missing':0,'final_results_missing':0}}
+  out=self.run_registry();self.assertEqual(out['status'],'no_op');self.assertNotIn('identity_readiness',out)
+  self.caller.adapt_additive_results.assert_not_called();self.caller.build_candidates.assert_not_called()
+ def test_authority_drift_before_adapter_or_before_math_holds(self):
+  for stage in ['audit_gaps','capture_final_results','adapt_additive_results','build_candidates','build_promotion']:
+   with self.subTest(stage=stage),tempfile.TemporaryDirectory() as d:
+    self.registry.write_text('original')
+    mock=getattr(self.caller,stage);old=mock.return_value
+    def drift(*args,**kwargs):self.registry.write_text('changed');return old
+    mock.side_effect=drift
+    try:
+     with self.assertRaisesRegex(IBUContractError,'authority changed'):
+      self.run_registry(output_root=Path(d)/'output',apply=True)
+     self.caller.apply_promotion.assert_not_called()
+    finally:mock.side_effect=None
+ def test_unknown_reason_and_count_mismatch_fail_closed(self):
+  for method,count in [('unexpected_future_reason',1),('known_identity_missing_history',2)]:
+   report={'identity':{'resolved':0,'unresolved':count},'registry_identity':{'intake_required':[{'identity_state':method}]}}
+   with self.subTest(method=method),self.assertRaises(IBUContractError):self.caller._identity_readiness(report)
+ def test_cli_pair_validation_precedes_key_discovery(self):
+  from unittest.mock import patch
+  with patch.object(sys,'argv',['biathlon_results_update.py','--allow-network','--output-root',str(self.root/'output'),'--athlete-registry',str(self.registry)]),patch.object(self.caller,'discover_public_api_key') as discover:
+   self.assertEqual(self.caller.main(),1);discover.assert_not_called()
+ def test_cli_forwards_flags_without_changing_apply_default(self):
+  from unittest.mock import patch
+  argv=['biathlon_results_update.py','--allow-network','--output-root',str(self.root/'output'),'--athlete-registry',str(self.registry),'--identity-source-role',SOURCE_ROLE,'--as-of','2026-12-17']
+  with patch.object(sys,'argv',argv),patch.object(self.caller,'discover_public_api_key',return_value='fictional'),patch.object(self.caller,'IBUClient'),patch.object(self.caller,'run_update',return_value={'status':'candidate'}) as run:
+   self.assertEqual(self.caller.main(),0);kw=run.call_args.kwargs
+   self.assertEqual(kw['athlete_registry_path'],self.registry);self.assertEqual(kw['identity_source_role'],SOURCE_ROLE);self.assertFalse(kw['apply'])
+
 if __name__=='__main__':unittest.main()
