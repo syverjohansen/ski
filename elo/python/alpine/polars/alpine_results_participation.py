@@ -19,11 +19,12 @@ from alpine_two_run_results import parse_two_run_results,scoped_athlete_id
 from alpine_two_run_incremental import advance_cohort,append_classified_csv,BOUNDARY,TECHNICAL,IncrementalError
 from alpine_results_identity import map_identities,IdentityError
 from alpine_reference_metadata import load_reference_bundle,validate_reference_descriptors,reference_starting_state
+import alpine_athlete_intake as intake
 
 SCHEMA='nordicnumbers.alpine-participation-state/v1'
 PRODUCTS=('men_chrono.csv','ladies_chrono.csv','alpine_participation_observations.jsonl','alpine_participation_transitions.jsonl','alpine_participation_state.json')
 STATE=PRODUCTS[-1];OBS=PRODUCTS[2];TRANS=PRODUCTS[3]
-SOURCE_FILES=('alpine_results_participation.py','alpine_two_run_incremental.py','alpine_results_update.py','alpine_results_identity.py','alpine_results_elo_replay.py','alpine_two_run_results.py','alpine_results_backfill.py','alpine_results_gap.py','alpine_reference_metadata.py')
+SOURCE_FILES=('alpine_results_participation.py','alpine_two_run_incremental.py','alpine_results_update.py','alpine_results_identity.py','alpine_results_elo_replay.py','alpine_two_run_results.py','alpine_results_backfill.py','alpine_results_gap.py','alpine_reference_metadata.py','alpine_athlete_intake.py')
 
 def require(value,message):
  if not value:raise IncrementalError(message)
@@ -43,6 +44,19 @@ def producer():
 def read_json(raw):return json.loads(raw,parse_constant=lambda value:(_ for _ in ()).throw(IncrementalError('nonfinite JSON')))
 def sha(value):return isinstance(value,str) and len(value)==64 and all(c in '0123456789abcdef' for c in value)
 def snapshot(path):return digest(path.read_bytes()) if path.exists() else None
+
+# Exact predecessor only: new intake retains the original rating/K/parser laws.
+# Accepted Git provenance and all checkpoint hashes remain mandatory.
+LEGACY_INTAKE_PREDECESSOR='3af06e4acffe7e4dcd93dfbe7b945f8b066c476767363afe1dcd9c7244a2c310'
+LEGACY_MATH_PINS={
+ 'alpine_results_elo_replay.py':'51655f393eb6c522c452a2cfb2be33bfa32a8f9d792e35103bde3f7ce4856b70',
+ 'alpine_two_run_incremental.py':'ccf256d8c4f6bf6a8666c3154a911d00e943ff7952e9de12f8b39b3c21a20d9c',
+ 'alpine_two_run_results.py':'330ed749eb31ccacddf4d3eca029358e4d96988ebfbd0841de5c01c5c8bf7e94',
+ 'alpine_results_backfill.py':'68c648fef8280a221d00d10974b119f1083a352b2e60612e9fe3c8cf2b1fa294',
+ 'alpine_results_gap.py':'399559a36dd376d1b3e9153a95d6b1c4fd804a81088cd26681ce0b7e10fb5f0f'}
+def compatible_checkpoint_producer(value):
+ if value==producer():return True
+ return value==LEGACY_INTAKE_PREDECESSOR and all(snapshot(Path(__file__).with_name(n))==pin for n,pin in LEGACY_MATH_PINS.items())
 
 def normal_paths(men,ladies):
  require(men.parent.resolve()==ladies.parent.resolve() and men.name==PRODUCTS[0] and ladies.name==PRODUCTS[1],'participation requires ordinary accepted chronology paths')
@@ -79,7 +93,7 @@ def _state_check(states):
   require(type(s['last_event'].get('season')) is int and type(s['last_event'].get('race')) is int and isinstance(s['last_event'].get('date'),str),'malformed prior event provenance')
   date.fromisoformat(s['last_event']['date'])
   provenance=s.get('prior_provenance');require(isinstance(provenance,dict) and type(provenance.get('source_record_ordinal')) is int and provenance['source_record_ordinal']>=2 and sha(provenance.get('source_row_sha256')),'missing prior source provenance')
-  if provenance.get('source_kind')=='original_historical_reference_initializer':
+  if provenance.get('source_kind') in {'original_historical_reference_initializer',intake.KIND}:
    require(all(sha(provenance.get(k)) for k in ['reference_source_sha256','reference_manifest_sha256','reference_metadata_sha256']) and provenance.get('initializer_policy')=='original_replay_sex_known_historical_reference/v1' and provenance.get('canonical_athlete_id')==key[1] and provenance.get('sex')==key[0],'reference prior provenance differs')
   else:require(sha(provenance.get('source_history_sha256')),'missing primary prior provenance')
   out[key]=s
@@ -113,7 +127,7 @@ def validate_checkpoint(root,raw_histories):
  except (subprocess.CalledProcessError,ValueError):raise IncrementalError('checkpoint lacks accepted Git provenance')
  require(hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()==accepted_blob,'checkpoint accepted Git bytes mismatch')
  cp=read_json(raw)
- require(cp.get('schema')==SCHEMA and cp.get('boundary')==BOUNDARY and cp.get('producer_sha256')==producer(),'checkpoint schema/producer mismatch')
+ require(cp.get('schema')==SCHEMA and cp.get('boundary')==BOUNDARY and compatible_checkpoint_producer(cp.get('producer_sha256')),'checkpoint schema/producer mismatch')
  require(set(cp.get('accepted_outputs',{}))==set(PRODUCTS[:-1]),'incomplete checkpoint product inventory')
  for name in PRODUCTS[:-1]:
   data=raw_histories[name] if name in raw_histories else (root/name).read_bytes()
@@ -145,6 +159,7 @@ def validate_checkpoint(root,raw_histories):
   provenance=state['prior_provenance']
   if provenance.get('source_kind')=='original_historical_reference_initializer':
    descriptor=reference_actors.get(key);require(descriptor and provenance['reference_manifest_sha256']==cp.get('reference_manifest_sha256') and provenance['reference_metadata_sha256']==cp['consumed_inputs'].get('reference_metadata') and provenance['fis_competitor_id']==descriptor['fis_competitor_id'] and provenance['fis_code']==descriptor['fis_code'],'accepted reference state scope/binding differs')
+ intake.validate_checkpoint_receipts(cp)
  cp['_consumed_checkpoint_sha256']=digest(raw)
  return cp
 
@@ -193,7 +208,7 @@ def cached_acquisition_fetcher(root,expected_report_sha256):
   raw=path.read_bytes();require(len(raw)<=2*1024*1024 and digest(raw)==r['source_sha256'],'cached raw source hash/cap differs');return raw
  return fetch
 
-def build_participation_candidate(*,acquisition_root,expected_missing,men_chrono,ladies_chrono,aliases,as_of,output_root,bootstrap=None,bootstrap_sha256=None,registry=None,schedule=None,preflight_only=False,reference_manifest=None,reference_manifest_sha256=None):
+def build_participation_candidate(*,acquisition_root,expected_missing,men_chrono,ladies_chrono,aliases,as_of,output_root,bootstrap=None,bootstrap_sha256=None,registry=None,schedule=None,preflight_only=False,reference_manifest=None,reference_manifest_sha256=None,men_reference=None,ladies_reference=None):
  root=normal_paths(men_chrono,ladies_chrono);build_producer=producer();out=output_root.resolve();require(root.resolve()!=out and root.resolve() not in out.parents,'candidate inside accepted source');out.mkdir(parents=True,exist_ok=True)
  require(not (out/'promotion/report.json').exists(),'candidate already exists')
  require(schedule is not None,'source schedule authority missing')
@@ -259,13 +274,18 @@ def build_participation_candidate(*,acquisition_root,expected_missing,men_chrono
  for sex,name in [('M','men'),('L','ladies')]:
   with (context_dir/(name+'.csv')).open('w',newline='') as f:
    w=csv.DictWriter(f,fieldnames=['Date','ID','Skier','Nation']);w.writeheader();w.writerows(metadata[sex])
+ intake_plan=dict(requests=[],new_entries={},all_entries={},source_inputs={})
+ if cp is not None:
+  intake_plan=intake.prepare_intake(observations=[r for r in observations if r['elo_eligible']],aliases_path=aliases,registry=registry,references={'M':men_reference,'L':ladies_reference},root=root,revision=input_revision,primary_keys={(sex,cid) for sex in ['M','L'] for cid in contexts[sex][1]},persisted_keys={(r['sex'],r['canonical_athlete_id']) for r in cp['states']},reviewed_reference_keys=set(reference_seeds),previous_receipts=cp.get('intake_receipts',[]))
+ intake.write_report(out,intake_plan)
  reference_arguments={}
- if reference_bundle:
+ if reference_bundle or intake_plan['all_entries']:
   for sex,name in [('M','men'),('L','ladies')]:
    path=context_dir/(name+'-reference.csv')
    with path.open('w',newline='') as f:
     w=csv.DictWriter(f,fieldnames=['Date','ID','Skier','Nation','Birthday','Sex']);w.writeheader()
-    w.writerows({k:r[k] for k in w.fieldnames} for key,rows in reference_bundle['rows'].items() if key[0]==sex for r in rows)
+    if reference_bundle:w.writerows({k:r[k] for k in w.fieldnames} for key,rows in reference_bundle['rows'].items() if key[0]==sex for r in rows)
+    w.writerows({k:intake.receipt_seed(entry)[k] for k in w.fieldnames} for key,entry in intake_plan['all_entries'].items() if key[0]==sex)
    reference_arguments['men_reference' if sex=='M' else 'ladies_reference']=path
  eligible=[r for r in observations if r['elo_eligible']];identity_input=context_dir/'identity-input.csv'
  with identity_input.open('w',newline='') as f:
@@ -273,14 +293,27 @@ def build_participation_candidate(*,acquisition_root,expected_missing,men_chrono
  try:
   identity=map_identities(results=identity_input,men_chrono=context_dir/'men.csv',ladies_chrono=context_dir/'ladies.csv',aliases_path=aliases,output_dir=out/'identity',athlete_registry_path=registry,**reference_arguments)
  except IdentityError:
-  if not preflight_only:raise
   identity=read_json((out/'identity/report.json').read_bytes())
+  intake.write_report(out,intake_plan,identity=identity)
+  if not preflight_only:raise
+ intake.write_report(out,intake_plan,identity=identity)
  require(snapshot(aliases)==identity_inputs_before['aliases'] and (registry is None or snapshot(registry)==identity_inputs_before['athlete_registry']),'identity input changed while mapping')
  with (out/'identity'/('identity_map.csv' if preflight_only else 'mapped_results.csv')).open() as f:mapped=list(csv.DictReader(f))
  bindings={};canonical_meta={}
  for r in mapped:
   key=(r['sex'],r['fis_competitor_id']);value=dict(fis_code=r['fis_code'],canonical_athlete_id=r['canonical_athlete_id']);require(key not in bindings or bindings[key]==value,'conflicting mapped identity');bindings[key]=value;canonical_meta[(r['sex'],r['canonical_athlete_id'])]=r
  states=_state_check(cp['states']) if cp else {}
+ for request in intake_plan['requests']:
+  binding=bindings.get((request['sex'],request['native']))
+  if binding:
+   request['canonical_athlete_id']=binding['canonical_athlete_id']
+   retained=intake_plan['all_entries'].get((request['sex'],binding['canonical_athlete_id']))
+   if retained:
+    identity_binding=retained['receipt']['identity']
+    if request['native']!=identity_binding['native'] or binding['fis_code']!=identity_binding['fis_code']:
+     request.update(state='REVIEW_IDENTITY_CONFLICT',reason='provider native/code differs from retained intake identity; name matching cannot transfer a saved state')
+     intake.write_report(out,intake_plan,identity=identity)
+     raise IdentityError(request['reason'])
  for key,(descriptor,seed) in reference_seeds.items():
   if key in states:continue
   matching=[r for r in eligible if r['sex']==key[0] and r['fis_competitor_id']==descriptor['fis_competitor_id']]
@@ -289,6 +322,20 @@ def build_participation_candidate(*,acquisition_root,expected_missing,men_chrono
   require(first_event['date']==descriptor['first_event_date'] and first_event['event_id']==descriptor['first_event_id'],'initializer first event/cutoff differs')
   binding=bindings.get((key[0],descriptor['fis_competitor_id']));require(binding and binding['canonical_athlete_id']==key[1] and binding['fis_code']==descriptor['fis_code'],'initializer exact identity mapping differs')
 
+ for key,entry in intake_plan['all_entries'].items():
+  if key in states:continue
+  require(key[1] not in contexts[key[0]][1],'intake cannot reset an accepted primary actor')
+  receipt=entry['receipt'];native=receipt['identity']['native'];matching=[r for r in eligible if r['sex']==key[0] and r['fis_competitor_id']==native]
+  require(matching and all(r['fis_code']==receipt['identity']['fis_code'] for r in matching),'intake exact native/code/source membership differs')
+  first_event=min(matching,key=lambda r:(r['date'],r['race']))
+  require(first_event['date']==receipt['first_event_date'] and first_event['event_id']==receipt['first_event_id'],'intake first event/cutoff differs')
+  binding=bindings.get((key[0],native));require(binding and binding['canonical_athlete_id']==key[1],'intake mapped local actor differs')
+ if cp is not None:
+  for sex,cid in set(canonical_meta)-set(states):
+   last=contexts[sex][1].get(cid)
+   if last is not None:
+    blank_rules.update(intake.primary_blank_rules(sex=sex,cid=cid,row=last[1],season=next(e['season'] for e in events if e['sex']==sex)))
+ intake.write_report(out,intake_plan,identity=identity,primary_rules=blank_rules.values())
  if preflight_only:
   records=[];rules=[]
   for sex,cid in sorted(canonical_meta):
@@ -298,6 +345,8 @@ def build_participation_candidate(*,acquisition_root,expected_missing,men_chrono
    if last is None:
     if (sex,cid) in reference_seeds:
      descriptor,seed=reference_seeds[(sex,cid)];records.append(dict(sex=sex,canonical_athlete_id=cid,prior_kind='qualified_original_historical_reference_metadata_only',descriptor=descriptor,seed_metadata={k:seed[k] for k in ['ID','Skier','Nation','Date','Sex','source_record_ordinal','source_raw_row_sha256']},reference_manifest_sha256=reference_bundle['manifest_sha256'],state_constructed=False));continue
+    if (sex,cid) in intake_plan['all_entries']:
+     entry=intake_plan['all_entries'][(sex,cid)];records.append(dict(sex=sex,canonical_athlete_id=cid,prior_kind='accepted_git_historical_metadata_only',receipt_sha256=entry['sha256'],state_constructed=False));continue
     records.append(dict(sex=sex,canonical_athlete_id=cid,hold='NO_ACCEPTED_PRIMARY_PRIOR_REQUIRES_REVIEWED_INITIALIZER'));continue
    order,row,ordinal=last;season=next(e['season'] for e in events if e['sex']==sex);decay=row['Event']=='Offseason' and int(row['Season'])==season-1;cells={}
    for stream,previous in PREVIOUS_COLUMNS.items():
@@ -313,13 +362,17 @@ def build_participation_candidate(*,acquisition_root,expected_missing,men_chrono
    if (sex,cid) in reference_seeds:
     descriptor,seed=reference_seeds[(sex,cid)];require(seed['Skier']==canonical_meta[(sex,cid)]['canonical_name'] and seed['Nation']==canonical_meta[(sex,cid)]['canonical_nation'],'reference seed/canonical metadata differs')
     states[(sex,cid)]=reference_starting_state(reference_bundle,descriptor,seed,next(e['season'] for e in events if e['sex']==sex));continue
+   if (sex,cid) in intake_plan['all_entries']:
+    entry=intake_plan['all_entries'][(sex,cid)];seed=intake.receipt_seed(entry);require(seed['Skier']==canonical_meta[(sex,cid)]['canonical_name'] and seed['Nation']==canonical_meta[(sex,cid)]['canonical_nation'],'intake seed/canonical metadata differs');states[(sex,cid)]=intake.construct_reference_state(entry,next(e['season'] for e in events if e['sex']==sex));continue
    prior_holds.append(dict(sex=sex,canonical_athlete_id=cid,reason='no accepted primary prior; separately reviewed initializer required'));continue
   order,row,ordinal=latest
   require(row['Skier']==canonical_meta[(sex,cid)]['canonical_name'] and row['Nation']==canonical_meta[(sex,cid)]['canonical_nation'],'prior/identity metadata conflict')
   try:
    s,used=_initial_state(sex=sex,cid=cid,row=row,ordinal=ordinal,history_sha=digest(raw_histories[PRODUCTS[0] if sex=='M' else PRODUCTS[1]]),season=next(e['season'] for e in events if e['sex']==sex),blank_rules=blank_rules);states[(sex,cid)]=s;used_rules.update(used)
+   if used:s['prior_provenance']['blank_prior_rules']=[blank_rules[k] for k in used]
   except IncrementalError as error:prior_holds.append(dict(sex=sex,canonical_athlete_id=cid,reason=str(error)))
  if prior_holds:
+  intake.write_report(out,intake_plan,identity=identity,primary_rules=blank_rules.values(),prior_holds=prior_holds)
   (out/'prior-holds.json').write_bytes(encoded(prior_holds));raise IncrementalError('unclosed explicit actor priors; see prior-holds.json')
  require(not blank_rules or used_rules==set(blank_rules),'unused or wrong-cohort prior authority')
  count_rows={s:[{k:v for k,v in row.items() if k!='count'} for row in counts[s] for _ in range(row['count'])] for s in ['M','L']}
@@ -328,7 +381,7 @@ def build_participation_candidate(*,acquisition_root,expected_missing,men_chrono
  for sex,name in [('M',PRODUCTS[0]),('L',PRODUCTS[1])]:
   subset={**result,'classified_performance':[p for p in result['classified_performance'] if p['sex']==sex]};legacy={}
   for p in subset['classified_performance']:
-   e=by_event[p['event_id']];cid=p['canonical_athlete_id'];old=contexts[sex][1][cid][1] if cid in contexts[sex][1] else reference_seeds[(sex,cid)][1];row={k:'' for k in contexts[sex][0]};row.update({k:old[k] for k in ['ID','Skier','Nation','Birthday']});row.update(Date=e['date'],City=e['city'],Country=e['country'],Sex=sex,Season=str(e['season']),Race=str(e['race']),Distance=e['discipline'],Place=str(p['official_place']),Event='World Cup',MS='0',Technique='N/A');row.update({'Age':_age_on(row['Birthday'],e['date'])} if 'Age' in row else {});legacy[(p['event_id'],sex,cid)]=row
+   e=by_event[p['event_id']];cid=p['canonical_athlete_id'];old=contexts[sex][1][cid][1] if cid in contexts[sex][1] else reference_seeds[(sex,cid)][1] if (sex,cid) in reference_seeds else intake.receipt_seed(intake_plan['all_entries'][(sex,cid)]);row={k:'' for k in contexts[sex][0]};row.update({k:old[k] for k in ['ID','Skier','Nation','Birthday']});row.update(Date=e['date'],City=e['city'],Country=e['country'],Sex=sex,Season=str(e['season']),Race=str(e['race']),Distance=e['discipline'],Place=str(p['official_place']),Event='World Cup',MS='0',Technique='N/A');row.update({'Age':_age_on(row['Birthday'],e['date'])} if 'Age' in row else {});legacy[(p['event_id'],sex,cid)]=row
   payload[name]=append_classified_csv(accepted_bytes=raw_histories[name],expected_sha256=digest(raw_histories[name]),result=subset,events=events,legacy_rows=legacy,fields=contexts[sex][0])
  oldobs=(root/OBS).read_bytes() if cp else b'';oldtrans=(root/TRANS).read_bytes() if cp else b''
  payload[OBS]=oldobs+b''.join(encoded(r) for r in result['observations']);payload[TRANS]=oldtrans+b''.join(encoded(r) for r in result['rating_transitions'])
@@ -341,13 +394,18 @@ def build_participation_candidate(*,acquisition_root,expected_missing,men_chrono
  if registry:inputs['athlete_registry']=snapshot(registry)
  if reference_bundle:
   require(snapshot(reference_manifest)==reference_bundle['manifest_sha256'],'reference manifest changed during build');again=load_reference_bundle(reference_manifest,reference_bundle['manifest_sha256']);require(again['metadata_sha256']==reference_bundle['metadata_sha256'],'reference metadata changed during build');inputs.update(reference_manifest=reference_bundle['manifest_sha256'],reference_metadata=reference_bundle['metadata_sha256'])
+ for path,expected in intake_plan['source_inputs'].items():
+  require(snapshot(Path(path))==expected,'intake historical metadata source changed during build')
+  inputs['intake_source:'+Path(path).name]=expected
  require(producer()==build_producer,'producer changed during build')
  require(snapshot(schedule)==identity_inputs_before['schedule'] and snapshot(aliases)==identity_inputs_before['aliases'] and (registry is None or snapshot(registry)==identity_inputs_before['athlete_registry']),'schedule or identity input changed during build')
  checkpoint=dict(schema=SCHEMA,accepted_input_revision=input_revision,logical_cutoff=as_of.isoformat(),boundary=BOUNDARY,historical_participation_corrected=False,single_run_policy='legacy_classified_only',producer_sha256=build_producer,generation=cp['generation']+1 if cp else 0,parent_checkpoint_sha256=cp['_consumed_checkpoint_sha256'] if cp else None,bootstrap_sha256=cp['bootstrap_sha256'] if cp else bootstrap_sha256,accepted_outputs={k:digest(v) for k,v in payload.items()},consumed_inputs=inputs,events=catalogue,count_history={s:[dict(Season=a,Distance=b,Event=c,count=n) for (a,b,c),n in count_counter[s].items()] for s in ['M','L']},states=[dict(sex=s,canonical_athlete_id=i,state=v) for (s,i),v in sorted(result['latest_rating_state'].items())])
+ checkpoint['intake_receipts']=[entry for key,entry in sorted(intake_plan['all_entries'].items())]
+ checkpoint['producer_parent_sha256']=cp['producer_sha256'] if cp else None
  checkpoint['reference_initializers']=reference_descriptors;checkpoint['reference_manifest_sha256']=expected_reference
  checkpoint['consumed_history_bytes']={k:len(v) for k,v in raw_histories.items()}
  checkpoint['state_sha256']=digest(encoded(checkpoint['states']));checkpoint['count_sha256']=digest(encoded(checkpoint['count_history']));checkpoint['events_sha256']=digest(encoded(checkpoint['events']))
- _state_check(checkpoint['states']);payload[STATE]=encoded(checkpoint)
+ _state_check(checkpoint['states']);intake.validate_checkpoint_receipts(checkpoint);payload[STATE]=encoded(checkpoint)
  require(accepted_git_inputs(root,raw_histories)==input_revision,'accepted Git revision changed during candidate build')
  require(all(snapshot(root/name)==digest(raw) for name,raw in raw_histories.items()),'accepted histories changed during candidate build')
  require(snapshot(root/STATE)==(cp['_consumed_checkpoint_sha256'] if cp else None),'accepted checkpoint changed during build')
@@ -370,7 +428,7 @@ def apply_candidate(*,promotion,accepted,expected_report_sha256):
  backups={};data={}
  for r in inventory:
   name=r['target'];require(not (accepted/name).is_symlink() and not (promotion/name).is_symlink(),'symlink product rejected');require(snapshot(accepted/name)==r['preimage_sha256'],'accepted preimage changed: '+name);raw=(promotion/name).read_bytes();require(len(raw)==r['bytes'] and digest(raw)==r['candidate_sha256'],'candidate changed: '+name);data[name]=raw;backups[name]=(accepted/name).read_bytes() if (accepted/name).exists() else None
- cp=read_json(data[STATE]);require(cp.get('schema')==SCHEMA and cp.get('boundary')==BOUNDARY and cp.get('producer_sha256')==producer(),'candidate checkpoint source/schema mismatch');require(cp.get('state_sha256')==digest(encoded(cp.get('states'))) and cp.get('count_sha256')==digest(encoded(cp.get('count_history'))) and cp.get('events_sha256')==digest(encoded(cp.get('events'))),'candidate checkpoint state/count/event hash differs');require(cp['accepted_outputs']=={k:digest(data[k]) for k in PRODUCTS[:-1]},'candidate checkpoint/product mismatch');_state_check(cp['states'])
+ cp=read_json(data[STATE]);require(cp.get('schema')==SCHEMA and cp.get('boundary')==BOUNDARY and cp.get('producer_sha256')==producer(),'candidate checkpoint source/schema mismatch');require(cp.get('state_sha256')==digest(encoded(cp.get('states'))) and cp.get('count_sha256')==digest(encoded(cp.get('count_history'))) and cp.get('events_sha256')==digest(encoded(cp.get('events'))),'candidate checkpoint state/count/event hash differs');require(cp['accepted_outputs']=={k:digest(data[k]) for k in PRODUCTS[:-1]},'candidate checkpoint/product mismatch');_state_check(cp['states']);intake.validate_checkpoint_receipts(cp)
  if backups[STATE] is not None:
   oldcp=read_json(backups[STATE]);require(cp['parent_checkpoint_sha256']==digest(backups[STATE]),'old/new checkpoint parent differs')
   require(cp['generation']==oldcp['generation']+1 and cp['bootstrap_sha256']==oldcp['bootstrap_sha256'],'checkpoint generation/bootstrap mismatch')
