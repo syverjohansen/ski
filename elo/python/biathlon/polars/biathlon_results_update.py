@@ -11,6 +11,7 @@ API is only contacted with ``--allow-network`` and publication is never performe
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shutil
 import tempfile
@@ -42,6 +43,46 @@ def _atomic_report(path: Path, payload: dict[str, Any]) -> None:
     )
 
 
+def _registry_authority(path: Path | None, source_role: str | None) -> dict[str, str] | None:
+    if bool(path) != bool(source_role):
+        raise IBUContractError("registry and explicit identity source-role must be supplied together")
+    if path is None:
+        return None
+    if source_role != "accepted_individual_updater":
+        raise IBUContractError("registry requires accepted_individual_updater source role")
+    path = path.expanduser().resolve()
+    if not path.is_file():
+        raise IBUContractError("registry authority is missing")
+    return {"source_file": str(path), "source_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "source_role": source_role}
+
+
+def _identity_readiness(adapter: dict[str, Any]) -> dict[str, Any]:
+    """Summarize the adapter's evidence; never turn a missing state into a seed."""
+    counts = {"resolved": adapter["identity"]["resolved"], "unknown_identity": 0,
+              "identity_conflict": 0, "known_identity_missing_history": 0}
+    entries = adapter["registry_identity"]["intake_required"]
+    unknown = {"untracked_provider_intake_required", "provider_only_intake_required",
+               "provider_only_metadata_sex_unknown"}
+    conflicts = {"registry_source_sex_conflict", "source_sex_unknown"}
+    for entry in entries:
+        method = entry["identity_state"]
+        if method == "known_identity_missing_history":
+            category = method
+        elif method in unknown:
+            category = "unknown_identity"
+        elif method in conflicts:
+            category = "identity_conflict"
+        else:
+            raise IBUContractError("unrecognized registry intake reason; cannot classify identity readiness")
+        counts[category] += 1
+    if sum(counts[k] for k in counts if k != "resolved") != adapter["identity"]["unresolved"]:
+        raise IBUContractError("registry intake count does not match adapter unresolved rows")
+    return {"counts": counts, "count_unit": "race/provider identity appearances",
+            "evidence": "adapter/adapter_report.json#registry_identity/intake_required",
+            "eligibility": "not established by registry", "state_initialization": "not performed"}
+
+
 def run_update(
     *,
     client: IBUClient,
@@ -55,7 +96,10 @@ def run_update(
     output_root: Path,
     apply: bool,
     as_of: date | None = None,
+    athlete_registry_path: Path | None = None,
+    identity_source_role: str | None = None,
 ) -> dict[str, Any]:
+    registry_authority = _registry_authority(athlete_registry_path, identity_source_role)
     output_root = output_root.expanduser().resolve()
     if output_root.exists():
         raise IBUContractError(f"results-update output already exists: {output_root}")
@@ -72,6 +116,12 @@ def run_update(
         "application": {"status": "disabled", "performed": False},
         "publication": {"status": "disabled"},
     }
+    def verify_registry() -> None:
+        if _registry_authority(athlete_registry_path, identity_source_role) != registry_authority:
+            raise IBUContractError("registry authority changed during normal update")
+
+    if registry_authority is not None:
+        report["registry_identity_authority"] = registry_authority
     try:
         gap = audit_gaps(
             client=client,
@@ -82,6 +132,7 @@ def run_update(
             output_dir=staging / "gap",
             as_of=as_of,
         )
+        verify_registry()
         report["stages"]["gap_audit"] = gap["status"]
         schedule_missing = gap["summary"]["schedule_missing"]
         missing = gap["summary"]["final_results_missing"]
@@ -116,6 +167,10 @@ def run_update(
             aliases_path=aliases_path,
         )
         report["stages"]["capture_final_results"] = capture["status"]
+        verify_registry()
+        registry_options = ({"athlete_registry_path": athlete_registry_path,
+                             "identity_source_role": identity_source_role}
+                            if registry_authority is not None else {})
         adapter = adapt_additive_results(
             capture_dir=staging / "capture",
             gap_evidence_dir=staging / "gap",
@@ -124,8 +179,12 @@ def run_update(
             schedule_path=schedule_path,
             output_dir=staging / "adapter",
             aliases_path=aliases_path,
+            **registry_options,
         )
         report["stages"]["adapt_additive_results"] = adapter["status"]
+        if registry_authority is not None:
+            report["identity_readiness"] = _identity_readiness(adapter)
+        verify_registry()
         if adapter["status"] != "passed":
             raise IBUContractError("additive result adaptation did not pass")
         derived = build_candidates(
@@ -139,6 +198,7 @@ def run_update(
         report["stages"]["rebuild_derived_artifacts"] = derived["status"]
         if derived["status"] != "passed":
             raise IBUContractError("full additive derived rehearsal did not pass")
+        verify_registry()
         promotion = build_promotion(
             adapter_dir=staging / "adapter",
             derived_dir=staging / "derived",
@@ -150,6 +210,7 @@ def run_update(
         report["stages"]["build_promotion_bundle"] = promotion["status"]
         report["race_ids"] = promotion["race_ids"]
         report["target_count"] = promotion["target_count"]
+        verify_registry()
         if apply:
             receipt = apply_promotion(
                 bundle_dir=staging / "promotion_bundle",
@@ -195,6 +256,8 @@ def parser() -> argparse.ArgumentParser:
     command.add_argument("--output-root", type=Path, required=True)
     command.add_argument("--apply", action="store_true")
     command.add_argument("--allow-network", action="store_true")
+    command.add_argument("--athlete-registry", dest="athlete_registry_path", type=Path)
+    command.add_argument("--identity-source-role", choices=["accepted_individual_updater"])
     return command
 
 
@@ -204,6 +267,7 @@ def main() -> int:
         print(json.dumps({"status": "failed", "error": "--allow-network is required"}, indent=2))
         return 1
     try:
+        _registry_authority(args.athlete_registry_path, args.identity_source_role)
         day = datetime.strptime(args.as_of, "%Y-%m-%d").date()
         season_id = args.season_id or season_id_for(day)
         report = run_update(
@@ -218,6 +282,8 @@ def main() -> int:
             output_root=args.output_root,
             apply=args.apply,
             as_of=day,
+            athlete_registry_path=args.athlete_registry_path,
+            identity_source_role=args.identity_source_role,
         )
     except (IBUContractError, ValueError) as error:
         print(json.dumps({"status": "failed", "error": str(error)}, indent=2))
