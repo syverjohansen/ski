@@ -143,6 +143,7 @@ def build_results_update(
                 preflight_only=participation_preflight,
                 reference_manifest=participation_reference_manifest,
                 reference_manifest_sha256=participation_reference_manifest_sha256,
+                men_reference=men_reference, ladies_reference=ladies_reference,
                 bootstrap=participation_bootstrap,
                 bootstrap_sha256=participation_bootstrap_sha256,
                 registry=(men_chrono.parent / 'athlete_registry.csv')
