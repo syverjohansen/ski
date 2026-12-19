@@ -1,0 +1,111 @@
+{
+  "after": {
+    "ladies_chrono.csv": "8dc250a02a17055ee43dfbb5f148640cee41bca80d7659e26d343912fd9c0dff",
+    "men_chrono.csv": "3056e1c08e1b289dabe534b95bc8d7d9a9e2e653911614eaf94d5cde516ba98e",
+    "men_team_chrono.csv": "26daa81287cb821dab5a5e9fde1fc6b735f23ca1e38941e3b3bf93ed6b332540",
+    "team_sprint_chrono.csv": "6fd8bba1d1bcb39adc200953600eef8ed73b2b565969d91618d8d210bdf93723"
+  },
+  "approved_season": 2027,
+  "backup": {
+    "directory": "/home/runner/work/_temp/nordic-combined-results-update/batch/event-001/backups/season-2027-20261219T024326946213Z-008292393cdf",
+    "sha256": {
+      "ladies_chrono.csv": "296cd0abbe669424d955d212bb7467d36c0cb0088c3463e4d45d7e7b50a48cab",
+      "men_chrono.csv": "ee10e205da886970ef3f7a7413f0ad64d8aa22b55e0ea4f52524ef4759cb727f",
+      "men_team_chrono.csv": "26daa81287cb821dab5a5e9fde1fc6b735f23ca1e38941e3b3bf93ed6b332540",
+      "team_sprint_chrono.csv": "6fd8bba1d1bcb39adc200953600eef8ed73b2b565969d91618d8d210bdf93723"
+    }
+  },
+  "before": {
+    "ladies_chrono.csv": "296cd0abbe669424d955d212bb7467d36c0cb0088c3463e4d45d7e7b50a48cab",
+    "men_chrono.csv": "ee10e205da886970ef3f7a7413f0ad64d8aa22b55e0ea4f52524ef4759cb727f",
+    "men_team_chrono.csv": "26daa81287cb821dab5a5e9fde1fc6b735f23ca1e38941e3b3bf93ed6b332540",
+    "team_sprint_chrono.csv": "6fd8bba1d1bcb39adc200953600eef8ed73b2b565969d91618d8d210bdf93723"
+  },
+  "performed": true,
+  "promoted_at": "2026-12-19T02:43:26.946213+00:00",
+  "promotion_evidence": {
+    "accepted_before": {
+      "ladies_chrono.csv": {
+        "file": "/home/runner/work/blog/blog/external/ski/elo/python/nordic-combined/polars/relay/excel365/ladies_chrono.csv",
+        "sha256": "296cd0abbe669424d955d212bb7467d36c0cb0088c3463e4d45d7e7b50a48cab"
+      },
+      "men_chrono.csv": {
+        "file": "/home/runner/work/blog/blog/external/ski/elo/python/nordic-combined/polars/relay/excel365/men_chrono.csv",
+        "sha256": "ee10e205da886970ef3f7a7413f0ad64d8aa22b55e0ea4f52524ef4759cb727f"
+      },
+      "men_team_chrono.csv": {
+        "file": "/home/runner/work/blog/blog/external/ski/elo/python/nordic-combined/polars/relay/excel365/men_team_chrono.csv",
+        "sha256": "26daa81287cb821dab5a5e9fde1fc6b735f23ca1e38941e3b3bf93ed6b332540"
+      },
+      "team_sprint_chrono.csv": {
+        "file": "/home/runner/work/blog/blog/external/ski/elo/python/nordic-combined/polars/relay/excel365/team_sprint_chrono.csv",
+        "sha256": "6fd8bba1d1bcb39adc200953600eef8ed73b2b565969d91618d8d210bdf93723"
+      }
+    },
+    "accepted_files_modified": false,
+    "application_performed": false,
+    "atomic_candidate_set": true,
+    "event": {
+      "championship": "0",
+      "date": "2026-12-18",
+      "event_kind": "individual",
+      "race": "5",
+      "race_type": "Mass Start",
+      "sex": "L"
+    },
+    "mapped_member_rows": 32,
+    "mapped_team_rows": 0,
+    "outputs": {
+      "ladies_chrono.csv": {
+        "file": "ladies_chrono.csv",
+        "rows": 2232,
+        "sha256": "8dc250a02a17055ee43dfbb5f148640cee41bca80d7659e26d343912fd9c0dff"
+      },
+      "men_chrono.csv": {
+        "file": "men_chrono.csv",
+        "rows": 37166,
+        "sha256": "3056e1c08e1b289dabe534b95bc8d7d9a9e2e653911614eaf94d5cde516ba98e"
+      },
+      "men_team_chrono.csv": {
+        "file": "men_team_chrono.csv",
+        "rows": 619,
+        "sha256": "26daa81287cb821dab5a5e9fde1fc6b735f23ca1e38941e3b3bf93ed6b332540"
+      },
+      "team_sprint_chrono.csv": {
+        "file": "team_sprint_chrono.csv",
+        "rows": 570,
+        "sha256": "6fd8bba1d1bcb39adc200953600eef8ed73b2b565969d91618d8d210bdf93723"
+      }
+    },
+    "reference_inputs": {
+      "all_L.csv": {
+        "file": "/home/runner/work/blog/blog/external/ski/elo/python/nordic-combined/polars/excel365/all_L.csv",
+        "sha256": "b7082ff2bddbb475e363904bb8a4a5b60c369361969eeb74b139af80ee1bfaac"
+      },
+      "all_M.csv": {
+        "file": "/home/runner/work/blog/blog/external/ski/elo/python/nordic-combined/polars/excel365/all_M.csv",
+        "sha256": "d61bb8f53c89f5ce8a4a908adb7a278e9ee1f3bf6d1656bcd833f5e103bd34ce"
+      }
+    },
+    "replay_report": {
+      "file": "/home/runner/work/_temp/nordic-combined-results-update/batch/event-001/replay/replay_report.json",
+      "sha256": "a2741f53d5e7de3bf6aa9c3c3de3394da8d414270dd5c193c94bf53545aa8b36"
+    },
+    "row_deltas": {
+      "ladies_chrono.csv": 33,
+      "men_chrono.csv": 0,
+      "men_team_chrono.csv": 0,
+      "team_sprint_chrono.csv": 0
+    },
+    "schema_version": "nordicnumbers.nordic-combined-results-promotion/v1",
+    "season": 2027,
+    "status": "promotion_candidate"
+  },
+  "promotion_id": "season-2027-20261219T024326946213Z-008292393cdf",
+  "promotion_report": {
+    "file": "/home/runner/work/_temp/nordic-combined-results-update/batch/event-001/promotion/report.json",
+    "sha256": "008292393cdf2f3bcc992396e97fe809f8c33c8582b6ec17fa9be61a18c2a35d"
+  },
+  "schema_version": "nordicnumbers.nordic-combined-results-application/v1",
+  "status": "passed"
+}
