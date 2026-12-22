@@ -177,12 +177,18 @@ def _row_cells(row: object) -> list[object]:
     return container.find_all("div", recursive=False) if container else []
 
 
-def _competitor_id(row: object) -> str:
+def _competitor_id(row: object, *, allow_opaque: bool = False) -> str:
     values = parse_qs(urlparse(row.get("href", "")).query).get("competitorid", [])
-    return values[0] if len(values) == 1 and values[0].isdigit() else ""
+    if len(values) != 1:
+        return ""
+    native = values[0]
+    if not allow_opaque:
+        return native if native.isdigit() else ""
+    return native if (native.strip() and len(native) <= 256
+        and not any(unicodedata.category(c) in {"Cc", "Cf", "Cs"} for c in native)) else ""
 
 
-def parse_individual_results(html: bytes) -> list[dict[str, object]]:
+def parse_individual_results(html: bytes, *, allow_identity_conflicts: bool = False) -> list[dict[str, object]]:
     soup = BeautifulSoup(html, "html.parser")
     container = _classified_container(soup)
     rows = container.select("a.table-row") if container else []
@@ -195,12 +201,13 @@ def parse_individual_results(html: bytes) -> list[dict[str, object]]:
         if len(cells) < 6:
             continue
         rank = cells[0].get_text(" ", strip=True)
-        competitor_id = _competitor_id(row)
-        if not rank.isdigit() or not competitor_id:
+        competitor_id = _competitor_id(row, allow_opaque=allow_identity_conflicts)
+        if not rank.isdigit() or (not competitor_id and not allow_identity_conflicts):
             continue
-        if competitor_id in seen:
+        if competitor_id and competitor_id in seen and not allow_identity_conflicts:
             raise AcquisitionError(f"duplicate FIS competitor ID: {competitor_id}")
-        seen.add(competitor_id)
+        if competitor_id:
+            seen.add(competitor_id)
         results.append(
             {
                 "place": int(rank),
@@ -221,7 +228,7 @@ def parse_individual_results(html: bytes) -> list[dict[str, object]]:
     return results
 
 
-def parse_team_results(html: bytes) -> list[dict[str, object]]:
+def parse_team_results(html: bytes, *, allow_identity_conflicts: bool = False) -> list[dict[str, object]]:
     soup = BeautifulSoup(html, "html.parser")
     container = _classified_container(soup)
     rows = container.select("a.table-row") if container else []
@@ -248,12 +255,13 @@ def parse_team_results(html: bytes) -> list[dict[str, object]]:
             continue
         if "table-row_theme_additional" not in classes or current_team is None:
             continue
-        competitor_id = _competitor_id(row)
-        if not competitor_id:
+        competitor_id = _competitor_id(row, allow_opaque=allow_identity_conflicts)
+        if not competitor_id and not allow_identity_conflicts:
             continue
-        if competitor_id in seen:
+        if competitor_id and competitor_id in seen and not allow_identity_conflicts:
             raise AcquisitionError(f"duplicate FIS competitor ID: {competitor_id}")
-        seen.add(competitor_id)
+        if competitor_id:
+            seen.add(competitor_id)
         bib_order = cells[1].get_text(" ", strip=True)
         order_match = re.search(r"-(\d+)$", bib_order)
         if not order_match:
@@ -280,11 +288,11 @@ def parse_team_results(html: bytes) -> list[dict[str, object]]:
     return results
 
 
-def page_status(html: bytes, event_kind: str) -> tuple[str, list[dict[str, object]]]:
+def page_status(html: bytes, event_kind: str, *, allow_identity_conflicts: bool = False) -> tuple[str, list[dict[str, object]]]:
     results = (
-        parse_team_results(html)
+        parse_team_results(html, allow_identity_conflicts=allow_identity_conflicts)
         if event_kind == "team"
-        else parse_individual_results(html)
+        else parse_individual_results(html, allow_identity_conflicts=allow_identity_conflicts)
     )
     if results:
         return "classified", results
@@ -338,6 +346,7 @@ def acquire_results(
     output_dir: Path,
     policy_exclusions: Path | None = None,
     fetcher: Callable[[str], bytes] = fetch_html,
+    queue_identity_conflicts: bool = False,
 ) -> dict[str, object]:
     sources = (
         schedule,
@@ -383,7 +392,7 @@ def acquire_results(
         basename = f"{gap.sex}-{gap.season}-{gap.race:03d}-{fis_race_id}"
         source_file = f"sources/{basename}.html"
         _atomic_bytes(output_dir / source_file, html)
-        status, parsed = page_status(html, gap.event_kind)
+        status, parsed = page_status(html, gap.event_kind, allow_identity_conflicts=queue_identity_conflicts)
         rows = [
             {
                 "date": gap.date,
@@ -439,6 +448,7 @@ def acquire_results(
         "unresolved_race_count": unresolved,
         "acquired_result_rows": len(all_rows),
         "identity_status": "unmapped",
+        "identity_conflict_policy": "preserve_for_queue" if queue_identity_conflicts else "legacy_strict",
         "accepted_histories_modified": False,
         "replay_eligible": bool(evidence) and unresolved == 0,
         "races": [asdict(item) for item in evidence],
@@ -465,6 +475,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--allow-network", action="store_true")
     parser.add_argument("--fail-on-unresolved", action="store_true")
+    parser.add_argument("--queue-identity-conflicts", action="store_true")
     return parser.parse_args()
 
 
@@ -482,6 +493,7 @@ def main() -> int:
         policy_exclusions=args.policy_exclusions,
         as_of=args.as_of,
         output_dir=args.output_dir,
+        queue_identity_conflicts=args.queue_identity_conflicts,
     )
     print(json.dumps(report, indent=2, sort_keys=True))
     return 2 if args.fail_on_unresolved and report["unresolved_race_count"] else 0
