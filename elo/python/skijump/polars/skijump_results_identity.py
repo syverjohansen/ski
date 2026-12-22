@@ -145,6 +145,7 @@ def load_aliases(
     path: Path,
     athletes: dict[tuple[str, str], CanonicalAthlete],
     names_by_id: dict[tuple[str, str], set[str]],
+    *, allow_unavailable: bool = False,
 ) -> dict[str, Alias]:
     aliases: dict[str, Alias] = {}
     _, rows = _read_rows(path)
@@ -173,11 +174,11 @@ def load_aliases(
                 f"{alias.fis_competitor_id}"
             )
         canonical_key = (alias.canonical_sex, alias.canonical_id)
-        if canonical_key not in athletes:
+        if not allow_unavailable and canonical_key not in athletes:
             raise IdentityError(
                 f"{path}:{row_number}: unknown canonical athlete {canonical_key}"
             )
-        if alias.canonical_name not in names_by_id[canonical_key]:
+        if not allow_unavailable and alias.canonical_name not in names_by_id[canonical_key]:
             raise IdentityError(
                 f"{path}:{row_number}: canonical name {alias.canonical_name!r} "
                 f"does not belong to {canonical_key}"
@@ -202,7 +203,7 @@ def _positive_integer(
 
 
 def validate_result_memberships(
-    path: Path, rows: list[dict[str, str]], *, mapped: bool = False
+    path: Path, rows: list[dict[str, str]], *, mapped: bool = False, allow_missing_native: bool = False, allow_identity_conflicts: bool = False
 ) -> None:
     athlete_field = "canonical_athlete_id" if mapped else "fis_competitor_id"
     event_athletes: dict[tuple[str, ...], set[str]] = defaultdict(set)
@@ -219,8 +220,14 @@ def validate_result_memberships(
         if not athlete_id and mapped:
             fis_id = (row.get("fis_competitor_id") or "").strip()
             athlete_id = f"unresolved:{fis_id}" if fis_id else ""
+        if not athlete_id and allow_missing_native:
+            athlete_id = f"source-record:{row_number}"
         if not athlete_id:
             raise IdentityError(f"{path}:{row_number}: missing {athlete_field}")
+        if mapped and allow_missing_native and row.get("canonical_athlete_id"):
+            athlete_id = f"{row['canonical_sex']}:{athlete_id}"
+        if allow_identity_conflicts and (not mapped or not row.get("canonical_athlete_id")):
+            athlete_id = f"source-record:{row_number}"
         if athlete_id in event_athletes[event_values]:
             raise IdentityError(
                 f"{path}:{row_number}: athlete {athlete_id} appears twice in "
@@ -322,11 +329,22 @@ def map_identities(
     athlete_registry_path: Path | None = None,
     allow_network: bool = False,
     biography_fetcher=None,
+    review_names_only: bool = False,
+    defer_identity_conflicts: bool = False,
+    reviewed_queue_bindings: dict | None = None,
 ) -> dict[str, object]:
     if athlete_registry_path is None:
         sibling = men_history.parent / "athlete_registry.csv"
         athlete_registry_path = sibling if sibling.is_file() else None
     unified = _unified_bindings(athlete_registry_path)
+    binding_conflicts = {}
+    for native, binding in (reviewed_queue_bindings or {}).items():
+        old = unified.get(native)
+        keys = ("sex", "canonical_athlete_id", "fis_code")
+        if old and any(old[k] != binding[k] for k in keys):
+            binding_conflicts[native] = "reviewed queue conflicts with accepted provider binding"
+        elif not old:
+            unified[native] = binding
     output_dir = _validate_output_dir(
         output_dir,
         (
@@ -359,22 +377,25 @@ def map_identities(
         raise IdentityError(f"results candidate is missing fields: {missing_fields}")
     if not raw_rows:
         raise IdentityError(f"results candidate is empty: {results}")
-    validate_result_memberships(results, raw_rows)
+    validate_result_memberships(results, raw_rows, allow_missing_native=defer_identity_conflicts, allow_identity_conflicts=defer_identity_conflicts)
 
     athletes, name_index, names_by_id = load_histories(men_history, ladies_history)
-    aliases = load_aliases(aliases_path, athletes, names_by_id)
+    aliases = load_aliases(aliases_path, athletes, names_by_id, allow_unavailable=defer_identity_conflicts)
     registry = {}
     if registry_path is not None:
         _, saved = _read_rows(registry_path)
-        load_aliases(registry_path, athletes, names_by_id)
+        load_aliases(registry_path, athletes, names_by_id, allow_unavailable=defer_identity_conflicts)
         registry = {row["fis_competitor_id"]: row for row in saved}
+    registry_preimage = {key: dict(value) for key, value in registry.items()}
     for native, binding in unified.items():
         key = (binding["sex"], binding["canonical_athlete_id"])
         old = registry.get(native)
         alias = aliases.get(native)
         if ((old and (old["canonical_sex"], old["canonical_id"], old["fis_code"]) != (*key, binding["fis_code"]))
                 or (alias and (alias.canonical_sex, alias.canonical_id, alias.fis_code) != (*key, binding["fis_code"]))):
-            raise IdentityError("unified registry conflicts with retained accepted binding")
+            if not defer_identity_conflicts:
+                raise IdentityError("unified registry conflicts with retained accepted binding")
+            binding_conflicts[native] = "unified registry conflicts with retained accepted binding"
     historical_rows = [
         (sex, row)
         for sex, path in (("M", men_history), ("L", ladies_history))
@@ -397,6 +418,14 @@ def map_identities(
     mapped_rows: list[dict[str, object]] = []
     identity_rows: dict[str, dict[str, object]] = {}
     unresolved_rows: dict[str, dict[str, object]] = {}
+    pending_known_bindings = {}
+    pending_occurrences = {}
+    native_occurrences = defaultdict(list)
+    for index, source in enumerate(raw_rows, 1):
+        if source["fis_competitor_id"]:
+            native_occurrences[(tuple(source[k] for k in ("date","sex","season","race","event_kind")), source["fis_competitor_id"])].append(index)
+    repeated_source_records = {index for indices in native_occurrences.values() if len(indices)>1 for index in indices}
+    deferred_native_conflicts = set()
     method_counts: dict[str, int] = defaultdict(int)
 
     for row_number, row in enumerate(raw_rows, start=2):
@@ -405,9 +434,9 @@ def map_identities(
         fis_code = (row.get("fis_code") or "").strip()
         fis_name = (row.get("name") or "").strip()
         fis_nation = (row.get("nation") or "").strip()
-        if event_sex not in {"M", "L", "Mixed"} or not all(
+        if event_sex not in {"M", "L", "Mixed"} or (not defer_identity_conflicts and not all(
             (competitor_id, fis_code, fis_name)
-        ):
+        )):
             raise IdentityError(f"{results}:{row_number}: incomplete FIS identity")
 
         alias = aliases.get(competitor_id)
@@ -416,61 +445,84 @@ def map_identities(
         candidates: list[CanonicalAthlete] = []
         reason = ""
         saved = registry.get(competitor_id)
-        if saved:
-            key = (saved["canonical_sex"], saved["canonical_id"])
-            if (
-                saved["fis_code"] != fis_code
-                or (event_sex != "Mixed" and event_sex != key[0])
-                or not row.get("birth_year")
-                or row["birth_year"] != saved["birth_year"]
-                or (alias and (alias.canonical_sex, alias.canonical_id) != key)
-            ):
-                raise IdentityError(
-                    "persisted FIS identity conflicts with observed athlete"
-                )
-            canonical = athletes[key]
-            method = "persisted_source_id"
-        elif alias:
-            if alias.fis_code != fis_code or alias.fis_name != fis_name:
-                raise IdentityError(
-                    f"{results}:{row_number}: FIS identity changed for alias "
-                    f"{competitor_id}"
-                )
-            if event_sex != "Mixed" and alias.canonical_sex != event_sex:
-                raise IdentityError(
-                    f"{results}:{row_number}: alias sex conflicts with event sex"
-                )
-            canonical = athletes[(alias.canonical_sex, alias.canonical_id)]
-            method = "reviewed_alias"
-        elif competitor_id in unified:
-            binding = unified[competitor_id]
-            key = (binding["sex"], binding["canonical_athlete_id"])
-            if binding["fis_code"] != fis_code or (event_sex != "Mixed" and event_sex != key[0]):
-                raise IdentityError("unified provider binding conflicts with observed code/sex")
-            canonical = athletes.get(key)
-            method = "unified_provider_binding"
-            if canonical is None:
-                reason = "known_registry_identity_missing_supplied_history"
-        else:
-            sexes = ("M", "L") if event_sex == "Mixed" else (event_sex,)
-            for sex in sexes:
-                ids = set().union(
-                    *(name_index.get((sex, key), set()) for key in name_keys(fis_name))
-                )
-                ids = {
-                    athlete_id
-                    for athlete_id in ids
-                    if not birthdays[(sex, athlete_id)]
+        try:
+            if defer_identity_conflicts and row_number - 1 in repeated_source_records:
+                raise IdentityError("provider identifier repeats within one source event")
+            if defer_identity_conflicts and (row.get("fis_competitor_id", "") != competitor_id or row.get("fis_code", "") != fis_code):
+                raise IdentityError("literal provider key would require normalization")
+            if competitor_id in binding_conflicts:
+                raise IdentityError(binding_conflicts[competitor_id])
+            if saved:
+                key = (saved["canonical_sex"], saved["canonical_id"])
+                if (
+                    saved["fis_code"] != fis_code
+                    or (event_sex != "Mixed" and event_sex != key[0])
                     or not row.get("birth_year")
-                    or birthdays[(sex, athlete_id)] == {row["birth_year"]}
-                }
-                candidates.extend(athletes[(sex, athlete_id)] for athlete_id in ids)
-            if len(candidates) == 1:
-                canonical = candidates[0]
-                method = "unique_normalized_name"
+                    or row["birth_year"] != saved["birth_year"]
+                    or (alias and (alias.canonical_sex, alias.canonical_id) != key)
+                ):
+                    raise IdentityError(
+                        "persisted FIS identity conflicts with observed athlete"
+                    )
+                canonical = athletes.get(key)
+                if canonical is None:
+                    reason = "known_registry_identity_missing_supplied_metadata"
+                method = "persisted_source_id"
+            elif alias:
+                if alias.fis_code != fis_code or alias.fis_name != fis_name:
+                    raise IdentityError(
+                        f"{results}:{row_number}: FIS identity changed for alias "
+                        f"{competitor_id}"
+                    )
+                if event_sex != "Mixed" and alias.canonical_sex != event_sex:
+                    raise IdentityError(
+                        f"{results}:{row_number}: alias sex conflicts with event sex"
+                    )
+                canonical_key = (alias.canonical_sex, alias.canonical_id)
+                canonical = athletes.get(canonical_key)
+                if canonical is None:
+                    reason = "known_registry_identity_missing_supplied_metadata"
+                elif alias.canonical_name not in names_by_id[canonical_key]:
+                    raise IdentityError("reviewed alias canonical metadata conflicts with supplied source")
+                method = "reviewed_alias"
+            elif competitor_id in unified:
+                binding = unified[competitor_id]
+                key = (binding["sex"], binding["canonical_athlete_id"])
+                if binding["fis_code"] != fis_code or (event_sex != "Mixed" and event_sex != key[0]):
+                    raise IdentityError("unified provider binding conflicts with observed code/sex")
+                canonical = athletes.get(key)
+                method = "unified_provider_binding"
+                if canonical is None:
+                    reason = "known_registry_identity_missing_supplied_history"
             else:
-                reason = "missing" if not candidates else "ambiguous"
+                sexes = ("M", "L") if event_sex == "Mixed" else (event_sex,)
+                for sex in sexes:
+                    ids = set().union(
+                        *(name_index.get((sex, key), set()) for key in name_keys(fis_name))
+                    )
+                    ids = {
+                        athlete_id
+                        for athlete_id in ids
+                        if not birthdays[(sex, athlete_id)]
+                        or not row.get("birth_year")
+                        or birthdays[(sex, athlete_id)] == {row["birth_year"]}
+                    }
+                    candidates.extend(athletes[(sex, athlete_id)] for athlete_id in ids)
+                if len(candidates) == 1 and not review_names_only:
+                    canonical = candidates[0]
+                    method = "unique_normalized_name"
+                else:
+                    reason = ("missing" if not candidates else "unreviewed_name_candidate" if len(candidates) == 1 else "ambiguous")
 
+        except IdentityError as exc:
+            if not defer_identity_conflicts:
+                raise
+            canonical = None
+            reason = "identity_conflict: " + str(exc)
+            if alias:
+                hint = athletes.get((alias.canonical_sex, alias.canonical_id))
+                if hint is not None:
+                    candidates = [hint]
         if canonical is None and not reason.startswith("known_registry_") and (allow_network or biography_fetcher is not None):
             if competitor_id not in history_evidence:
                 try:
@@ -496,7 +548,16 @@ def map_identities(
                 method = "historical_results"
 
         if canonical is None:
-            unresolved_rows[competitor_id] = {
+            unresolved_key = competitor_id or f"source-record:{row_number}"
+            if reason.startswith("known_registry_"):
+                b = unified.get(competitor_id)
+                a = aliases.get(competitor_id)
+                r = registry.get(competitor_id)
+                if b:
+                    pending_known_bindings[unresolved_key] = {"sex": b["sex"], "local_id": b["canonical_athlete_id"], "source_role": "canonical_local"}
+                elif a or r:
+                    pending_known_bindings[unresolved_key] = {"sex": a.canonical_sex if a else r["canonical_sex"], "local_id": a.canonical_id if a else r["canonical_id"], "source_role": "canonical_local"}
+            unresolved_rows[unresolved_key] = {
                 "event_sex": event_sex,
                 "fis_competitor_id": competitor_id,
                 "fis_code": fis_code,
@@ -507,6 +568,7 @@ def map_identities(
                     f"{item.sex}:{item.athlete_id}:{item.name}" for item in candidates
                 ),
             }
+            pending_occurrences[row_number - 1] = dict(unresolved_rows[unresolved_key])
             mapped_rows.append({**row, **{field: "" for field in MAPPED_FIELDS}})
             continue
 
@@ -518,7 +580,17 @@ def map_identities(
             and birthdays[canonical_key] != {observed_birth}
         ):
             if method != "reviewed_alias":
-                raise IdentityError("FIS birth year conflicts with canonical athlete")
+                if not defer_identity_conflicts:
+                    raise IdentityError("FIS birth year conflicts with canonical athlete")
+                unresolved_rows[competitor_id] = {
+                    "event_sex": event_sex, "fis_competitor_id": competitor_id,
+                    "fis_code": fis_code, "fis_name": fis_name, "fis_nation": fis_nation,
+                    "reason": "identity_conflict: FIS birth year conflicts with canonical metadata",
+                    "candidate_identities": f"{canonical.sex}:{canonical.athlete_id}:{canonical.name}",
+                }
+                pending_occurrences[row_number - 1] = dict(unresolved_rows[competitor_id])
+                mapped_rows.append({**row, **{field: "" for field in MAPPED_FIELDS}})
+                continue
             # A reviewed ID mapping remains authoritative over a bad legacy DOB.
             # Keep the discrepancy visible and do not persist an automatic match.
             metadata_conflicts.append(
@@ -571,14 +643,53 @@ def map_identities(
         previous = identity_rows.get(competitor_id)
         identity_keys = set(identity) - {"identity_match_method"}
         if previous and any(previous[key] != identity[key] for key in identity_keys):
-            raise IdentityError(
-                f"conflicting identity rows for FIS competitor {competitor_id}"
-            )
+            if not defer_identity_conflicts:
+                raise IdentityError(f"conflicting identity rows for FIS competitor {competitor_id}")
+            deferred_native_conflicts.add(competitor_id)
         # Later races can reuse an ID first established earlier in this batch.
         # The lookup method changes; the canonical identity must remain stable.
         identity_rows[competitor_id] = previous or identity
 
-    validate_result_memberships(results, mapped_rows, mapped=True)
+    if defer_identity_conflicts:
+        for index, mapped in enumerate(mapped_rows):
+            native = mapped["fis_competitor_id"]
+            if native not in deferred_native_conflicts:
+                continue
+            unresolved_rows[native] = {"event_sex": mapped["sex"], "fis_competitor_id": native,
+                "fis_code": mapped["fis_code"], "fis_name": mapped["name"], "fis_nation": mapped["nation"],
+                "reason": "identity_conflict: inconsistent observations for provider key", "candidate_identities": ""}
+            pending_occurrences[index + 1] = dict(unresolved_rows[native])
+            identity_rows.pop(native, None)
+            if native in registry_preimage: registry[native] = registry_preimage[native]
+            else: registry.pop(native, None)
+            for field in MAPPED_FIELDS: mapped[field] = ""
+        owners = defaultdict(list)
+        for index, mapped in enumerate(mapped_rows):
+            if mapped.get("canonical_athlete_id"):
+                event = tuple(mapped.get(k, "") for k in ("date", "sex", "season", "race", "event_kind"))
+                owners[(event, mapped["canonical_sex"], mapped["canonical_athlete_id"])].append(index)
+        for indices in owners.values():
+            if len(indices) < 2:
+                continue
+            for index in indices:
+                mapped = mapped_rows[index]; native = mapped["fis_competitor_id"]
+                unresolved_rows[native] = {"event_sex": mapped["sex"], "fis_competitor_id": native,
+                    "fis_code": mapped["fis_code"], "fis_name": mapped["name"], "fis_nation": mapped["nation"],
+                    "reason": "identity_conflict: multiple source entrants share a canonical event actor",
+                    "candidate_identities": f"{mapped['canonical_sex']}:{mapped['canonical_athlete_id']}:{mapped['canonical_name']}"}
+                pending_occurrences[index + 1] = dict(unresolved_rows[native])
+                identity_rows.pop(native, None)
+                if native in registry_preimage:
+                    registry[native] = registry_preimage[native]
+                else:
+                    registry.pop(native, None)
+                for field in MAPPED_FIELDS:
+                    mapped[field] = ""
+        method_counts = defaultdict(int)
+        for mapped in mapped_rows:
+            if mapped.get("canonical_athlete_id"):
+                method_counts[mapped["identity_match_method"]] += 1
+    validate_result_memberships(results, mapped_rows, mapped=True, allow_missing_native=defer_identity_conflicts, allow_identity_conflicts=defer_identity_conflicts)
     mapped_path = output_dir / "mapped_results.csv"
     identity_map_path = output_dir / "identity_map.csv"
     unresolved_path = output_dir / "unresolved_identities.csv"
@@ -634,6 +745,19 @@ def map_identities(
             "unresolved_identities": unresolved_path.name,
         },
     }
+    if defer_identity_conflicts:
+        report["status"] = "identity_pending" if pending_occurrences else "mapped"
+        observed_native_ids = {row["fis_competitor_id"] for row in raw_rows if row["fis_competitor_id"]}
+        pending_native_ids = {row["fis_competitor_id"] for row in pending_occurrences.values() if row["fis_competitor_id"]}
+        report["unique_fis_athletes"] = len(observed_native_ids)
+        report["resolved_fis_athletes"] = len(observed_native_ids - pending_native_ids)
+        report["unresolved_fis_athletes"] = len(pending_native_ids)
+        report["source_claim_count"] = sum(not row["fis_competitor_id"] for row in raw_rows)
+        report["unresolved_source_occurrences"] = len(pending_occurrences)
+        report["pending_occurrences"] = pending_occurrences
+        report["replay_eligible"] = not pending_occurrences
+        report["pending_known_bindings"] = pending_known_bindings
+        report["names_are_review_candidates_only"] = review_names_only
     if athlete_registry_path is not None:
         report["athlete_registry_sha256"] = hashlib.sha256(athlete_registry_path.read_bytes()).hexdigest()
     _atomic_text(

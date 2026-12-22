@@ -7,6 +7,8 @@ on:
       - 'elo/python/skijump/polars/**'
       - 'elo/python/ski/polars/cross_country_athlete_registry.py'
       - 'elo/python/ski/polars/cross_country_prediction_sources.py'
+      - 'elo/python/ski/polars/athlete_identity_queue.py'
+      - 'elo/python/ski/polars/athlete_registry_tools.py'
   workflow_dispatch:
 
 permissions:
@@ -23,6 +25,8 @@ jobs:
           sparse-checkout: |
             /elo/python/ski/polars/cross_country_athlete_registry.py
             /elo/python/ski/polars/cross_country_prediction_sources.py
+            /elo/python/ski/polars/athlete_identity_queue.py
+            /elo/python/ski/polars/athlete_registry_tools.py
             /elo/python/skijump/polars/skijump_results*.py
             /elo/python/skijump/polars/skijump_identity_history.py
             /elo/python/skijump/polars/test_skijump_results*.py
@@ -36,5 +40,6 @@ jobs:
           uv run --isolated --python 3.12 --with pytest --with beautifulsoup4
           pytest -q
           elo/python/skijump/polars/test_skijump_results_identity.py
+          elo/python/skijump/polars/test_skijump_results_intake.py
           elo/python/skijump/polars/test_skijump_results_acquire.py
           elo/python/skijump/polars/test_skijump_results_reconcile.py
