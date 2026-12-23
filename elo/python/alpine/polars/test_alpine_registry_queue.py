@@ -295,6 +295,64 @@ class ProjectionTests(unittest.TestCase):
 
 
 class NormalBuilderTests(unittest.TestCase):
+    def test_actual_unittest_discovery_keeps_alpine_test_module_precedence(self):
+        """The old shared-path prepend imports another sport's same-named test."""
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            al = root / "elo/python/alpine/polars"
+            shared = root / "elo/python/ski/polars"
+            al.mkdir(parents=True)
+            shared.mkdir(parents=True)
+            helper = Path(q.__file__).read_text()
+            for name in [
+                "athlete_identity_queue.py",
+                "athlete_registry_tools.py",
+                "cross_country_athlete_registry.py",
+                "cross_country_prediction_sources.py",
+            ]:
+                shutil.copyfile(q.SHARED / name, shared / name)
+            test = "import unittest\nclass Marker(unittest.TestCase):\n def test_marker(self): self.assertTrue(True)\n"
+            (al / "test_a_intake.py").write_text("import alpine_registry_queue\n")
+            for folder in [al, shared]:
+                (folder / "test_promote_schedule.py").write_text(test)
+            for previous in [True, False]:
+                code = (
+                    helper.replace(
+                        "sys.path.append(str(SHARED))",
+                        "sys.path.insert(0, str(SHARED))",
+                    )
+                    if previous
+                    else helper
+                )
+                (al / "alpine_registry_queue.py").write_text(code)
+                result = subprocess.run(
+                    [
+                        sys.executable,
+                        "-B",
+                        "-m",
+                        "unittest",
+                        "discover",
+                        "-s",
+                        str(al),
+                        "-p",
+                        "test_*.py",
+                    ],
+                    cwd=root,
+                    env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"),
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                )
+                if previous:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("incorrectly imported", result.stderr)
+                    self.assertIn(str(shared), result.stderr)
+                else:
+                    self.assertEqual(
+                        result.returncode, 0, result.stdout + result.stderr
+                    )
+                    self.assertIn("Ran 1 test", result.stderr)
+
     def test_two_normal_builder_apply_calls_pending_then_approval(self):
         """Actual normal functions in a code-only accepted Git checkout, no science IO."""
         script = r"""

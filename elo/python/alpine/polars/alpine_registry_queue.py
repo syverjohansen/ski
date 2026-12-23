@@ -8,7 +8,7 @@ from pathlib import Path
 
 SHARED = Path(__file__).resolve().parents[2] / "ski" / "polars"
 if str(SHARED) not in sys.path:
-    sys.path.insert(0, str(SHARED))
+    sys.path.append(str(SHARED))
 import athlete_identity_queue as queue
 
 SCHEMA = "nordicnumbers.result-identity-intake/v1"
