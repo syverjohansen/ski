@@ -353,6 +353,42 @@ class NormalBuilderTests(unittest.TestCase):
                     )
                     self.assertIn("Ran 1 test", result.stderr)
 
+    def test_native_child_uses_fixture_modules_from_ci_like_parent_cwd(self):
+        """Python -c prefers cwd over PYTHONPATH; the child must choose its repo."""
+        with tempfile.TemporaryDirectory() as temporary:
+            repo = Path(temporary).resolve()
+            al = repo / "elo/python/alpine/polars"
+            shared = repo / "elo/python/ski/polars"
+            al.mkdir(parents=True)
+            shared.mkdir(parents=True)
+            shutil.copyfile(q.__file__, al / "alpine_registry_queue.py")
+            shutil.copyfile(
+                q.SHARED / "athlete_identity_queue.py",
+                shared / "athlete_identity_queue.py",
+            )
+            command = [
+                sys.executable,
+                "-B",
+                "-c",
+                "import alpine_registry_queue as q; print(q.__file__)",
+            ]
+            env = dict(os.environ, PYTHONPATH=str(al), PYTHONDONTWRITEBYTECODE="1")
+            previous = subprocess.check_output(
+                command, cwd=Path(q.__file__).parent, env=env, text=True, timeout=10
+            )
+            fixed = subprocess.check_output(
+                command, cwd=repo, env=env, text=True, timeout=10
+            )
+            self.assertEqual(
+                Path(previous.strip()).resolve(), Path(q.__file__).resolve()
+            )
+            self.assertNotEqual(
+                Path(previous.strip()).resolve(), al / "alpine_registry_queue.py"
+            )
+            self.assertEqual(
+                Path(fixed.strip()).resolve(), al / "alpine_registry_queue.py"
+            )
+
     def test_two_normal_builder_apply_calls_pending_then_approval(self):
         """Actual normal functions in a code-only accepted Git checkout, no science IO."""
         script = r"""
@@ -363,7 +399,7 @@ import alpine_registry_queue as q
 import alpine_results_participation as part
 from alpine_results_update import build_results_update
 from test_alpine_participation_integration import NormalParticipationIntegrationTest,source_html,write_csv
-root=Path(sys.argv[1]);repo=Path(sys.argv[2]);accepted=repo/'elo/python/alpine/polars/excel365';accepted.mkdir()
+root=Path(sys.argv[1]);repo=Path(sys.argv[2]);assert Path(q.__file__).resolve()==repo/'elo/python/alpine/polars/alpine_registry_queue.py';assert Path(part.__file__).resolve()==repo/'elo/python/alpine/polars/alpine_results_participation.py';accepted=repo/'elo/python/alpine/polars/excel365';accepted.mkdir()
 f=NormalParticipationIntegrationTest();seed=f.fixture(root/'seed');
 for p in seed.glob('*.csv'):(accepted/p.name).write_bytes(p.read_bytes())
 def git(*a):return q.git(repo,*a)
@@ -496,6 +532,7 @@ print(json.dumps(dict(status='passed',pending_then_approved=True,independent_lad
             p = subprocess.run(
                 [sys.executable, "-B", "-c", script, str(root), str(repo)],
                 env=env,
+                cwd=repo,
                 capture_output=True,
                 text=True,
                 timeout=90,
