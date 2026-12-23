@@ -54,6 +54,7 @@ def build_results_update(
     acquisition_cache: Path | None = None,
     acquisition_cache_sha256: str | None = None,
     participation_preflight: bool = False,
+    registry_queue: Path | None = None,
     participation_reference_manifest: Path | None = None,
     participation_reference_manifest_sha256: str | None = None,
 ) -> dict[str, object]:
@@ -84,6 +85,8 @@ def build_results_update(
             elif [gap.distance, gap.city, gap.country] not in event['shapes']:
                 raise ResultsUpdateError('accepted participation event context differs from schedule')
         missing = pending
+    if registry_queue is not None and participation_checkpoint is None:
+        raise ResultsUpdateError('registry queue requires accepted participation checkpoint; no bootstrap/state invention')
     gap_report = build_report(missing, as_of=as_of, completed_count=completed_count)
     _atomic_json(output_root / "gap-report.json", gap_report)
     if not missing:
@@ -146,6 +149,7 @@ def build_results_update(
                 men_reference=men_reference, ladies_reference=ladies_reference,
                 bootstrap=participation_bootstrap,
                 bootstrap_sha256=participation_bootstrap_sha256,
+                registry_queue=registry_queue,
                 registry=(men_chrono.parent / 'athlete_registry.csv')
                          if (men_chrono.parent / 'athlete_registry.csv').is_file() else None)
         except Exception as exc:
@@ -154,6 +158,10 @@ def build_results_update(
                 'status': 'blocked_participation_authority', 'publication_ready': False,
                 'error': f'{type(exc).__name__}: {exc}'})
             raise
+        if promotion.get('status')=='identity_pending':
+            report={'schema_version':'nordicnumbers.alpine-results-update/v1','status':'identity_pending','as_of':as_of.isoformat(),'completed_schedule_races':completed_count,'registry_intake':'participation/registry-intake/report.json','registry_intake_sha256':promotion['registry_intake_sha256'],'replayed_result_rows':0,'canonical_rating_pending':True,'missing_race_count_before':len(missing),'missing_race_count_after':len(missing)}
+            _atomic_json(output_root/'report.json',report)
+            return report
         if participation_preflight:
             report = {'schema_version': 'nordicnumbers.alpine-results-update/v1',
                       'status': 'preflight', 'as_of': as_of.isoformat(),
@@ -167,12 +175,13 @@ def build_results_update(
             'participation_promotion': 'participation/promotion/report.json',
             'participation_promotion_sha256': __import__('hashlib').sha256(
                 (output_root / 'participation/promotion/report.json').read_bytes()).hexdigest(),
-            'missing_race_count_before': len(missing), 'missing_race_count_after': 0,
+            'missing_race_count_before': len(missing), 'missing_race_count_after': promotion.get('registry_withheld_events',0),
             'completed_schedule_races': completed_count,
             'acquired_race_count': acquisition['acquired_race_count'],
             'acquired_result_rows': acquisition['acquired_result_rows'],
             'replayed_result_rows': promotion['transitions'],
-            'promotion': promotion}
+            'promotion': promotion,
+            **({'registry_intake':'participation/registry-intake/report.json','registry_intake_sha256':promotion['registry_intake_sha256']} if promotion.get('registry_intake') else {})}
         _atomic_json(output_root / 'report.json', report)
         return report
     if acquisition.get("requires_rating_performance_view_migration"):
@@ -266,6 +275,7 @@ def _gap_label(item: MissingRace) -> str:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--registry-queue", type=Path, help="Shared durable review queue; adopted participation path only")
     parser.add_argument("--schedule", required=True, type=Path)
     parser.add_argument("--men-chrono", required=True, type=Path)
     parser.add_argument("--ladies-chrono", required=True, type=Path)
@@ -313,6 +323,7 @@ def main() -> int:
             output_root=args.output_root,
             committed_baseline=args.committed_baseline,
             participation_preflight=args.participation_preflight,
+            registry_queue=args.registry_queue,
             participation_reference_manifest=args.participation_reference_manifest,
             participation_reference_manifest_sha256=args.participation_reference_manifest_sha256,
             acquisition_cache=args.acquisition_cache,

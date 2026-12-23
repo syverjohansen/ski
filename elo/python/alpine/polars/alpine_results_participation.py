@@ -24,7 +24,7 @@ import alpine_athlete_intake as intake
 SCHEMA='nordicnumbers.alpine-participation-state/v1'
 PRODUCTS=('men_chrono.csv','ladies_chrono.csv','alpine_participation_observations.jsonl','alpine_participation_transitions.jsonl','alpine_participation_state.json')
 STATE=PRODUCTS[-1];OBS=PRODUCTS[2];TRANS=PRODUCTS[3]
-SOURCE_FILES=('alpine_results_participation.py','alpine_two_run_incremental.py','alpine_results_update.py','alpine_results_identity.py','alpine_results_elo_replay.py','alpine_two_run_results.py','alpine_results_backfill.py','alpine_results_gap.py','alpine_reference_metadata.py','alpine_athlete_intake.py')
+SOURCE_FILES=('alpine_results_participation.py','alpine_two_run_incremental.py','alpine_results_update.py','alpine_results_identity.py','alpine_results_elo_replay.py','alpine_two_run_results.py','alpine_results_backfill.py','alpine_results_gap.py','alpine_reference_metadata.py','alpine_athlete_intake.py','alpine_registry_queue.py','../../ski/polars/athlete_identity_queue.py','../../ski/polars/cross_country_athlete_registry.py','../../ski/polars/cross_country_prediction_sources.py')
 
 def require(value,message):
  if not value:raise IncrementalError(message)
@@ -33,7 +33,7 @@ def digest(raw):return hashlib.sha256(raw).hexdigest()
 _PRODUCER_CACHE=None
 def producer():
  global _PRODUCER_CACHE
- paths={n:Path(__file__).with_name(n) for n in SOURCE_FILES}
+ paths={n:Path(__file__).parent/n for n in SOURCE_FILES}
  signatures={n:(p.stat().st_dev,p.stat().st_ino,p.stat().st_size,p.stat().st_mtime_ns) for n,p in paths.items()}
  if _PRODUCER_CACHE is None:
   value=digest(encoded({n:digest(p.read_bytes()) for n,p in paths.items()}))
@@ -54,9 +54,10 @@ LEGACY_MATH_PINS={
  'alpine_two_run_results.py':'330ed749eb31ccacddf4d3eca029358e4d96988ebfbd0841de5c01c5c8bf7e94',
  'alpine_results_backfill.py':'68c648fef8280a221d00d10974b119f1083a352b2e60612e9fe3c8cf2b1fa294',
  'alpine_results_gap.py':'399559a36dd376d1b3e9153a95d6b1c4fd804a81088cd26681ce0b7e10fb5f0f'}
+REGISTRY_INTAKE_PREDECESSOR='2630a05ca8fca849a36b907e31cc75dca27e8bd7a15460629f54de41672c3eda'
 def compatible_checkpoint_producer(value):
  if value==producer():return True
- return value==LEGACY_INTAKE_PREDECESSOR and all(snapshot(Path(__file__).with_name(n))==pin for n,pin in LEGACY_MATH_PINS.items())
+ return value in {LEGACY_INTAKE_PREDECESSOR,REGISTRY_INTAKE_PREDECESSOR} and all(snapshot(Path(__file__).with_name(n))==pin for n,pin in LEGACY_MATH_PINS.items())
 
 def normal_paths(men,ladies):
  require(men.parent.resolve()==ladies.parent.resolve() and men.name==PRODUCTS[0] and ladies.name==PRODUCTS[1],'participation requires ordinary accepted chronology paths')
@@ -208,7 +209,7 @@ def cached_acquisition_fetcher(root,expected_report_sha256):
   raw=path.read_bytes();require(len(raw)<=2*1024*1024 and digest(raw)==r['source_sha256'],'cached raw source hash/cap differs');return raw
  return fetch
 
-def build_participation_candidate(*,acquisition_root,expected_missing,men_chrono,ladies_chrono,aliases,as_of,output_root,bootstrap=None,bootstrap_sha256=None,registry=None,schedule=None,preflight_only=False,reference_manifest=None,reference_manifest_sha256=None,men_reference=None,ladies_reference=None):
+def build_participation_candidate(*,acquisition_root,expected_missing,men_chrono,ladies_chrono,aliases,as_of,output_root,bootstrap=None,bootstrap_sha256=None,registry=None,schedule=None,preflight_only=False,reference_manifest=None,reference_manifest_sha256=None,men_reference=None,ladies_reference=None,registry_queue=None):
  root=normal_paths(men_chrono,ladies_chrono);build_producer=producer();out=output_root.resolve();require(root.resolve()!=out and root.resolve() not in out.parents,'candidate inside accepted source');out.mkdir(parents=True,exist_ok=True)
  require(not (out/'promotion/report.json').exists(),'candidate already exists')
  require(schedule is not None,'source schedule authority missing')
@@ -278,6 +279,40 @@ def build_participation_candidate(*,acquisition_root,expected_missing,men_chrono
  if cp is not None:
   intake_plan=intake.prepare_intake(observations=[r for r in observations if r['elo_eligible']],aliases_path=aliases,registry=registry,references={'M':men_reference,'L':ladies_reference},root=root,revision=input_revision,primary_keys={(sex,cid) for sex in ['M','L'] for cid in contexts[sex][1]},persisted_keys={(r['sex'],r['canonical_athlete_id']) for r in cp['states']},reviewed_reference_keys=set(reference_seeds),previous_receipts=cp.get('intake_receipts',[]))
  intake.write_report(out,intake_plan)
+ queue_bindings=None;queue_report=None
+ if registry_queue is not None:
+  import alpine_registry_queue as shared_intake
+  checkpoint_states={(r['sex'],r['canonical_athlete_id']):r['state'] for r in cp['states']}
+  ready=set()
+  candidates={(sex,cid) for sex in ['M','L'] for cid in contexts[sex][1]}|set(checkpoint_states)|set(reference_seeds)|set(intake_plan['all_entries'])
+  for sex,cid in candidates:
+   for target_season in {e['season'] for e in events if e['sex']==sex}:
+    state=checkpoint_states.get((sex,cid))
+    if state is not None:
+     prior=state['last_event'];first_event=min((e for e in events if e['sex']==sex and e['season']==target_season),key=lambda e:(e['date'],e['race']))
+     if not ((prior['date'],prior['race'])<(first_event['date'],first_event['race']) and (prior['season']==target_season or prior['season']<target_season and state.get('prepared_for_season')==target_season)):continue
+    ready.add((sex,cid,target_season))
+  name_index={sex:{} for sex in ['M','L']}
+  from alpine_results_identity import normalized_name
+  for sex in ['M','L']:
+   for row in metadata[sex]:name_index[sex].setdefault(normalized_name(row['Skier']),set()).add(row['ID'])
+  suggestions={(r['sex'],r['fis_competitor_id']):sorted(name_index[r['sex']].get(normalized_name(r['name']),set())) for r in observations}
+  names={key:value[1] for key,value in reference_seeds.items()}
+  names.update({key:intake.receipt_seed(value) for key,value in intake_plan['all_entries'].items()})
+  names.update({(sex,cid):data[1] for sex in ['M','L'] for cid,data in contexts[sex][1].items()})
+  canonical_names={}
+  for sex in ['M','L']:
+   for row in metadata[sex]:canonical_names.setdefault((sex,row['ID']),set()).add(row['Skier'])
+  if reference_bundle:
+   for key,rows in reference_bundle['rows'].items():canonical_names.setdefault(key,set()).update(row['Skier'] for row in rows)
+  for key,value in names.items():canonical_names.setdefault(key,set()).add(value['Skier'])
+  queue_report,queue_bindings,allowed=shared_intake.stage(expected_revision=input_revision,out=out/'registry-intake',events=events,observations=observations,queue_path=registry_queue,ledger_path=root/'raw_result_contexts.json',aliases=aliases,registry=registry,ready_actors=ready,cutoff=as_of.isoformat(),accepted_root=root,canonical_metadata=names,review_candidates=suggestions,canonical_names=canonical_names,history_membership={(sex,cid) for sex in ['M','L'] for cid in contexts[sex][1]},source_pins=[{'path':str(acquisition_root/'report.json'),'sha256':digest(report_raw)},{'path':str(schedule),'sha256':identity_inputs_before['schedule']},*({'path':str(acquisition_root/name),'sha256':value} for name,value in source_inputs.items())])
+  if not allowed:
+   return dict(schema='nordicnumbers.alpine-participation-promotion/v1',status='identity_pending',event_count=0,transitions=0,observations=0,registry_intake='registry-intake/report.json',registry_intake_sha256=shared_intake.snapshot_report(out/'registry-intake/report.json'))
+  events=[e for e in events if e['event_id'] in allowed]
+  observations=[r for r in observations if r['event_id'] in allowed]
+  eligible_sexes={e['sex'] for e in events}
+  intake_plan['all_entries']={k:v for k,v in intake_plan['all_entries'].items() if k[0] in eligible_sexes or k in {(x['sex'],x['canonical_athlete_id']) for x in cp['states']}}
  reference_arguments={}
  if reference_bundle or intake_plan['all_entries']:
   for sex,name in [('M','men'),('L','ladies')]:
@@ -291,7 +326,7 @@ def build_participation_candidate(*,acquisition_root,expected_missing,men_chrono
  with identity_input.open('w',newline='') as f:
   w=csv.DictWriter(f,fieldnames=['sex','fis_competitor_id','fis_code','name','nation']);w.writeheader();w.writerows({k:r[k] for k in w.fieldnames} for r in eligible)
  try:
-  identity=map_identities(results=identity_input,men_chrono=context_dir/'men.csv',ladies_chrono=context_dir/'ladies.csv',aliases_path=aliases,output_dir=out/'identity',athlete_registry_path=registry,**reference_arguments)
+  identity=map_identities(results=identity_input,men_chrono=context_dir/'men.csv',ladies_chrono=context_dir/'ladies.csv',aliases_path=aliases,output_dir=out/'identity',athlete_registry_path=registry,exact_queue_bindings=queue_bindings,review_names_only=registry_queue is not None,**reference_arguments)
  except IdentityError:
   identity=read_json((out/'identity/report.json').read_bytes())
   intake.write_report(out,intake_plan,identity=identity)
@@ -392,6 +427,7 @@ def build_participation_candidate(*,acquisition_root,expected_missing,men_chrono
   catalogue.append(dict(**{k:e[k] for k in ['sex','season','date','race','event_id','source_url','source_sha256']},shapes=[[e['discipline'],e['city'],e['country']]],members=sorted({r['canonical_athlete_id'] for r in result['observations'] if r['event_id']==e['event_id'] and r['elo_eligible']})))
  inputs={**{k:digest(v) for k,v in raw_histories.items()},'acquisition/report.json':digest(report_raw),'aliases':snapshot(aliases),'schedule':identity_inputs_before['schedule'],**source_inputs}
  if registry:inputs['athlete_registry']=snapshot(registry)
+ if queue_report is not None:inputs['registry_intake_report']=shared_intake.snapshot_report(out/'registry-intake/report.json')
  if reference_bundle:
   require(snapshot(reference_manifest)==reference_bundle['manifest_sha256'],'reference manifest changed during build');again=load_reference_bundle(reference_manifest,reference_bundle['manifest_sha256']);require(again['metadata_sha256']==reference_bundle['metadata_sha256'],'reference metadata changed during build');inputs.update(reference_manifest=reference_bundle['manifest_sha256'],reference_metadata=reference_bundle['metadata_sha256'])
  for path,expected in intake_plan['source_inputs'].items():
@@ -411,9 +447,12 @@ def build_participation_candidate(*,acquisition_root,expected_missing,men_chrono
  require(snapshot(root/STATE)==(cp['_consumed_checkpoint_sha256'] if cp else None),'accepted checkpoint changed during build')
  if cp:validate_checkpoint(root,raw_histories)
  stage=out/'promotion';stage.mkdir();before={n:snapshot(root/n) for n in PRODUCTS}
+ if queue_report is not None:
+  shared_intake.validate_rating_payload(queue_report,payload,{n:(root/n).read_bytes() if (root/n).exists() else None for n in PRODUCTS})
  for name,data in payload.items():(stage/name).write_bytes(data)
  inventory=[dict(target=n,preimage_sha256=before[n],candidate_sha256=digest(payload[n]),bytes=len(payload[n])) for n in PRODUCTS]
- report_out=dict(schema='nordicnumbers.alpine-participation-promotion/v1',status='candidate',boundary=BOUNDARY,producer_sha256=producer(),inventory=inventory,identity=identity,event_keys=[list(k) for k in sorted(wanted)],event_count=len(events),classified_rows=len(result['classified_performance']),transitions=len(result['rating_transitions']),observations=len(result['observations']),parent_checkpoint_sha256=checkpoint['parent_checkpoint_sha256'])
+ report_out=dict(schema='nordicnumbers.alpine-participation-promotion/v1',status='candidate',boundary=BOUNDARY,producer_sha256=producer(),inventory=inventory,identity=identity,event_keys=[list(k) for k in sorted(set(wanted)&{(e['sex'],e['season'],e['date'],e['race']) for e in events})],event_count=len(events),classified_rows=len(result['classified_performance']),transitions=len(result['rating_transitions']),observations=len(result['observations']),parent_checkpoint_sha256=checkpoint['parent_checkpoint_sha256'])
+ if queue_report is not None:report_out.update(registry_intake='registry-intake/report.json',registry_intake_sha256=shared_intake.snapshot_report(out/'registry-intake/report.json'),registry_withheld_events=sum(e['withheld_from_rating'] for e in queue_report['events']),registry_source_event_keys=[list(k) for k in sorted(wanted)])
  (stage/'report.json').write_bytes(encoded(report_out));return report_out
 
 def apply_candidate(*,promotion,accepted,expected_report_sha256):
