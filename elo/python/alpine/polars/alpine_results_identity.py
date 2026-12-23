@@ -106,6 +106,7 @@ def load_aliases(
     path: Path,
     athletes: dict[tuple[str, str], CanonicalAthlete],
     names_by_id: dict[tuple[str, str], set[str]],
+    active_keys=None,
 ) -> dict[tuple[str, str], Alias]:
     aliases: dict[tuple[str, str], Alias] = {}
     for row_number, row in enumerate(_read_rows(path), start=2):
@@ -118,6 +119,8 @@ def load_aliases(
             canonical_name=(row.get("canonical_name") or "").strip(),
         )
         key = (alias.sex, alias.fis_competitor_id)
+        if active_keys is not None and key not in active_keys:
+            continue
         if alias.sex not in {"M", "L"} or not all(
             (alias.fis_competitor_id, alias.fis_code, alias.fis_name,
              alias.canonical_id, alias.canonical_name)
@@ -192,6 +195,8 @@ def map_identities(
     men_reference: Path | None = None,
     ladies_reference: Path | None = None,
     athlete_registry_path: Path | None = None,
+    exact_queue_bindings=None,
+    review_names_only=False,
 ) -> dict[str, object]:
     if athlete_registry_path is None:
         sibling = men_chrono.parent / "athlete_registry.csv"
@@ -222,7 +227,7 @@ def map_identities(
             athletes.setdefault(key, athlete)
         for key, names in historical_names_by_id.items():
             names_by_id[key].update(names)
-    aliases = load_aliases(aliases_path, athletes, names_by_id)
+    aliases = load_aliases(aliases_path, athletes, names_by_id,active_keys={(r["sex"],r["fis_competitor_id"]) for r in raw_rows} if review_names_only else None)
     for native, binding in unified.items():
         for (sex, old_native), alias in aliases.items():
             if old_native == native and (sex, alias.canonical_id, alias.fis_code) != (
@@ -259,7 +264,17 @@ def map_identities(
                 if (sex, canonical_id) not in athletes:
                     raise IdentityError(f"known_registry_identity_missing_supplied_history: AL/{sex}/{canonical_id}")
                 method = "unified_provider_binding"
+            elif exact_queue_bindings is not None and (sex,competitor_id) in exact_queue_bindings:
+                binding=exact_queue_bindings[(sex,competitor_id)]
+                if binding['fis_code']!=fis_code:
+                    raise IdentityError('reviewed queue native/code differs')
+                canonical_id=binding['canonical_athlete_id']
+                if (sex,canonical_id) not in athletes:
+                    raise IdentityError('known queue identity missing canonical metadata')
+                method='reviewed_queue_existing_local'
             else:
+                if review_names_only:
+                    raise IdentityError('identity_pending: exact provider binding required; names are review suggestions')
                 candidate_ids = name_index.get((sex, normalized_name(fis_name)), set())
                 from_reference = not candidate_ids and bool(references)
                 if from_reference:
