@@ -54,6 +54,7 @@ def build_results_update(
     acquisition_cache: Path | None = None,
     acquisition_cache_sha256: str | None = None,
     participation_preflight: bool = False,
+    provider_readiness: bool = False,
     registry_queue: Path | None = None,
     participation_reference_manifest: Path | None = None,
     participation_reference_manifest_sha256: str | None = None,
@@ -65,9 +66,21 @@ def build_results_update(
     missing, completed_count = find_missing_races(
         schedule, men_chrono, ladies_chrono, as_of
     )
+    # Bind the checkpoint read and calendar projection to the same initial Git
+    # revision. A concurrent accepted update must reject, never become a newer
+    # preimage for an already-consumed checkpoint projection.
+    readiness_revision = None
+    if provider_readiness:
+        from alpine_provider_readiness import git
+        readiness_revision = git(men_chrono.parent, 'rev-parse', 'HEAD').decode().strip()
     # Once adopted, validate the complete accepted state before even a no-op.
     from alpine_results_participation import check_normal_checkpoint
     participation_checkpoint = check_normal_checkpoint(men_chrono, ladies_chrono)
+    readiness_fields = {}
+    def save_report(value):
+        value.update(readiness_fields)
+        _atomic_json(output_root / "report.json", value)
+        return value
     if participation_checkpoint:
         expected_reference = participation_checkpoint.get('reference_manifest_sha256')
         if expected_reference:
@@ -77,14 +90,39 @@ def build_results_update(
             load_reference_bundle(participation_reference_manifest, expected_reference)
         accepted_events = {(e['sex'], e['season'], e['date'], e['race']): e
                            for e in participation_checkpoint['events']}
-        pending = []
-        for gap in missing:
-            event = accepted_events.get((gap.sex, gap.season, gap.date, gap.race))
-            if event is None:
-                pending.append(gap)
-            elif [gap.distance, gap.city, gap.country] not in event['shapes']:
-                raise ResultsUpdateError('accepted participation event context differs from schedule')
-        missing = pending
+        if not provider_readiness:
+            pending = []
+            for gap in missing:
+                event = accepted_events.get((gap.sex, gap.season, gap.date, gap.race))
+                if event is None:
+                    pending.append(gap)
+                elif [gap.distance, gap.city, gap.country] not in event['shapes']:
+                    raise ResultsUpdateError('accepted participation event context differs from schedule')
+            missing = pending
+    if provider_readiness:
+        if participation_checkpoint is None:
+            raise ResultsUpdateError('provider readiness requires accepted participation checkpoint; no bootstrap/state invention')
+        from alpine_provider_readiness import prepare, sha
+        readiness_fetcher = fetcher
+        if acquisition_cache is not None:
+            if fetcher is not None:
+                raise ResultsUpdateError('choose exact retained cache or fetcher, not both')
+            from alpine_results_participation import cached_acquisition_fetcher
+            readiness_fetcher = cached_acquisition_fetcher(acquisition_cache, acquisition_cache_sha256)
+        readiness, missing, fetcher = prepare(
+            schedule=schedule, accepted_root=men_chrono.parent,
+            checkpoint=participation_checkpoint, missing=missing, as_of=as_of,
+            output=output_root / 'provider-readiness', fetcher=readiness_fetcher,
+            expected_revision=readiness_revision)
+        schedule = output_root / 'provider-readiness' / readiness['rating_schedule']['file']
+        acquisition_cache = None  # The qualified exact bytes are now in the closed fetcher.
+        readiness_fields = {
+            'provider_readiness': 'provider-readiness/report.json',
+            'provider_readiness_sha256': sha((output_root / 'provider-readiness/report.json').read_bytes()),
+            'provider_rating_pending': readiness['rating_pending'],
+            'calendar_promotion_ready': readiness['calendar_promotion_ready'],
+            'source_pending_race_count': readiness['rating_withheld_events'],
+        }
     if registry_queue is not None and participation_checkpoint is None:
         raise ResultsUpdateError('registry queue requires accepted participation checkpoint; no bootstrap/state invention')
     gap_report = build_report(missing, as_of=as_of, completed_count=completed_count)
@@ -93,12 +131,11 @@ def build_results_update(
         report: dict[str, object] = {
             "schema_version": "nordicnumbers.alpine-results-update/v1",
             "as_of": as_of.isoformat(),
-            "status": "no_changes",
+            "status": "waiting_for_results" if readiness_fields.get("provider_rating_pending") else "no_changes",
             "completed_schedule_races": completed_count,
             "missing_race_count": 0,
         }
-        _atomic_json(output_root / "report.json", report)
-        return report
+        return save_report(report)
 
     preservation_paths = {"schedule": schedule, "men_chrono": men_chrono,
                           "ladies_chrono": ladies_chrono, "aliases": aliases}
@@ -160,15 +197,13 @@ def build_results_update(
             raise
         if promotion.get('status')=='identity_pending':
             report={'schema_version':'nordicnumbers.alpine-results-update/v1','status':'identity_pending','as_of':as_of.isoformat(),'completed_schedule_races':completed_count,'registry_intake':'participation/registry-intake/report.json','registry_intake_sha256':promotion['registry_intake_sha256'],'replayed_result_rows':0,'canonical_rating_pending':True,'missing_race_count_before':len(missing),'missing_race_count_after':len(missing)}
-            _atomic_json(output_root/'report.json',report)
-            return report
+            return save_report(report)
         if participation_preflight:
             report = {'schema_version': 'nordicnumbers.alpine-results-update/v1',
                       'status': 'preflight', 'as_of': as_of.isoformat(),
                       'preflight_file': 'participation/preflight.json',
                       'rating_generation_performed': False, 'publication_ready': False}
-            _atomic_json(output_root / 'report.json', report)
-            return report
+            return save_report(report)
         report = {
             'schema_version': 'nordicnumbers.alpine-results-update/v1',
             'status': 'candidate', 'as_of': as_of.isoformat(),
@@ -182,8 +217,7 @@ def build_results_update(
             'replayed_result_rows': promotion['transitions'],
             'promotion': promotion,
             **({'registry_intake':'participation/registry-intake/report.json','registry_intake_sha256':promotion['registry_intake_sha256']} if promotion.get('registry_intake') else {})}
-        _atomic_json(output_root / 'report.json', report)
-        return report
+        return save_report(report)
     if acquisition.get("requires_rating_performance_view_migration"):
         blocked = {
             "schema_version": "nordicnumbers.alpine-results-update/v1",
@@ -275,6 +309,8 @@ def _gap_label(item: MissingRace) -> str:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--provider-readiness", action="store_true",
+                        help="Verify complete provider event identity; retain pending observations and protect accepted native prefix")
     parser.add_argument("--registry-queue", type=Path, help="Shared durable review queue; adopted participation path only")
     parser.add_argument("--schedule", required=True, type=Path)
     parser.add_argument("--men-chrono", required=True, type=Path)
@@ -323,6 +359,7 @@ def main() -> int:
             output_root=args.output_root,
             committed_baseline=args.committed_baseline,
             participation_preflight=args.participation_preflight,
+            provider_readiness=args.provider_readiness,
             registry_queue=args.registry_queue,
             participation_reference_manifest=args.participation_reference_manifest,
             participation_reference_manifest_sha256=args.participation_reference_manifest_sha256,
@@ -337,9 +374,19 @@ def main() -> int:
         # build_results_update already retained the precise closed-gate receipt.
         raise
     except Exception as exc:
+        evidence = {}
+        provider_path = args.output_root / 'provider-readiness/report.json'
+        if provider_path.is_file():
+            raw = provider_path.read_bytes()
+            source = json.loads(raw)
+            if source.get('schema_version') == 'nordicnumbers.provider-result-readiness/v1':
+                evidence = {'provider_readiness': 'provider-readiness/report.json',
+                            'provider_readiness_sha256': __import__('hashlib').sha256(raw).hexdigest(),
+                            'failure_class': source.get('failure_class')}
         _atomic_json(
             args.output_root / "report.json",
             {
+                **evidence,
                 "schema_version": "nordicnumbers.alpine-results-update/v1",
                 "as_of": args.as_of.isoformat(),
                 "status": "failed",

@@ -24,7 +24,7 @@ import alpine_athlete_intake as intake
 SCHEMA='nordicnumbers.alpine-participation-state/v1'
 PRODUCTS=('men_chrono.csv','ladies_chrono.csv','alpine_participation_observations.jsonl','alpine_participation_transitions.jsonl','alpine_participation_state.json')
 STATE=PRODUCTS[-1];OBS=PRODUCTS[2];TRANS=PRODUCTS[3]
-SOURCE_FILES=('alpine_results_participation.py','alpine_two_run_incremental.py','alpine_results_update.py','alpine_results_identity.py','alpine_results_elo_replay.py','alpine_two_run_results.py','alpine_results_backfill.py','alpine_results_gap.py','alpine_reference_metadata.py','alpine_athlete_intake.py','alpine_registry_queue.py','../../ski/polars/athlete_identity_queue.py','../../ski/polars/cross_country_athlete_registry.py','../../ski/polars/cross_country_prediction_sources.py')
+SOURCE_FILES=('alpine_provider_readiness.py','alpine_results_participation.py','alpine_two_run_incremental.py','alpine_results_update.py','alpine_results_identity.py','alpine_results_elo_replay.py','alpine_two_run_results.py','alpine_results_backfill.py','alpine_results_gap.py','alpine_reference_metadata.py','alpine_athlete_intake.py','alpine_registry_queue.py','../../ski/polars/athlete_identity_queue.py','../../ski/polars/cross_country_athlete_registry.py','../../ski/polars/cross_country_prediction_sources.py')
 
 def require(value,message):
  if not value:raise IncrementalError(message)
@@ -55,9 +55,11 @@ LEGACY_MATH_PINS={
  'alpine_results_backfill.py':'68c648fef8280a221d00d10974b119f1083a352b2e60612e9fe3c8cf2b1fa294',
  'alpine_results_gap.py':'399559a36dd376d1b3e9153a95d6b1c4fd804a81088cd26681ce0b7e10fb5f0f'}
 REGISTRY_INTAKE_PREDECESSOR='2630a05ca8fca849a36b907e31cc75dca27e8bd7a15460629f54de41672c3eda'
+# Exact accepted Dec23 producer; provider readiness changes admission only, not laws.
+PROVIDER_READINESS_PREDECESSOR='ad3d279fa332cc92c17252b3e6efcdc9adf2b6bacad8412d64701d22bfeb37e3'
 def compatible_checkpoint_producer(value):
  if value==producer():return True
- return value in {LEGACY_INTAKE_PREDECESSOR,REGISTRY_INTAKE_PREDECESSOR} and all(snapshot(Path(__file__).with_name(n))==pin for n,pin in LEGACY_MATH_PINS.items())
+ return value in {LEGACY_INTAKE_PREDECESSOR,REGISTRY_INTAKE_PREDECESSOR,PROVIDER_READINESS_PREDECESSOR} and all(snapshot(Path(__file__).with_name(n))==pin for n,pin in LEGACY_MATH_PINS.items())
 
 def normal_paths(men,ladies):
  require(men.parent.resolve()==ladies.parent.resolve() and men.name==PRODUCTS[0] and ladies.name==PRODUCTS[1],'participation requires ordinary accepted chronology paths')
