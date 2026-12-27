@@ -56,6 +56,93 @@ class NormalParticipationIntegrationTest(unittest.TestCase):
   return build_results_update(**kwargs)
  def apply(self,root,accepted,out,report):
   promotion=root/out/'participation/promotion';return part.apply_candidate(promotion=promotion,accepted=accepted,expected_report_sha256=report['participation_promotion_sha256'])
+ def test_verified_not_final_component_resumes_once_without_changing_original_ratings(self):
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d);a=self.fixture(root);rows=self.schedule(a);boot=self.bootstrap(root,a,rows)
+   first=self.build(root,a,'first',rows,boot);self.apply(root,a,'first',first)
+   prior=[dict(Date='11/29/2026',Startlist=f'https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid={native}',Sex=sex,City='Testville',Country='USA',Distance='Slalom',Race='7') for sex,native in [('M',8001),('L',8101)]]
+   all_rows=prior+self.schedule(a,True);write_csv(a/'races.csv',list(all_rows[0]),all_rows)
+   (a/'weekends.csv').write_bytes(b'fictional accepted weekends\n');self.commit(a)
+   before_m=(a/'men_chrono.csv').read_bytes();before_cp=json.loads((a/part.STATE).read_bytes())
+   final={r['Startlist']:source_html(r['Startlist'].split('raceid=')[1],r['Sex'],'2026-12-13',r['Distance'],True) for r in all_rows if r['Date']=='12/13/2026'}
+   kwargs=dict(schedule=a/'races.csv',men_chrono=a/'men_chrono.csv',ladies_chrono=a/'ladies_chrono.csv',aliases=a/'fis_identity_aliases.csv',as_of=date(2026,12,13))
+   control=build_results_update(**kwargs,output_root=root/'control',fetcher=lambda url:final[url])
+   self.assertEqual(control['status'],'candidate')
+   male=next(url for url in final if url.endswith('=9002'));calls=[]
+   def pending_source(url):
+    calls.append(url)
+    return final[url].replace(b'World Cup Results',b'World Cup Start List',1) if url==male else final[url]
+   pending=build_results_update(**kwargs,output_root=root/'pending',fetcher=pending_source,provider_readiness=True)
+   self.assertEqual(len(calls),2);self.assertTrue(pending['provider_rating_pending']);self.assertTrue(pending['calendar_promotion_ready'])
+   self.apply(root,a,'pending',pending);self.commit(a)
+   self.assertEqual((a/'men_chrono.csv').read_bytes(),before_m)
+   self.assertEqual(json.loads((a/part.STATE).read_bytes())['count_history']['M'],before_cp['count_history']['M'])
+   resumed_calls=[]
+   def final_source(url):resumed_calls.append(url);return final[url]
+   resumed=build_results_update(**kwargs,output_root=root/'resumed',fetcher=final_source,provider_readiness=True)
+   self.assertEqual(resumed_calls,[male]);self.assertFalse(resumed['provider_rating_pending'])
+   self.apply(root,a,'resumed',resumed);self.commit(a)
+   for name in part.PRODUCTS[:2]:
+    self.assertEqual((a/name).read_bytes(),(root/'control/participation/promotion'/name).read_bytes())
+   self.assertEqual(json.loads((a/part.STATE).read_bytes())['count_history'],json.loads((root/'control/participation/promotion'/part.STATE).read_bytes())['count_history'])
+   after={n:(a/n).read_bytes() for n in part.PRODUCTS}
+   noop=build_results_update(**kwargs,output_root=root/'noop',fetcher=lambda _:self.fail('accepted native must not refetch'),provider_readiness=True)
+   self.assertEqual(noop['status'],'no_changes');self.assertFalse(noop['provider_rating_pending'])
+   self.assertEqual(after,{n:(a/n).read_bytes() for n in part.PRODUCTS})
+
+ def test_provider_pending_historical_insertion_preserves_male_prefix_and_original_female_law(self):
+  from alpine_provider_readiness import restore_calendar
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d);a=self.fixture(root);first_rows=self.schedule(a);boot=self.bootstrap(root,a,first_rows)
+   first=self.build(root,a,'first',first_rows,boot);self.apply(root,a,'first',first)
+   # Bind the existing initial-history event to its native calendar role; then
+   # retain all admitted events and both sexes' next planned events in HEAD.
+   prior=[]
+   for sex,native in [('M',8001),('L',8101)]:
+    prior.append(dict(Date='11/29/2026',Startlist=f'https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid={native}',Sex=sex,City='Testville',Country='USA',Distance='Slalom',Race='7'))
+   next_rows=self.schedule(a,True);accepted_rows=prior+next_rows
+   write_csv(a/'races.csv',list(accepted_rows[0]),accepted_rows)
+   (a/'weekends.csv').write_bytes(b'fictional accepted weekends\n');self.commit(a)
+   before={n:(a/n).read_bytes() for n in part.PRODUCTS};before_cp=json.loads(before[part.STATE])
+   female=next(r for r in next_rows if r['Sex']=='L' and r['Date']=='12/13/2026')
+   # Original builder, unchanged formula, on the exact whole independent L
+   # component. The already-admitted M events remain in its schedule.
+   control_rows=[r for r in accepted_rows if not(r['Sex']=='M' and r['Date']=='12/13/2026')]
+   write_csv(a/'races.csv',list(control_rows[0]),control_rows)
+   body_l=source_html('9102','L','2026-12-13','Downhill',True)
+   control=build_results_update(schedule=a/'races.csv',men_chrono=a/'men_chrono.csv',ladies_chrono=a/'ladies_chrono.csv',aliases=a/'fis_identity_aliases.csv',as_of=date(2026,12,13),output_root=root/'control',fetcher=lambda url:body_l if url==female['Startlist'] else self.fail('unexpected control source'))
+   self.assertEqual(control['status'],'candidate')
+   # New provider inserts a historical M event and shifts its admitted prefix.
+   inserted=dict(Date='12/10/2026',Startlist='https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid=8999',Sex='M',City='Testville',Country='USA',Distance='Giant Slalom',Race='8')
+   observed=[]
+   for row in accepted_rows:
+    item=dict(row)
+    if item['Sex']=='M' and item['Date'].startswith('12/'):
+     item['Race']=str(int(item['Race'])+1)
+    observed.append(item)
+   observed.append(inserted);write_csv(a/'races.csv',list(observed[0]),observed)
+   (a/'weekends.csv').write_bytes(b'fictional observed weekends\n')
+   sources={inserted['Startlist']:source_html('8999','M','2026-12-10','Giant Slalom').replace(b'World Cup Results',b'World Cup Start List',1),female['Startlist']:body_l,
+    'https://www.fis-ski.com/DB/general/results.html?sectorcode=AL&raceid=9002':source_html('9002','M','2026-12-13','Giant Slalom',True)}
+   calls=[]
+   def fetch(url):
+    calls.append(url);return sources[url]
+   report=build_results_update(schedule=a/'races.csv',men_chrono=a/'men_chrono.csv',ladies_chrono=a/'ladies_chrono.csv',aliases=a/'fis_identity_aliases.csv',as_of=date(2026,12,13),output_root=root/'qualified',fetcher=fetch,provider_readiness=True)
+   self.assertEqual(report['status'],'candidate');self.assertTrue(report['provider_rating_pending']);self.assertFalse(report['calendar_promotion_ready'])
+   self.assertEqual(len(calls),3);self.assertEqual(len(set(calls)),3)
+   for name in part.PRODUCTS[:2]:
+    self.assertEqual((root/'qualified/participation/promotion'/name).read_bytes(),(root/'control/participation/promotion'/name).read_bytes())
+   self.assertEqual((root/'qualified/participation/promotion/men_chrono.csv').read_bytes(),before['men_chrono.csv'])
+   # Restoration is an explicit calendar admission hold, not a history rewrite.
+   proof=root/'qualified'/report['provider_readiness'];restore_calendar(proof,report['provider_readiness_sha256'])
+   self.assertEqual((a/'races.csv').read_bytes(),self.git(a,'show','HEAD:races.csv'))
+   self.apply(root,a,'qualified',report)
+   after=json.loads((a/part.STATE).read_bytes())
+   self.assertEqual(after['count_history']['M'],before_cp['count_history']['M'])
+   self.assertEqual([e for e in after['events'] if e['sex']=='M'],[e for e in before_cp['events'] if e['sex']=='M'])
+   self.assertEqual((a/'men_chrono.csv').read_bytes(),before['men_chrono.csv'])
+   self.assertEqual((a/'ladies_chrono.csv').read_bytes(),(root/'control/participation/promotion/ladies_chrono.csv').read_bytes())
+
  def test_two_successive_normal_build_apply_and_idempotence(self):
   with tempfile.TemporaryDirectory() as d:
    root=Path(d);accepted=self.fixture(root);rows=self.schedule(accepted);boot=self.bootstrap(root,accepted,rows);before={n:(accepted/n).read_bytes() for n in part.PRODUCTS[:2]}
