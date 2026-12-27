@@ -20,6 +20,7 @@ import re
 import shutil
 import tempfile
 from collections.abc import Callable, Iterable
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -576,6 +577,56 @@ def write_prediction_identity_report(
     return report
 
 
+def retain_unvalidated_parser_source(
+    output: Path, *, html: str, race: dict, logical_date: str, origin: str,
+) -> dict:
+    """Retain consumed parser text before validation; never admit a model field.
+
+    UTF-8 encoding of the supplied parser string is not the original HTTP wire
+    representation. observed_at records retention, not provider issuance.
+    """
+    race_id = race_id_from_url(str(race["Startlist"]))
+    sex = str(race["Sex"])
+    if not race_id or not race_id.isdigit() or sex not in {"M", "L"}:
+        raise ReplayError("cannot retain source without a safe native event key")
+    if not html or origin not in {"fixture_parser_text", "network_parser_text"}:
+        raise ReplayError("unvalidated source needs nonempty parser text and origin")
+    raw = html.encode("utf-8")
+    relative = f"reports/source-captures/{sex}-{race_id}.html"
+    destination = output / relative
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    # A collision or persistence error is fatal; it must not masquerade as a
+    # missing provider source, an identity success, or an accepted candidate.
+    with destination.open("xb") as handle:
+        handle.write(raw)
+    receipt = {
+        "schema_version": "nordicnumbers.alpine-unvalidated-parser-source/v1",
+        "state": "unvalidated_source_capture",
+        "representation": "utf8_of_consumed_parser_text_not_http_wire_bytes",
+        "origin": origin,
+        "observed_at": datetime.now(UTC).isoformat(),
+        "logical_date_claim": logical_date,
+        "schedule_context_claim": {key: str(race[key]) for key in RACES_COLUMNS},
+        "source_url": str(race["Startlist"]),
+        "native_id_claim": race_id,
+        "sex_claim": sex,
+        "source_file": relative,
+        "source_sha256": hashlib.sha256(raw).hexdigest(),
+        "source_bytes": len(raw),
+        "context_validated": False,
+        "identity_validated": False,
+        "full_field_proven": False,
+        "pre_race_issuance_proven": False,
+        "prediction_eligible": False,
+        "publication_eligible": False,
+    }
+    path = output / f"reports/source-captures/{sex}-{race_id}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("x", encoding="utf-8") as handle:
+        handle.write(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
+    return receipt
+
+
 def build_replay(
     *,
     logical_date: str,
@@ -635,14 +686,23 @@ def build_replay(
         for index, (_, race) in enumerate(gender_races.iterrows(), start=1):
             race_id = race_id_from_url(race["Startlist"])
             html = ""
+            source_origin = ""
             fixture = (
                 fixture_dir / f"{race_id}.html" if fixture_dir and race_id else None
             )
             if fixture and fixture.is_file():
                 html = fixture.read_text(encoding="utf-8")
+                source_origin = "fixture_parser_text"
             elif allow_network and race_id:
                 html = fetch_fn(race_id)
+                source_origin = "network_parser_text"
 
+            if omit_unresolved and html:
+                retain_unvalidated_parser_source(
+                    output_dir, html=html, race=race,
+                    logical_date=target.strftime("%Y-%m-%d"),
+                    origin=source_origin,
+                )
             participants, actual = parse_archived_results(html) if html else ([], [])
             source = "historical_result_proxy"
             source_participants = [dict(p) for p in participants]
