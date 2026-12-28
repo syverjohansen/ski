@@ -57,9 +57,11 @@ LEGACY_MATH_PINS={
 REGISTRY_INTAKE_PREDECESSOR='2630a05ca8fca849a36b907e31cc75dca27e8bd7a15460629f54de41672c3eda'
 # Exact accepted Dec23 producer; provider readiness changes admission only, not laws.
 PROVIDER_READINESS_PREDECESSOR='ad3d279fa332cc92c17252b3e6efcdc9adf2b6bacad8412d64701d22bfeb37e3'
+# Exact accepted provider/readiness producer; causal failure reporting changes no law.
+CAUSAL_FAILURE_PREDECESSOR='affc52401404b3618664f7b2aaa638ac3dd1b7c357f5d9503eee7650976471f3'
 def compatible_checkpoint_producer(value):
  if value==producer():return True
- return value in {LEGACY_INTAKE_PREDECESSOR,REGISTRY_INTAKE_PREDECESSOR,PROVIDER_READINESS_PREDECESSOR} and all(snapshot(Path(__file__).with_name(n))==pin for n,pin in LEGACY_MATH_PINS.items())
+ return value in {LEGACY_INTAKE_PREDECESSOR,REGISTRY_INTAKE_PREDECESSOR,PROVIDER_READINESS_PREDECESSOR,CAUSAL_FAILURE_PREDECESSOR} and all(snapshot(Path(__file__).with_name(n))==pin for n,pin in LEGACY_MATH_PINS.items())
 
 def normal_paths(men,ladies):
  require(men.parent.resolve()==ladies.parent.resolve() and men.name==PRODUCTS[0] and ladies.name==PRODUCTS[1],'participation requires ordinary accepted chronology paths')
