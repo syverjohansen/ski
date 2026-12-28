@@ -1,0 +1,44 @@
+name: Alpine private history features offline E2E
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/alpine-private-reconstruction-tests.yml"
+      - "elo/python/alpine/polars/alpine_private_reconstruction*.py"
+      - "elo/python/alpine/polars/test_alpine_private_*.py"
+      - "elo/python/alpine/polars/ALPINE_PRIVATE_RECONSTRUCTION.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  history-features-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      NUMEXPR_NUM_THREADS: "1"
+      VECLIB_MAXIMUM_THREADS: "1"
+    defaults:
+      run:
+        working-directory: elo/python/alpine/polars
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /elo/python/alpine/polars/alpine_private_reconstruction*.py
+            /elo/python/alpine/polars/test_alpine_private_*.py
+      - uses: astral-sh/setup-uv@v6
+      - name: Real CLI reconstruction, persistence, paired features and invalid-source controls
+        run: >-
+          uv run --isolated --python 3.12 --with numpy==1.26.4
+          python -B -m unittest -v
+          test_alpine_private_review_fixes
+          test_alpine_private_candidate
+          test_alpine_private_cli_gate
+          test_alpine_private_reconstruction
