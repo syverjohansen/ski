@@ -255,13 +255,16 @@ class Warnings(unittest.TestCase):
                 self.assertEqual(len(proof['events'][0]['omitted_identities']),len(names)-1)
                 self.assertEqual(len(pd.read_csv(root/'out/reports/unresolved_identities.csv')),len(names)-1)
 
-    def test_empty_pool_still_blocks_but_queue_survives(self):
+    def test_empty_pool_is_unavailable_with_original_queue_and_no_values(self):
         with tempfile.TemporaryDirectory() as t:
             root=Path(t);args=inputs(root)
-            with self.assertRaisesRegex(ReplayError,'identified prediction pool is empty'):
-                build_replay_atomic(**args,fetch_fn=lambda _:source(['Unknown One']))
+            build_replay_atomic(**args,fetch_fn=lambda _:source(['Unknown One']))
             self.assertIn('Unknown',(root/'out/reports/unresolved_identities.csv').read_text())
-            self.assertFalse((root/'out/ladies_chrono.csv').exists())
+            proof=json.loads((root/'out/reports/prediction-identity-report.json').read_text())
+            self.assertEqual('unavailable',proof['status'])
+            self.assertFalse(proof['prediction_eligible'])
+            self.assertEqual(0,len(pd.read_csv(root/'out/startlist_races_ladies.csv')))
+            self.assertEqual(1,proof['events'][0]['athletes'])
 
 class LegacyThreshold(unittest.TestCase):
     def test_non_omission_mode_retains_explicit_threshold(self):
