@@ -835,6 +835,22 @@ def validate_correspondence(report, store, ledger, observations):
         == proof["source_appearance_count"],
         "complete ordered appearance counts",
     )
+    if any(row.get('observation_profile') for row in observations) or 'observation_profile' in report:
+        from alpine_result_observations import PROFILE
+        need(report.get('observation_profile')==PROFILE and all(row.get('observation_profile')==PROFILE for row in observations),'normalized report accounting profile')
+        expected={'resolved_eligible':sum(row['elo_eligible'] for row in observations),'resolved_nonstarter':sum(row['result_status']=='DNS1' for row in observations),'unresolved':sum(row.get('outcome_resolution')=='unresolved' for row in observations)}
+        counts=report.get('normalized_outcome_counts')
+        need(type(counts) is dict and set(counts)==set(expected) and all(type(v) is int and v>=0 for v in counts.values()),'normalized integer outcome counts')
+        need(all(type(report.get(k)) is int and report[k]>=0 for k in ('source_appearance_count','physical_source_occurrence_count','auxiliary_phase_occurrence_count')),'normalized integer appearance counts')
+        need(counts==expected and sum(expected.values())==len(observations),'normalized outcome partition')
+        need(report.get('source_appearance_count_semantics')=='logical_selected_final_input_observations_after_typed_normalization','normalized logical count semantics')
+        need(report.get('physical_source_occurrence_count')==sum(len(row['source_occurrences']) for row in observations),'normalized physical count correspondence')
+        summaries={}
+        for row in observations:
+            n=row['source_normalization']
+            need(n.get('profile')==PROFILE and (row['event_id'] not in summaries or summaries[row['event_id']]==n),'normalized event summary correspondence')
+            summaries[row['event_id']]=n
+        need(report.get('auxiliary_phase_occurrence_count')==sum(n['other_phase_occurrence_count'] for n in summaries.values()),'normalized auxiliary phase count')
     items = {i["item_id"]: i for i in store["items"]}
     for number, (row, entry) in enumerate(zip(observations, report["entrants"]), 1):
         need(
@@ -1267,6 +1283,9 @@ def finalize(
             "raw_result_context",
         ]
     }
+    if r.get('observation_profile'):
+        # verify_current_raw already checked the exact known profile/partition.
+        result.update({k:r[k] for k in ('observation_profile','source_appearance_count_semantics','physical_source_occurrence_count','auxiliary_phase_occurrence_count','normalized_outcome_counts')})
     result["events"] = [
         dict(
             e,

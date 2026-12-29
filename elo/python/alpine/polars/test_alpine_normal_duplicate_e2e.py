@@ -14,7 +14,8 @@ import unittest
 from pathlib import Path
 
 SCENARIO = r'''
-import copy,json,subprocess,sys
+import copy,json,subprocess,sys,os
+short = os.environ.get('C_FINALIZER_ONLY') == '1'
 from pathlib import Path
 from bs4 import BeautifulSoup
 import alpine_registry_queue as q
@@ -69,14 +70,15 @@ bodies={r['Startlist']:source_html(r['Startlist'].split('raceid=')[1],r['Sex'],'
 control,control_report=cli('control',bodies)
 expected={n:(control/'participation/promotion'/n).read_bytes() for n in p.PRODUCTS[:2]}
 male=next(u for u in bodies if '9002' in u)
-soup=BeautifulSoup(bodies[male],'html.parser');first=soup.select_one('#events-info-results .table-row');first.insert_after(copy.copy(first))
-duplicates={**bodies,male:str(soup).encode()}
-out,report=cli('duplicates',duplicates,True)
-assert report['status']=='candidate'
-accounting=q.read(out/'participation/registry-intake/report.json');assert accounting['observation_profile']==PROFILE and accounting['source_appearance_count']==len(accounting['entrants'])==8 and accounting['physical_source_occurrence_count']==9 and accounting['auxiliary_phase_occurrence_count']==0
-for n in p.PRODUCTS[:2]:assert (out/'participation/promotion'/n).read_bytes()==expected[n]
-normal=json.loads((out/'acquisition/normalization/9002.json').read_bytes());assert normal['exact_duplicate_occurrences']==1
-assert sum(len(v['source_occurrences']) for g in normal['groups'] for v in g['variants'].values())==6
+if not short:
+ soup=BeautifulSoup(bodies[male],'html.parser');first=soup.select_one('#events-info-results .table-row');first.insert_after(copy.copy(first))
+ duplicates={**bodies,male:str(soup).encode()}
+ out,report=cli('duplicates',duplicates,True)
+ assert report['status']=='candidate'
+ accounting=q.read(out/'participation/registry-intake/report.json');assert accounting['observation_profile']==PROFILE and accounting['source_appearance_count']==len(accounting['entrants'])==8 and accounting['physical_source_occurrence_count']==9 and accounting['auxiliary_phase_occurrence_count']==0
+ for n in p.PRODUCTS[:2]:assert (out/'participation/promotion'/n).read_bytes()==expected[n]
+ normal=json.loads((out/'acquisition/normalization/9002.json').read_bytes());assert normal['exact_duplicate_occurrences']==1
+ assert sum(len(v['source_occurrences']) for g in normal['groups'] for v in g['variants'].values())==6
 # Unknown M identity + conflicting result are independent review dimensions.
 write_csv(accepted/'fis_identity_aliases.csv',fields,[r for r in aliases if not(r['sex']=='M' and r['canonical_id']=='4')])
 registry=dict.fromkeys(SEED_FIELDS_WITH_LOCAL_ID,'');registry.update(Name='Actor4',Country='USA',Sex='M',LocalID='4',Aliases='[]');registry['A-tier']='0'
@@ -89,6 +91,27 @@ assert (accepted/'men_chrono.csv').read_bytes()==before
 assert (accepted/'ladies_chrono.csv').read_bytes()==expected['ladies_chrono.csv']
 ledger=q.read(repo/q.RAW_TARGET);held=next(c for c in ledger['contexts'] if c['event']['sex']=='M');assert held['event']['source_result_hold']
 target=next(r for r in held['rows'] if r['fis_competitor_id']=='1004');assert target['official_place'] is None and len(target['result_alternatives'])==2
+if short:
+ publication=out/'PUBLICATION-RECEIPT.json';saved_publication=publication.read_bytes();receipt=q.read(publication)
+ source=out/'participation/registry-intake/report.json';saved_source=source.read_bytes();source_value=q.read(source)
+ fields=('observation_profile','source_appearance_count_semantics','physical_source_occurrence_count','auxiliary_phase_occurrence_count','normalized_outcome_counts')
+ assert {k:receipt[k] for k in fields}=={k:source_value[k] for k in fields}
+ assert receipt['source_appearance_count']==8 and receipt['physical_source_occurrence_count']==9 and receipt['normalized_outcome_counts']==dict(resolved_eligible=6,resolved_nonstarter=1,unresolved=1)
+ assert len(receipt['accepted_intake_products'])==2 and len(receipt['canonical_rating']['accepted_history_products'])==2 and len(receipt['canonical_rating']['accepted_participation_products'])==3
+ def finalize_again():
+  return q.finalize(report_path=source,expected_sha=q.snapshot_report(source),published=git('rev-parse','HEAD'),remote=git('rev-parse','HEAD'),accepted=accepted,output=publication,promotion=out/'participation/promotion',application=out/'application.json',raw_application=out/'raw-application.json')
+ for bad in ({**source_value,'observation_profile':'unknown'}, {**source_value,'normalized_outcome_counts':dict(resolved_eligible=6,resolved_nonstarter=1,unresolved=99)}, {**source_value,'physical_source_occurrence_count':9.0}):
+  source.write_bytes(q.enc(bad))
+  try:
+   try:finalize_again()
+   except ValueError as exc:assert 'normalized' in str(exc)
+   else:raise AssertionError('corrupted profile/accounting reached final writer')
+   assert publication.read_bytes()==saved_publication
+  finally:source.write_bytes(saved_source)
+ finalize_again();assert publication.read_bytes()==saved_publication
+ assert (accepted/'men_chrono.csv').read_bytes()==before and (accepted/'ladies_chrono.csv').read_bytes()==expected['ladies_chrono.csv']
+ print(json.dumps(dict(status='passed',scenario='actual-normal-finalizer-profile-persistence',real_cli=True,all_product_roles=True,metadata_roundtrip=True,repeat_byte_idempotent=True,unknown_profile_and_bad_counts_rejected=True,unaffected_peers=True)))
+ raise SystemExit(0)
 out,report=cli('repeat-held',conflict,True);apply(out,report);assert (accepted/'men_chrono.csv').read_bytes()==before
 queue=repo/q.QUEUE_TARGET;key=q.queue.identity_key(sector='AL',provider='FIS',sex='M',native_id='1004')
 subprocess.run([sys.executable,'-B',str(q.SHARED/'athlete_identity_queue.py'),'decide','--queue',str(queue),'--item-id',q.queue.item_id(key),'--action','approve','--registry',str(accepted/'athlete_registry.csv'),'--local-id','4','--reason','fictional exact native/code binding only','--reviewer','fixture','--evidence','fixture://identity','--expected-sha256',q.digest(queue)],check=True);commit()
@@ -111,7 +134,7 @@ print(json.dumps(dict(status='passed',scenario='normal-cached-duplicates-conflic
 
 
 class NormalDuplicateEndToEndTest(unittest.TestCase):
-    def test_cached_normal_cli_conflict_resolution_and_peer_preservation(self):
+    def _run_scenario(self, finalizer_only=False):
         kept = os.environ.get('C_DUPLICATE_E2E_WORK_DIR')
         if kept:Path(kept).mkdir(parents=True, exist_ok=False)
         with (nullcontext(kept) if kept else tempfile.TemporaryDirectory()) as temporary:
@@ -128,10 +151,18 @@ class NormalDuplicateEndToEndTest(unittest.TestCase):
                 shutil.copyfile(Path(__file__).parent / '../../ski/polars' / name, shared / name)
             env = dict(os.environ, PYTHONPATH=str(al), PYTHONDONTWRITEBYTECODE='1',
                        GIT_NO_LAZY_FETCH='1', GIT_NO_REPLACE_OBJECTS='1', GIT_TERMINAL_PROMPT='0')
+            env['C_FINALIZER_ONLY']='1' if finalizer_only else '0'
             result = subprocess.run([sys.executable, '-B', '-c', SCENARIO, str(root), str(repo)],
                                     cwd=repo, env=env, capture_output=True, text=True, timeout=40)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn('"status": "passed"', result.stdout)
+
+
+    def test_cached_normal_cli_conflict_resolution_and_peer_preservation(self):
+        self._run_scenario()
+
+    def test_actual_finalizer_profile_persistence(self):
+        self._run_scenario(finalizer_only=True)
 
 
 if __name__ == '__main__':
