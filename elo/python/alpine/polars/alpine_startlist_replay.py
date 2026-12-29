@@ -749,7 +749,13 @@ def build_replay(
                     output_dir, target.strftime("%Y-%m-%d"), identity_events
                 )
             if omit_unresolved and not participants:
-                raise ReplayError("identified prediction pool is empty")
+                # The official field and every unresolved native identity stay
+                # in the durable sidecar. No invented newcomer/zero forecast.
+                report["races"].append({"race_id": race_id, "sex": sex,
+                    "source": source, "athletes": 0, **identity,
+                    "prediction_status": "unavailable",
+                    "result_fields_in_prediction_input": False})
+                continue
             # Omission mode reports original-field coverage as a warning. Its
             # nonempty accepted pool is never replaced with guessed identities.
             if not omit_unresolved and identity["history_match_rate"] < min_history_match_rate:
@@ -784,7 +790,14 @@ def build_replay(
                     "result_fields_in_prediction_input": False,
                 }
             )
-        assert consolidated is not None
+        if consolidated is None:
+            consolidated = pd.DataFrame(columns=["ID", "Skier", "Nation",
+                "Race_Date", "Startlist_Source", "FISCompetitorID", "FisCode",
+                "HistoryMatched"])
+        for index in range(1, len(gender_races) + 1):
+            column = f"Race{index}_Prob"
+            if column not in consolidated:
+                consolidated[column] = 0.0
         atomic_csv(
             consolidated,
             output_dir / f"startlist_races_{gender}.csv",
@@ -795,9 +808,9 @@ def build_replay(
             output_dir,
             target.strftime("%Y-%m-%d"),
             identity_events,
-            status="warning"
-            if any(e["omitted_athletes"] for e in identity_events)
-            else "passed",
+            status=("unavailable" if not any(e["modeled_athletes"] for e in identity_events)
+                    else "warning" if any(e["omitted_athletes"] for e in identity_events)
+                    else "passed"),
         )
         report["prediction_identity_policy"] = "omit-unresolved-v2"
         report["prediction_identity_report_sha256"] = hashlib.sha256(
