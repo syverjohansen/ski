@@ -63,3 +63,37 @@ D must own and independently review the paired exact producer compatibility,
 Unknown producers/reasons remain hard failures; no broad allowlist or generic
 WAIT fallback is justified. The isolated normal-CLI test does not exercise or
 qualify those Blog consumers or hosted delivery.
+
+The explicit receipt/row profile is
+`nordicnumbers.alpine-normalized-result-admission/v1`. It must be independently
+qualified by the paired consumer; the legacy receipt contract is unchanged.
+`source_appearance_count` still equals the ordered logical entrants, numbered
+1..N; event `source_rows` counts those logical rows. Physical selected-final
+occurrences and auxiliary qualification-phase occurrences are separate totals.
+Every coalesced physical locator remains in the raw context.
+
+For this profile, `elo_eligible` is eligibility of a **proven numeric input
+outcome**, not evidence of an actual rated transition or an inferred start.
+A resolved recognized result retains the original parser flags. An unresolved
+multi-alternative outcome has derived status `UNRESOLVED_SOURCE_RESULT`, null
+rank, false Elo/points eligibility and all alternatives; it is never an official
+status or a dropped actor. The complete event and dependent component remain
+held. Consumers must validate this precise profile/resolution/status/flag
+combination and full correspondence, rather than applying the legacy
+`status != DNS1` shortcut or relaxing unknown-value guards.
+
+A valid corrected-source preview may itself be retained while acceptance is
+pending. A later decision binds **all** retained event-context hashes, including
+that same unaccepted ready preview; the corrected hash must differ from actual
+conflicted-source hashes, not from every preview hash. The maintained normal
+CLI scenario now previews C, persists and repeats it without rating admission,
+then accepts that exact C and resumes once. A direct regression rejects omitted
+context hashes and reuse of unchanged conflicted H. Prior source/review evidence
+remains immutable.
+
+The affected scenario also exercises the real normal finalizer and reloads its
+complete role/product receipts. The deployment boundary supplies matching
+fictional Git revision IDs only; this proves neither a hosted callback nor the
+paired Blog shell/API/observer contract. The resolved-eligible, resolved-DNS1
+and unresolved outcome counts partition every logical entrant; an unresolved
+actor must force the entire event to remain withheld.

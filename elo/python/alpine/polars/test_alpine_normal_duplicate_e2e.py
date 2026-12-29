@@ -19,7 +19,7 @@ from pathlib import Path
 from bs4 import BeautifulSoup
 import alpine_registry_queue as q
 import alpine_results_participation as p
-from alpine_result_observations import RESOLUTIONS,PHASE
+from alpine_result_observations import RESOLUTIONS,PHASE,PROFILE
 from test_alpine_participation_integration import NormalParticipationIntegrationTest,source_html,write_csv
 from cross_country_athlete_registry import SEED_FIELDS_WITH_LOCAL_ID
 root,repo=map(Path,sys.argv[1:]);al=repo/'elo/python/alpine/polars';accepted=al/'excel365';accepted.mkdir()
@@ -48,10 +48,16 @@ def cli(label,bodies,normalize=False,resolution=None,bootstrap=None):
  if result.returncode:raise AssertionError(label+': '+result.stdout+result.stderr)
  return out,json.loads((out/'report.json').read_bytes())
 def apply(out,report):
+ raw_application=None;application=None;promotion=None
  if report.get('registry_intake_sha256'):
-  source=out/'participation/registry-intake/report.json';q.apply_raw(source,report['registry_intake_sha256'])
- if report.get('participation_promotion_sha256'):p.apply_candidate(promotion=out/'participation/promotion',accepted=accepted,expected_report_sha256=report['participation_promotion_sha256'])
+  source=out/'participation/registry-intake/report.json';raw=q.apply_raw(source,report['registry_intake_sha256']);raw_application=out/'raw-application.json';raw_application.write_bytes(q.enc(raw))
+ if report.get('participation_promotion_sha256'):
+  promotion=out/'participation/promotion';applied=p.apply_candidate(promotion=promotion,accepted=accepted,expected_report_sha256=report['participation_promotion_sha256']);application=out/'application.json';application.write_bytes(q.enc(applied))
  commit()
+ if raw_application is not None:
+  # Offline deployment boundary supplies matching fictional Git revision only.
+  # Actual source/apply/product correspondence and receipt writer are exercised.
+  q.finalize(report_path=source,expected_sha=report['registry_intake_sha256'],published=git('rev-parse','HEAD'),remote=git('rev-parse','HEAD'),accepted=accepted,output=out/'PUBLICATION-RECEIPT.json',promotion=promotion,application=application,raw_application=raw_application)
 rows=f.schedule(accepted);boot=f.bootstrap(root,accepted,rows)
 bodies={r['Startlist']:source_html(r['Startlist'].split('raceid=')[1],r['Sex'],'2026-12-12',r['Distance']) for r in rows}
 out,report=cli('initial',bodies,bootstrap=boot);apply(out,report)
@@ -67,6 +73,7 @@ soup=BeautifulSoup(bodies[male],'html.parser');first=soup.select_one('#events-in
 duplicates={**bodies,male:str(soup).encode()}
 out,report=cli('duplicates',duplicates,True)
 assert report['status']=='candidate'
+accounting=q.read(out/'participation/registry-intake/report.json');assert accounting['observation_profile']==PROFILE and accounting['source_appearance_count']==len(accounting['entrants'])==8 and accounting['physical_source_occurrence_count']==9 and accounting['auxiliary_phase_occurrence_count']==0
 for n in p.PRODUCTS[:2]:assert (out/'participation/promotion'/n).read_bytes()==expected[n]
 normal=json.loads((out/'acquisition/normalization/9002.json').read_bytes());assert normal['exact_duplicate_occurrences']==1
 assert sum(len(v['source_occurrences']) for g in normal['groups'] for v in g['variants'].values())==6
@@ -77,6 +84,7 @@ write_csv(accepted/'athlete_registry.csv',SEED_FIELDS_WITH_LOCAL_ID,[registry]);
 soup=BeautifulSoup(bodies[male],'html.parser');target=next(r for r in soup.select('#events-info-results .table-row') if 'competitorid=1004' in r['href']);other=copy.copy(target);other.select_one('.g-row').find_all('div',recursive=False)[0].string='8';target.insert_after(other)
 conflict={**bodies,male:str(soup).encode()};before=(accepted/'men_chrono.csv').read_bytes()
 out,report=cli('conflict',conflict,True);apply(out,report)
+partition=q.read(out/'participation/registry-intake/report.json')['normalized_outcome_counts'];assert partition==dict(resolved_eligible=6,resolved_nonstarter=1,unresolved=1)
 assert (accepted/'men_chrono.csv').read_bytes()==before
 assert (accepted/'ladies_chrono.csv').read_bytes()==expected['ladies_chrono.csv']
 ledger=q.read(repo/q.RAW_TARGET);held=next(c for c in ledger['contexts'] if c['event']['sex']=='M');assert held['event']['source_result_hold']
@@ -85,8 +93,14 @@ out,report=cli('repeat-held',conflict,True);apply(out,report);assert (accepted/'
 queue=repo/q.QUEUE_TARGET;key=q.queue.identity_key(sector='AL',provider='FIS',sex='M',native_id='1004')
 subprocess.run([sys.executable,'-B',str(q.SHARED/'athlete_identity_queue.py'),'decide','--queue',str(queue),'--item-id',q.queue.item_id(key),'--action','approve','--registry',str(accepted/'athlete_registry.csv'),'--local-id','4','--reason','fictional exact native/code binding only','--reviewer','fixture','--evidence','fixture://identity','--expected-sha256',q.digest(queue)],check=True);commit()
 out,report=cli('identity-not-outcome',conflict,True);apply(out,report);assert (accepted/'men_chrono.csv').read_bytes()==before
+# R1: retaining a ready corrected source C is NOT accepting its outcomes.
+preview,preview_report=cli('corrected-preview',bodies,True);assert preview_report['status']=='source_result_pending';apply(preview,preview_report)
+assert (accepted/'men_chrono.csv').read_bytes()==before and (accepted/'ladies_chrono.csv').read_bytes()==expected['ladies_chrono.csv']
+preview_count=len(q.read(repo/q.RAW_TARGET)['contexts'])
+preview,preview_report=cli('corrected-preview-repeat',bodies,True);assert preview_report['status']=='source_result_pending';apply(preview,preview_report)
+assert len(q.read(repo/q.RAW_TARGET)['contexts'])==preview_count and (accepted/'men_chrono.csv').read_bytes()==before
 # An accepted complete corrected SOURCE decision, never a Place/row choice.
-resolution=accepted/'source-result-resolutions.json';resolution.write_bytes(p.encoded(dict(schema=RESOLUTIONS,decisions=[dict(event_id='FIS:AL:9002',phase=PHASE,held_source_sha256s=[p.digest(conflict[male])],corrected_source_sha256=p.digest(bodies[male]),reviewer='fictional-source-review',reason='Complete fictional source supersedes held variants',evidence=['fixture://complete-source'],decision='accept_complete_corrected_source')])));commit()
+resolution=accepted/'source-result-resolutions.json';resolution.write_bytes(p.encoded(dict(schema=RESOLUTIONS,decisions=[dict(event_id='FIS:AL:9002',phase=PHASE,held_source_sha256s=sorted([p.digest(conflict[male]),p.digest(bodies[male])]),corrected_source_sha256=p.digest(bodies[male]),reviewer='fictional-source-review',reason='Complete fictional source supersedes held variants',evidence=['fixture://complete-source'],decision='accept_complete_corrected_source')])));commit()
 ladies=(accepted/'ladies_chrono.csv').read_bytes();out,report=cli('resumed',bodies,True,resolution);apply(out,report)
 assert (accepted/'ladies_chrono.csv').read_bytes()==ladies
 for n in p.PRODUCTS[:2]:assert (accepted/n).read_bytes()==expected[n]

@@ -273,7 +273,7 @@ def build_participation_candidate(*,acquisition_root,expected_missing,men_chrono
    require(cp is not None and registry_queue is not None,'normalization needs adopted checkpoint/shared queue')
    from alpine_result_observations import normalize_final_source,held_observations,attach_occurrences
    parser_body,normalization=normalize_final_source(body,g)
-   e['source_normalization']={k:normalization[k] for k in ('schema','status','source_sha256','reason_codes','source_occurrence_count','logical_observation_count','exact_duplicate_occurrences','no_numeric_projection')}
+   e['source_normalization']={k:normalization[k] for k in ('schema','profile','status','source_sha256','reason_codes','source_occurrence_count','selected_final_logical_observation_count','selected_final_occurrence_count','other_phase_occurrence_count','logical_observation_count','exact_duplicate_occurrences','no_numeric_projection')}
    e['source_normalization']['report_sha256']=digest(encoded(normalization))
    e['source_result_hold']=normalization['status']=='held'
   else:parser_body=body
@@ -332,7 +332,7 @@ def build_participation_candidate(*,acquisition_root,expected_missing,men_chrono
   for key,value in names.items():canonical_names.setdefault(key,set()).add(value['Skier'])
   queue_report,queue_bindings,allowed=shared_intake.stage(source_result_resolutions=source_result_resolutions,expected_revision=input_revision,out=out/'registry-intake',events=events,observations=observations,queue_path=registry_queue,ledger_path=root/'raw_result_contexts.json',aliases=aliases,registry=registry,ready_actors=ready,cutoff=as_of.isoformat(),accepted_root=root,canonical_metadata=names,review_candidates=suggestions,canonical_names=canonical_names,history_membership={(sex,cid) for sex in ['M','L'] for cid in contexts[sex][1]},source_pins=[{'path':str(acquisition_root/'report.json'),'sha256':digest(report_raw)},{'path':str(schedule),'sha256':identity_inputs_before['schedule']},*({'path':str(acquisition_root/name),'sha256':value} for name,value in source_inputs.items())])
   if not allowed:
-   return dict(schema='nordicnumbers.alpine-participation-promotion/v1',status='source_result_pending' if any(e.get('source_result_hold') for e in events) else 'identity_pending',event_count=0,transitions=0,observations=0,registry_intake='registry-intake/report.json',registry_intake_sha256=shared_intake.snapshot_report(out/'registry-intake/report.json'))
+   return dict(schema='nordicnumbers.alpine-participation-promotion/v1',status='source_result_pending' if any(e.get('source_result_hold') for e in events) or (normalize_source_observations and any(e.get('withheld_reason')=='source_context_conflict' for e in queue_report['events'])) else 'identity_pending',event_count=0,transitions=0,observations=0,registry_intake='registry-intake/report.json',registry_intake_sha256=shared_intake.snapshot_report(out/'registry-intake/report.json'))
   events=[e for e in events if e['event_id'] in allowed]
   observations=[r for r in observations if r['event_id'] in allowed]
   eligible_sexes={e['sex'] for e in events}

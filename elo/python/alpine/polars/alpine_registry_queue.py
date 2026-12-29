@@ -229,6 +229,15 @@ def project(
             for n, r in enumerate(observations, 1)
             if r["event_id"] == e["event_id"]
         ]
+        if e.get('source_normalization'):
+            from alpine_result_observations import PROFILE
+            n=e['source_normalization']
+            need(n.get('profile')==PROFILE and all(r.get('observation_profile')==PROFILE for _,r in rows),'normalized event accounting profile')
+            need(len(rows)==n['selected_final_logical_observation_count'] and sum(len(r['source_occurrences']) for _,r in rows)==n['selected_final_occurrence_count'],'normalized full logical/physical event counts')
+            need(n.get('status') in {'ready','held'} and (e.get('source_result_hold') is True)==(n['status']=='held'),'normalized whole-event admission status')
+            need(not any(r.get('outcome_resolution')=='unresolved' for _,r in rows) or e.get('source_result_hold') is True,'normalized unresolved requires whole-event hold')
+        else:
+            need(not any(r.get('observation_profile') for _,r in rows),'normalized rows lack normalized source event')
         native_counts = Counter(r["fis_competitor_id"] for _, r in rows)
         locals_seen = {}
         event_entrants = []
@@ -242,6 +251,9 @@ def project(
                 ),
                 "raw event context differs",
             )
+            if row.get('observation_profile'):
+                from alpine_result_observations import validate_profile_row
+                validate_profile_row(row)
             native = row["fis_competitor_id"]
             key = queue.identity_key(
                 sector="AL",
@@ -385,6 +397,8 @@ def project(
                 elo_eligible=row["elo_eligible"],
                 result_status=row["result_status"],
             )
+            if row.get('observation_profile'):
+                entry.update({k:row[k] for k in ('observation_profile','outcome_resolution','source_alternative_count','result_phase')})
             if local and state == "known":
                 locals_seen[local] = entry
                 bindings[source_key] = dict(
@@ -533,8 +547,13 @@ def project(
         complete_context=None,
     )
     if any(e.get('source_normalization') for e in events):
-        report['source_appearance_count_semantics']='logical_input_observations_after_typed_normalization'
-        report['physical_source_occurrence_count']=sum(e.get('source_normalization',{}).get('source_occurrence_count',sum(r['event_id']==e['event_id'] for r in observations)) for e in events)
+        from alpine_result_observations import PROFILE
+        report['observation_profile']=PROFILE
+        report['source_appearance_count_semantics']='logical_selected_final_input_observations_after_typed_normalization'
+        report['physical_source_occurrence_count']=sum(e.get('source_normalization',{}).get('selected_final_occurrence_count',sum(r['event_id']==e['event_id'] for r in observations)) for e in events)
+        report['normalized_outcome_counts']={'resolved_eligible':sum(r['elo_eligible'] for r in observations),'resolved_nonstarter':sum(r['result_status']=='DNS1' for r in observations),'unresolved':sum(r.get('outcome_resolution')=='unresolved' for r in observations)}
+        need(sum(report['normalized_outcome_counts'].values())==len(observations),'normalized complete outcome partition')
+        report['auxiliary_phase_occurrence_count']=sum(e.get('source_normalization',{}).get('other_phase_occurrence_count',0) for e in events)
     report["correspondence_validation"] = dict(
         schema_version="nordicnumbers.identity-intake-correspondence/v1",
         status="passed",
@@ -839,6 +858,12 @@ def validate_correspondence(report, store, ledger, observations):
             entry["native_id"] == (row["fis_competitor_id"] or None),
             "literal native key changed",
         )
+        if row.get('observation_profile'):
+            from alpine_result_observations import validate_profile_row
+            validate_profile_row(row)
+            need(all(entry.get(k)==row[k] for k in ('observation_profile','outcome_resolution','source_alternative_count','result_phase','elo_eligible','result_status')),'normalized accounting correspondence')
+            if row['outcome_resolution']=='unresolved':
+                need(any(e['event_id']==row['event_id'] and e['withheld_from_rating'] for e in report['events']),'normalized unresolved event disposition')
         item = items[entry["queue_item_id"]]
         need(
             any(

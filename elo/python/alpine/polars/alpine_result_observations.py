@@ -12,6 +12,7 @@ from bs4 import BeautifulSoup
 SCHEMA='nordicnumbers.alpine-result-observations/v1'
 RESOLUTIONS='nordicnumbers.alpine-result-source-resolutions/v1'
 PHASE='selected_final'
+PROFILE='nordicnumbers.alpine-normalized-result-admission/v1'
 
 def enc(value):return (json.dumps(value,sort_keys=True,separators=(',',':'),allow_nan=False)+'\n').encode()
 def digest(raw):return hashlib.sha256(raw).hexdigest()
@@ -75,7 +76,7 @@ def normalize_final_source(html,gap):
    # All variants equal; choose no alternative outcome. The sole logical value
    # is unchanged, with EVERY source occurrence retained in the report.
    for row,_ in items[1:]:row.decompose()
- report={'schema':SCHEMA,'event':event,'source_sha256':source_sha,'status':'ready' if ready else 'held','reason_codes':sorted(set(holds)),'source_occurrence_count':appearances,'logical_observation_count':len(groups),'exact_duplicate_occurrences':sum(len(v['source_occurrences'])-1 for g in groups.values() for v in g['variants'].values()),'groups':list(groups.values()),'no_numeric_projection':not ready}
+ report={'schema':SCHEMA,'profile':PROFILE,'selected_final_logical_observation_count':sum(g['phase']==PHASE for g in groups.values()),'selected_final_occurrence_count':sum(len(v['source_occurrences']) for g in groups.values() if g['phase']==PHASE for v in g['variants'].values()),'other_phase_occurrence_count':sum(len(v['source_occurrences']) for g in groups.values() if g['phase']!=PHASE for v in g['variants'].values()),'event':event,'source_sha256':source_sha,'status':'ready' if ready else 'held','reason_codes':sorted(set(holds)),'source_occurrence_count':appearances,'logical_observation_count':len(groups),'exact_duplicate_occurrences':sum(len(v['source_occurrences'])-1 for g in groups.values() for v in g['variants'].values()),'groups':list(groups.values()),'no_numeric_projection':not ready}
  return (str(soup).encode() if ready else None),report
 
 def attach_occurrences(rows,report):
@@ -84,7 +85,7 @@ def attach_occurrences(rows,report):
  for row in rows:
   g=groups[row['fis_competitor_id']];need(len(g['variants'])==1,'CONFLICT_CANNOT_ENTER_PARSER_VIEW')
   variant=next(iter(g['variants'].values()))
-  result.append({**row,'result_phase':PHASE,'source_semantic_observation':variant['observation'],'source_occurrences':variant['source_occurrences']})
+  result.append({**row,'observation_profile':PROFILE,'outcome_resolution':'resolved','source_alternative_count':1,'result_phase':PHASE,'source_semantic_observation':variant['observation'],'source_occurrences':variant['source_occurrences']})
  return result
 
 def held_observations(report):
@@ -96,7 +97,7 @@ def held_observations(report):
   common={k:_same({i[k] for i in identities}) for k in ('fis_competitor_id','fis_code','name','nation')}
   outcome=variants[0]['observation']['outcome'] if len(variants)==1 else None
   status=outcome['result_status'] if outcome else 'UNRESOLVED_SOURCE_RESULT'
-  rows.append({**common,'result_phase':PHASE,'official_place':outcome['official_place'] if outcome else None,'result_status':status,'run1_status':'UNADMITTED','run2_status':'UNADMITTED','run1_time':'','run2_time':'','total_time':'','elo_order':'','elo_group':'','elo_eligible':outcome is not None and status!='DNS1','placing_points_eligible':outcome is not None and status=='FINISHED','source_unadmitted':True,'result_alternatives':variants,'source_occurrences':[o for v in variants for o in v['source_occurrences']]})
+  rows.append({**common,'observation_profile':PROFILE,'outcome_resolution':'resolved' if outcome else 'unresolved','source_alternative_count':len(variants),'result_phase':PHASE,'official_place':outcome['official_place'] if outcome else None,'result_status':status,'run1_status':'UNADMITTED','run2_status':'UNADMITTED','run1_time':'','run2_time':'','total_time':'','elo_order':'','elo_group':'','elo_eligible':outcome is not None and status!='DNS1','placing_points_eligible':outcome is not None and status=='FINISHED','source_unadmitted':True,'result_alternatives':variants,'source_occurrences':[o for v in variants for o in v['source_occurrences']]})
  return rows
 
 def validated_resolutions(value,*,events,ledger):
@@ -112,11 +113,13 @@ def validated_resolutions(value,*,events,ledger):
  for d in value['decisions']:
   need(type(d) is dict and set(d)==fields,'RESULT_RESOLUTION_FIELDS_NO_OUTCOME_CHOICE')
   need(d['decision']=='accept_complete_corrected_source' and d['phase']==PHASE and d['reviewer'] and d['reason'] and type(d['evidence']) is list and d['evidence'],'RESULT_RESOLUTION_REVIEW_REQUIRED')
-  e=event_by_id.get(d['event_id']);need(e is not None and not e.get('source_result_hold') and e.get('source_normalization',{}).get('status')=='ready','RESULT_RESOLUTION_REQUIRES_VALIDATED_COMPLETE_SOURCE')
+  e=event_by_id.get(d['event_id']);need(e is not None and not e.get('source_result_hold') and e.get('source_normalization',{}).get('status')=='ready' and e['source_normalization'].get('profile')==PROFILE,'RESULT_RESOLUTION_REQUIRES_VALIDATED_COMPLETE_SOURCE')
   old=[c for c in ledger['contexts'] if c['event']['event_id']==d['event_id']]
   need(old and any(c['event'].get('source_result_hold') for c in old) and any(c['event_id']==d['event_id'] for c in ledger.get('pending',[])),'RESULT_RESOLUTION_ONLY_UNACCEPTED_RESULT_HOLDS')
   need(all(all(c['event'][k]==e[k] for k in ('event_id','source_namespace','source_event_id','sex','season','date','race','discipline','city','country')) for c in old),'RESULT_RESOLUTION_EVENT_CONTEXT_CHANGED')
-  hashes=sorted({c['source_sha256'] for c in old});need(d['held_source_sha256s']==hashes and e['source_sha256']==d['corrected_source_sha256'] and d['corrected_source_sha256'] not in hashes,'RESULT_RESOLUTION_SOURCE_PREIMAGES')
+  hashes=sorted({c['source_sha256'] for c in old})
+  conflicted={c['source_sha256'] for c in old if c['event'].get('source_result_hold')}
+  need(d['held_source_sha256s']==hashes and e['source_sha256']==d['corrected_source_sha256'] and d['corrected_source_sha256'] not in conflicted,'RESULT_RESOLUTION_SOURCE_PREIMAGES')
   need(d['event_id'] not in out,'RESULT_RESOLUTION_DUPLICATE_EVENT');out[d['event_id']]=d
  return out
 
@@ -130,3 +133,24 @@ def context_rows(rows):
  """
  physical={'source_sha256','source_occurrences','source_normalization'}
  return [{k:v for k,v in row.items() if k not in physical} for row in rows]
+
+
+def validate_profile_row(row):
+ """Strict normalized admission flags; unresolved is not an official status.
+
+ elo_eligible means eligibility of a proven numeric input outcome, never proof
+ of a start or an actually applied transition. The whole-event gate still wins.
+ """
+ need(row.get('observation_profile')==PROFILE and row.get('result_phase')==PHASE,'RESULT_ACCOUNTING_PROFILE')
+ resolution=row.get('outcome_resolution');count=row.get('source_alternative_count')
+ need(resolution in {'resolved','unresolved'} and type(count) is int and count>=1,'RESULT_ACCOUNTING_RESOLUTION')
+ need(type(row.get('elo_eligible')) is bool and type(row.get('placing_points_eligible')) is bool,'RESULT_ACCOUNTING_BOOL_FLAGS')
+ if row.get('source_unadmitted'):
+  need(type(row.get('result_alternatives')) is list and len(row['result_alternatives'])==count,'RESULT_ACCOUNTING_ALTERNATIVES')
+ if resolution=='unresolved':
+  need(count>1 and row['result_status']=='UNRESOLVED_SOURCE_RESULT' and row['official_place'] is None and not row['elo_eligible'] and not row['placing_points_eligible'],'RESULT_ACCOUNTING_UNRESOLVED_NO_NUMERIC')
+ else:
+  status=row['result_status']
+  need(count==1 and status in {'FINISHED','DNQ','DNF1','DNF2','DNS1','DNS2','DSQ1','DSQ2'},'RESULT_ACCOUNTING_RESOLVED_STATUS')
+  need(row['elo_eligible']==(status!='DNS1') and row['placing_points_eligible']==(status=='FINISHED'),'RESULT_ACCOUNTING_RESOLVED_FLAGS')
+  need((type(row['official_place']) is int and row['official_place']>0) if status=='FINISHED' else row['official_place'] is None,'RESULT_ACCOUNTING_RANK')

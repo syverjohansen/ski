@@ -13,6 +13,32 @@ class ResultObservationNormalizationTest(unittest.TestCase):
         self.assertTrue(participation.compatible_checkpoint_producer('d614ffe32839efaa33254a505cb44c4dc5d88c536595a0baeb779922461bf12f'))
         self.assertFalse(participation.compatible_checkpoint_producer('0' * 64))
 
+    def test_ready_corrected_preview_binds_all_contexts_without_rejecting_itself(self):
+        from alpine_result_observations import validated_resolutions, RESOLUTIONS, PHASE, PROFILE
+        event = dict(event_id='FIS:AL:9002', source_namespace='FIS:AL', source_event_id='9002', sex='M', season=2027, date='2026-12-13', race=9, discipline='Giant Slalom', city='Testville', country='USA', source_sha256='2'*64, source_result_hold=False, source_normalization={'status':'ready','profile':PROFILE})
+        conflict = {**event, 'source_sha256':'1'*64, 'source_result_hold':True, 'source_normalization':{'status':'held','profile':PROFILE}}
+        ledger = dict(contexts=[dict(event=conflict, source_sha256='1'*64), dict(event=event, source_sha256='2'*64)], pending=[dict(event_id=event['event_id'])])
+        decision = dict(event_id=event['event_id'], phase=PHASE, held_source_sha256s=['1'*64,'2'*64], corrected_source_sha256='2'*64, reviewer='fictional reviewer', reason='complete corrected source', evidence=['fixture://complete'], decision='accept_complete_corrected_source')
+        value = dict(schema=RESOLUTIONS, decisions=[decision])
+        self.assertIn(event['event_id'], validated_resolutions(value, events=[event], ledger=ledger))
+        with self.assertRaisesRegex(ValueError, 'SOURCE_PREIMAGES'):
+            validated_resolutions(dict(schema=RESOLUTIONS, decisions=[{**decision,'held_source_sha256s':['1'*64]}]), events=[event], ledger=ledger)
+        with self.assertRaisesRegex(ValueError, 'SOURCE_PREIMAGES'):
+            validated_resolutions(dict(schema=RESOLUTIONS, decisions=[{**decision,'corrected_source_sha256':'1'*64}]), events=[{**event,'source_sha256':'1'*64}], ledger=ledger)
+
+    def test_normalized_profile_does_not_infer_eligibility_from_unresolved_status(self):
+        from alpine_result_observations import validate_profile_row, PROFILE, PHASE
+        row = dict(observation_profile=PROFILE, result_phase=PHASE, outcome_resolution='unresolved', source_alternative_count=2, result_status='UNRESOLVED_SOURCE_RESULT', official_place=None, elo_eligible=False, placing_points_eligible=False, source_unadmitted=True, result_alternatives=[{},{}])
+        validate_profile_row(row)
+        with self.assertRaisesRegex(ValueError, 'UNRESOLVED_NO_NUMERIC'):
+            validate_profile_row({**row,'elo_eligible':True})
+        with self.assertRaisesRegex(ValueError, 'ACCOUNTING_PROFILE'):
+            validate_profile_row({**row,'observation_profile':'unknown'})
+        import alpine_registry_queue as queue
+        event=dict(event_id='FIS:AL:9002',sex='M',date='2026-12-13',source_result_hold=False,source_normalization=dict(profile=PROFILE,status='ready',selected_final_logical_observation_count=1,selected_final_occurrence_count=2))
+        with self.assertRaisesRegex(ValueError, 'unresolved requires whole-event hold'):
+            queue.project(events=[event],observations=[{**row,'event_id':event['event_id'],'source_occurrences':[{},{}]}],store=queue.queue.empty_store(),ledger=dict(schema_version=queue.LEDGER,contexts=[],pending=[]),accepted_bindings={},cutoff='2026-12-13')
+
     def fixture(self):
         raw = source_html('9002', 'M', '2026-12-13', 'Giant Slalom', True)
         gap = MissingRace(date='2026-12-13', sex='M', season=2027, race=9,
