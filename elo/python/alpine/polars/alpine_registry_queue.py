@@ -196,6 +196,7 @@ def project(
     accepted_revision=None,
     history_membership=None,
     canonical_names=None,
+    result_resolutions=None,
 ):
     """Pure projection. Overall stream/count/prior coupling is sex+season, never subset."""
     store = queue.validate_store(copy.deepcopy(store))
@@ -220,6 +221,7 @@ def project(
     ready_actors = set(ready_actors)
     canonical_metadata = canonical_metadata or {}
     review_candidates = review_candidates or {}
+    result_resolutions = result_resolutions or {}
     for e in events:
         need(e["sex"] in {"M", "L"} and e["date"] <= cutoff, "typed Alpine cutoff")
         rows = [
@@ -227,10 +229,19 @@ def project(
             for n, r in enumerate(observations, 1)
             if r["event_id"] == e["event_id"]
         ]
+        if e.get('source_normalization'):
+            from alpine_result_observations import PROFILE
+            n=e['source_normalization']
+            need(n.get('profile')==PROFILE and all(r.get('observation_profile')==PROFILE for _,r in rows),'normalized event accounting profile')
+            need(len(rows)==n['selected_final_logical_observation_count'] and sum(len(r['source_occurrences']) for _,r in rows)==n['selected_final_occurrence_count'],'normalized full logical/physical event counts')
+            need(n.get('status') in {'ready','held'} and (e.get('source_result_hold') is True)==(n['status']=='held'),'normalized whole-event admission status')
+            need(not any(r.get('outcome_resolution')=='unresolved' for _,r in rows) or e.get('source_result_hold') is True,'normalized unresolved requires whole-event hold')
+        else:
+            need(not any(r.get('observation_profile') for _,r in rows),'normalized rows lack normalized source event')
         native_counts = Counter(r["fis_competitor_id"] for _, r in rows)
         locals_seen = {}
         event_entrants = []
-        direct = False
+        direct = bool(e.get("source_result_hold"))
         event_input_sha = sha(enc([row for _, row in rows]))
         for event_record, (ordinal, row) in enumerate(rows, 1):
             need(
@@ -240,6 +251,9 @@ def project(
                 ),
                 "raw event context differs",
             )
+            if row.get('observation_profile'):
+                from alpine_result_observations import validate_profile_row
+                validate_profile_row(row)
             native = row["fis_competitor_id"]
             key = queue.identity_key(
                 sector="AL",
@@ -383,6 +397,8 @@ def project(
                 elo_eligible=row["elo_eligible"],
                 result_status=row["result_status"],
             )
+            if row.get('observation_profile'):
+                entry.update({k:row[k] for k in ('observation_profile','outcome_resolution','source_alternative_count','result_phase')})
             if local and state == "known":
                 locals_seen[local] = entry
                 bindings[source_key] = dict(
@@ -417,9 +433,13 @@ def project(
         normalized = [
             {k: v for k, v in row.items() if k != "source_sha256"} for _, row in rows
         ]
+        if e.get('source_normalization'):
+            from alpine_result_observations import context_rows
+            normalized = context_rows([row for _, row in rows])
         projection = sha(enc(normalized))
         old = [c for c in ledger["contexts"] if c["event_key"] == event_key(e)]
-        if any(c["projection_sha256"] != projection for c in old):
+        context_conflict = any(c["projection_sha256"] != projection for c in old)
+        if context_conflict and e["event_id"] not in result_resolutions:
             direct = True
         context = dict(
             event_key=event_key(e),
@@ -427,6 +447,7 @@ def project(
             projection_sha256=projection,
             source_sha256=e["source_sha256"],
             rows=[copy.deepcopy(row) for _, row in rows],
+            **({"result_source_resolution":copy.deepcopy(result_resolutions[e["event_id"]])} if e["event_id"] in result_resolutions else {}),
         )
         if context not in ledger["contexts"]:
             ledger["contexts"].append(context)
@@ -441,8 +462,10 @@ def project(
                 source_native_event_id=e["source_event_id"],
                 source_rows=len(rows),
                 withheld_from_rating=direct,
-                withheld_reason="source_context_conflict"
-                if any(c["projection_sha256"] != projection for c in old)
+                withheld_reason="result_observation_conflict"
+                if e.get("source_result_hold")
+                else "source_context_conflict"
+                if context_conflict and e["event_id"] not in result_resolutions
                 else "unsupported_zero_rating_cohort"
                 if zero_rating_cohort
                 else "rating_season_boundary_pending"
@@ -523,6 +546,14 @@ def project(
         ),
         complete_context=None,
     )
+    if any(e.get('source_normalization') for e in events):
+        from alpine_result_observations import PROFILE
+        report['observation_profile']=PROFILE
+        report['source_appearance_count_semantics']='logical_selected_final_input_observations_after_typed_normalization'
+        report['physical_source_occurrence_count']=sum(e.get('source_normalization',{}).get('selected_final_occurrence_count',sum(r['event_id']==e['event_id'] for r in observations)) for e in events)
+        report['normalized_outcome_counts']={'resolved_eligible':sum(r['elo_eligible'] for r in observations),'resolved_nonstarter':sum(r['result_status']=='DNS1' for r in observations),'unresolved':sum(r.get('outcome_resolution')=='unresolved' for r in observations)}
+        need(sum(report['normalized_outcome_counts'].values())==len(observations),'normalized complete outcome partition')
+        report['auxiliary_phase_occurrence_count']=sum(e.get('source_normalization',{}).get('other_phase_occurrence_count',0) for e in events)
     report["correspondence_validation"] = dict(
         schema_version="nordicnumbers.identity-intake-correspondence/v1",
         status="passed",
@@ -573,6 +604,7 @@ def stage(
     history_membership=None,
     canonical_names=None,
     expected_revision=None,
+    source_result_resolutions=None,
 ):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -590,6 +622,7 @@ def stage(
     from alpine_results_participation import SOURCE_FILES, producer
 
     inputs.extend(Path(__file__).parent / n for n in SOURCE_FILES)
+    if source_result_resolutions is not None:inputs.append(Path(source_result_resolutions))
     need(all(not Path(p).is_symlink() for p in inputs), "accepted input symlink")
     inputs = list(dict.fromkeys(Path(p).resolve() for p in inputs))
     # Snapshot actual consumed bytes and their Git/preimage authority together.
@@ -607,7 +640,7 @@ def stage(
         product_pins = [git_pin(root, Path(accepted_root) / n) for n in PRODUCTS]
         consumed = {
             p: p.read_bytes() if p.exists() else None
-            for p in [Path(queue_path), Path(ledger_path)]
+            for p in [Path(queue_path), Path(ledger_path), *([Path(source_result_resolutions).resolve()] if source_result_resolutions is not None else [])]
         }
         for path, raw in consumed.items():
             pin = next(
@@ -638,6 +671,14 @@ def stage(
             [git_pin(root, p) for p in inputs] == input_pins,
             "accepted inputs changed during raw snapshot",
         )
+    from alpine_result_observations import validated_resolutions
+    resolution_value=None
+    if source_result_resolutions is not None:
+        path=Path(source_result_resolutions).resolve()
+        pin=git_pin(root,path)
+        need(pin.get('git_blob') is not None,'corrected-source decisions must be accepted Git input')
+        resolution_value=json.loads(consumed[path])
+    result_resolutions=validated_resolutions(resolution_value,events=events,ledger=ledger)
     report, store, ledger, links, eligible = project(
         events=events,
         observations=observations,
@@ -652,6 +693,7 @@ def stage(
         accepted_revision=revision,
         history_membership=history_membership,
         canonical_names=canonical_names,
+        result_resolutions=result_resolutions,
     )
     with ExitStack() as stack:
         for path in sorted([Path(queue_path), Path(ledger_path)], key=str):
@@ -793,6 +835,22 @@ def validate_correspondence(report, store, ledger, observations):
         == proof["source_appearance_count"],
         "complete ordered appearance counts",
     )
+    if any(row.get('observation_profile') for row in observations) or 'observation_profile' in report:
+        from alpine_result_observations import PROFILE
+        need(report.get('observation_profile')==PROFILE and all(row.get('observation_profile')==PROFILE for row in observations),'normalized report accounting profile')
+        expected={'resolved_eligible':sum(row['elo_eligible'] for row in observations),'resolved_nonstarter':sum(row['result_status']=='DNS1' for row in observations),'unresolved':sum(row.get('outcome_resolution')=='unresolved' for row in observations)}
+        counts=report.get('normalized_outcome_counts')
+        need(type(counts) is dict and set(counts)==set(expected) and all(type(v) is int and v>=0 for v in counts.values()),'normalized integer outcome counts')
+        need(all(type(report.get(k)) is int and report[k]>=0 for k in ('source_appearance_count','physical_source_occurrence_count','auxiliary_phase_occurrence_count')),'normalized integer appearance counts')
+        need(counts==expected and sum(expected.values())==len(observations),'normalized outcome partition')
+        need(report.get('source_appearance_count_semantics')=='logical_selected_final_input_observations_after_typed_normalization','normalized logical count semantics')
+        need(report.get('physical_source_occurrence_count')==sum(len(row['source_occurrences']) for row in observations),'normalized physical count correspondence')
+        summaries={}
+        for row in observations:
+            n=row['source_normalization']
+            need(n.get('profile')==PROFILE and (row['event_id'] not in summaries or summaries[row['event_id']]==n),'normalized event summary correspondence')
+            summaries[row['event_id']]=n
+        need(report.get('auxiliary_phase_occurrence_count')==sum(n['other_phase_occurrence_count'] for n in summaries.values()),'normalized auxiliary phase count')
     items = {i["item_id"]: i for i in store["items"]}
     for number, (row, entry) in enumerate(zip(observations, report["entrants"]), 1):
         need(
@@ -816,6 +874,12 @@ def validate_correspondence(report, store, ledger, observations):
             entry["native_id"] == (row["fis_competitor_id"] or None),
             "literal native key changed",
         )
+        if row.get('observation_profile'):
+            from alpine_result_observations import validate_profile_row
+            validate_profile_row(row)
+            need(all(entry.get(k)==row[k] for k in ('observation_profile','outcome_resolution','source_alternative_count','result_phase','elo_eligible','result_status')),'normalized accounting correspondence')
+            if row['outcome_resolution']=='unresolved':
+                need(any(e['event_id']==row['event_id'] and e['withheld_from_rating'] for e in report['events']),'normalized unresolved event disposition')
         item = items[entry["queue_item_id"]]
         need(
             any(
@@ -1219,6 +1283,9 @@ def finalize(
             "raw_result_context",
         ]
     }
+    if r.get('observation_profile'):
+        # verify_current_raw already checked the exact known profile/partition.
+        result.update({k:r[k] for k in ('observation_profile','source_appearance_count_semantics','physical_source_occurrence_count','auxiliary_phase_occurrence_count','normalized_outcome_counts')})
     result["events"] = [
         dict(
             e,
