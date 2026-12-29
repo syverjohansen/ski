@@ -14,7 +14,8 @@ from alpine_results_deferral import build_deferral, snapshot_inputs, snapshot
 from alpine_results_backfill import acquire_backfill
 from alpine_results_elo_replay import replay_results
 from alpine_results_gap import MissingRace, build_report, find_missing_races
-from alpine_results_identity import map_identities
+from alpine_results_identity import IdentityError, map_identities
+from alpine_provider_readiness import ReadinessError
 from alpine_results_promote import promote_results
 
 
@@ -374,7 +375,7 @@ def main() -> int:
         # build_results_update already retained the precise closed-gate receipt.
         raise
     except Exception as exc:
-        evidence = {}
+        evidence = {'failure_class': 'unknown_failure'}
         provider_path = args.output_root / 'provider-readiness/report.json'
         if provider_path.is_file():
             raw = provider_path.read_bytes()
@@ -382,7 +383,13 @@ def main() -> int:
             if source.get('schema_version') == 'nordicnumbers.provider-result-readiness/v1':
                 evidence = {'provider_readiness': 'provider-readiness/report.json',
                             'provider_readiness_sha256': __import__('hashlib').sha256(raw).hexdigest(),
-                            'failure_class': source.get('failure_class')}
+                            'provider_failure_class': source.get('failure_class'),
+                            'failure_class': 'unknown_failure'}
+                if isinstance(exc, ReadinessError) and source.get('fatal') is True:
+                    evidence['failure_class'] = 'invalid'
+        if isinstance(exc, IdentityError):
+            evidence.update(failure_class='identity_mismatch',
+                            error_code='identity_resolution_failed')
         _atomic_json(
             args.output_root / "report.json",
             {
