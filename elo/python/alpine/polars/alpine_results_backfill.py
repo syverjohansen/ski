@@ -322,6 +322,7 @@ def acquire_backfill(
     output_dir: Path,
     fetcher: Callable[[str], bytes] = fetch_html,
     missing_override: list[MissingRace] | None = None,
+    normalize_source_observations: bool = False,
 ) -> dict[str, object]:
     output_dir = validate_output_dir(output_dir, (schedule, men_chrono, ladies_chrono))
     missing, completed_count = find_missing_races(
@@ -353,6 +354,7 @@ def acquire_backfill(
     all_rows: list[dict[str, object]] = []
     evidence: list[RaceEvidence] = []
     two_run_views = []
+    normalization_reports = []
     for gap in missing:
         html = fetcher(gap.results_url)
         validate_page_identity(html, gap)
@@ -365,15 +367,26 @@ def acquire_backfill(
         if not capture.exists():
             capture.write_bytes(html)
         views = None
+        parser_html = html
+        normalization = None
+        if normalize_source_observations:
+            from alpine_result_observations import normalize_final_source
+            parser_html, normalization = normalize_final_source(html, gap)
+            normalization_reports.append({k: normalization[k] for k in
+                                          ('event', 'status', 'reason_codes', 'source_sha256', 'no_numeric_projection')})
+            _atomic_text(output_dir / f"normalization/{validate_results_url(gap.results_url)}.json",
+                         json.dumps(normalization, indent=2, sort_keys=True) + "\n")
         try:
-            if gap.distance in {"Slalom", "Giant Slalom"}:
+            if parser_html is None:
+                parsed = []  # Typed whole-event hold, never a reduced rating cohort.
+            elif gap.distance in {"Slalom", "Giant Slalom"}:
                 from alpine_two_run_results import parse_two_run_results
 
                 # Validate every scoped athlete identity before projection.
-                views = parse_two_run_results(html, gap)
+                views = parse_two_run_results(parser_html, gap)
                 parsed = views["classified_performance"]
             else:
-                parsed = parse_classified_results(html)
+                parsed = parse_classified_results(parser_html)
         except BackfillError as error:
             _atomic_text(
                 output_dir / "report.json",
@@ -397,7 +410,7 @@ def acquire_backfill(
             raise
         if views is not None:
             # Performance/point inputs stay the exact classified-only projection.
-            if views["classified_performance"] != parse_classified_results(html):
+            if views["classified_performance"] != parse_classified_results(parser_html):
                 raise BackfillError("two-run classified performance projection changed")
             view_file = f"two-run/{gap.sex}-{gap.season}-{gap.race:03d}.json"
             _atomic_text(
@@ -465,7 +478,7 @@ def acquire_backfill(
         "acquired_result_rows": len(all_rows),
         "identity_status": "unmapped",
         "two_run_observation_views": two_run_views,
-        "rating_publication_ready": not any(
+        "rating_publication_ready": not any(n["status"] == "held" for n in normalization_reports) and not any(
             v["elo_eligible_rows"] > v["classified_performance_rows"]
             for v in two_run_views
         ),
@@ -474,6 +487,7 @@ def acquire_backfill(
             for v in two_run_views
         ),
         "races": [asdict(item) for item in evidence],
+        **({"normalization_reports": normalization_reports} if normalize_source_observations else {}),
     }
     _atomic_text(
         output_dir / "report.json",

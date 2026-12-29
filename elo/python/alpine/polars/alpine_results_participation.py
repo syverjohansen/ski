@@ -24,7 +24,7 @@ import alpine_athlete_intake as intake
 SCHEMA='nordicnumbers.alpine-participation-state/v1'
 PRODUCTS=('men_chrono.csv','ladies_chrono.csv','alpine_participation_observations.jsonl','alpine_participation_transitions.jsonl','alpine_participation_state.json')
 STATE=PRODUCTS[-1];OBS=PRODUCTS[2];TRANS=PRODUCTS[3]
-SOURCE_FILES=('alpine_provider_readiness.py','alpine_results_participation.py','alpine_two_run_incremental.py','alpine_results_update.py','alpine_results_identity.py','alpine_results_elo_replay.py','alpine_two_run_results.py','alpine_results_backfill.py','alpine_results_gap.py','alpine_reference_metadata.py','alpine_athlete_intake.py','alpine_registry_queue.py','../../ski/polars/athlete_identity_queue.py','../../ski/polars/cross_country_athlete_registry.py','../../ski/polars/cross_country_prediction_sources.py')
+SOURCE_FILES=('alpine_result_observations.py','alpine_provider_readiness.py','alpine_results_participation.py','alpine_two_run_incremental.py','alpine_results_update.py','alpine_results_identity.py','alpine_results_elo_replay.py','alpine_two_run_results.py','alpine_results_backfill.py','alpine_results_gap.py','alpine_reference_metadata.py','alpine_athlete_intake.py','alpine_registry_queue.py','../../ski/polars/athlete_identity_queue.py','../../ski/polars/cross_country_athlete_registry.py','../../ski/polars/cross_country_prediction_sources.py')
 
 def require(value,message):
  if not value:raise IncrementalError(message)
@@ -52,16 +52,22 @@ LEGACY_MATH_PINS={
  'alpine_results_elo_replay.py':'51655f393eb6c522c452a2cfb2be33bfa32a8f9d792e35103bde3f7ce4856b70',
  'alpine_two_run_incremental.py':'ccf256d8c4f6bf6a8666c3154a911d00e943ff7952e9de12f8b39b3c21a20d9c',
  'alpine_two_run_results.py':'330ed749eb31ccacddf4d3eca029358e4d96988ebfbd0841de5c01c5c8bf7e94',
- 'alpine_results_backfill.py':'68c648fef8280a221d00d10974b119f1083a352b2e60612e9fe3c8cf2b1fa294',
  'alpine_results_gap.py':'399559a36dd376d1b3e9153a95d6b1c4fd804a81088cd26681ce0b7e10fb5f0f'}
 REGISTRY_INTAKE_PREDECESSOR='2630a05ca8fca849a36b907e31cc75dca27e8bd7a15460629f54de41672c3eda'
 # Exact accepted Dec23 producer; provider readiness changes admission only, not laws.
 PROVIDER_READINESS_PREDECESSOR='ad3d279fa332cc92c17252b3e6efcdc9adf2b6bacad8412d64701d22bfeb37e3'
 # Exact accepted provider/readiness producer; causal failure reporting changes no law.
 CAUSAL_FAILURE_PREDECESSOR='affc52401404b3618664f7b2aaa638ac3dd1b7c357f5d9503eee7650976471f3'
+NORMAL_RESULT_PREDECESSOR='d614ffe32839efaa33254a505cb44c4dc5d88c536595a0baeb779922461bf12f'
+BACKFILL_UNCHANGED_SOURCE_AST='10a609922ed1007080977d712955ab2cd218ab1e70bf6b0cf1cd5b96061021a1'
+def _unchanged_backfill_source():
+ import ast
+ tree=ast.parse(Path(__file__).with_name('alpine_results_backfill.py').read_bytes())
+ tree.body=[n for n in tree.body if not isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) or n.name!='acquire_backfill']
+ return digest(ast.dump(tree,include_attributes=False).encode())==BACKFILL_UNCHANGED_SOURCE_AST
 def compatible_checkpoint_producer(value):
  if value==producer():return True
- return value in {LEGACY_INTAKE_PREDECESSOR,REGISTRY_INTAKE_PREDECESSOR,PROVIDER_READINESS_PREDECESSOR,CAUSAL_FAILURE_PREDECESSOR} and all(snapshot(Path(__file__).with_name(n))==pin for n,pin in LEGACY_MATH_PINS.items())
+ return value in {LEGACY_INTAKE_PREDECESSOR,REGISTRY_INTAKE_PREDECESSOR,PROVIDER_READINESS_PREDECESSOR,CAUSAL_FAILURE_PREDECESSOR,NORMAL_RESULT_PREDECESSOR} and _unchanged_backfill_source() and all(snapshot(Path(__file__).with_name(n))==pin for n,pin in LEGACY_MATH_PINS.items())
 
 def normal_paths(men,ladies):
  require(men.parent.resolve()==ladies.parent.resolve() and men.name==PRODUCTS[0] and ladies.name==PRODUCTS[1],'participation requires ordinary accepted chronology paths')
@@ -213,7 +219,7 @@ def cached_acquisition_fetcher(root,expected_report_sha256):
   raw=path.read_bytes();require(len(raw)<=2*1024*1024 and digest(raw)==r['source_sha256'],'cached raw source hash/cap differs');return raw
  return fetch
 
-def build_participation_candidate(*,acquisition_root,expected_missing,men_chrono,ladies_chrono,aliases,as_of,output_root,bootstrap=None,bootstrap_sha256=None,registry=None,schedule=None,preflight_only=False,reference_manifest=None,reference_manifest_sha256=None,men_reference=None,ladies_reference=None,registry_queue=None):
+def build_participation_candidate(*,acquisition_root,expected_missing,men_chrono,ladies_chrono,aliases,as_of,output_root,bootstrap=None,bootstrap_sha256=None,registry=None,schedule=None,preflight_only=False,reference_manifest=None,reference_manifest_sha256=None,men_reference=None,ladies_reference=None,registry_queue=None,normalize_source_observations=False,source_result_resolutions=None):
  root=normal_paths(men_chrono,ladies_chrono);build_producer=producer();out=output_root.resolve();require(root.resolve()!=out and root.resolve() not in out.parents,'candidate inside accepted source');out.mkdir(parents=True,exist_ok=True)
  require(not (out/'promotion/report.json').exists(),'candidate already exists')
  require(schedule is not None,'source schedule authority missing')
@@ -262,16 +268,30 @@ def build_participation_candidate(*,acquisition_root,expected_missing,men_chrono
   require(race['source_url']==g.results_url,'acquisition own URL differs');native=validate_results_url(g.results_url);require(race['source_file']==f'raw/{native}-final.html','nonclosed acquisition raw member');body_path=acquisition_root/race['source_file'];require(acquisition_root.resolve() in body_path.resolve().parents,'raw source escapes acquisition');require(not body_path.is_symlink() and body_path.stat().st_size<=2*1024*1024,'raw source cap/symlink');body=body_path.read_bytes();require(digest(body)==race['source_sha256'],'raw source hash differs');validate_page_identity(body,g)
   require(f'FIS:AL:{native}' not in known_natives,'already accepted native event cannot be renumbered')
   e=dict(event_id=f'FIS:AL:{native}',source_namespace='FIS:AL',source_event_id=native,stage='final',category='WC',sex=g.sex,season=g.season,date=g.date,race=g.race,discipline=g.distance,city=g.city,country=g.country,source_url=g.results_url,source_sha256=digest(body),observation_policy='two_run_full_selected_final' if g.distance in TECHNICAL else 'legacy_single_run_classified_only');events.append(e);source_inputs[race['source_file']]=digest(body)
-  if g.distance in TECHNICAL:
-   view=parse_two_run_results(body,g);rows=[{**r,'source_official_place':r['official_place'],'official_place':r['official_place'] if r['result_status']=='FINISHED' else None} for r in view['observations']];require(view['classified_performance']==parse_classified_results(body),'source classified projection differs')
+  normalization=None
+  if normalize_source_observations:
+   require(cp is not None and registry_queue is not None,'normalization needs adopted checkpoint/shared queue')
+   from alpine_result_observations import normalize_final_source,held_observations,attach_occurrences
+   parser_body,normalization=normalize_final_source(body,g)
+   e['source_normalization']={k:normalization[k] for k in ('schema','status','source_sha256','reason_codes','source_occurrence_count','logical_observation_count','exact_duplicate_occurrences','no_numeric_projection')}
+   e['source_normalization']['report_sha256']=digest(encoded(normalization))
+   e['source_result_hold']=normalization['status']=='held'
+  else:parser_body=body
+  if parser_body is None:
+   rows=held_observations(normalization)
+  elif g.distance in TECHNICAL:
+   view=parse_two_run_results(parser_body,g);rows=[{**r,'source_official_place':r['official_place'],'official_place':r['official_place'] if r['result_status']=='FINISHED' else None} for r in view['observations']];require(view['classified_performance']==parse_classified_results(parser_body),'source classified projection differs')
   else:
    rows=[];previous=None;order=0
-   classified=parse_classified_results(body);container,_=_classified_container(BeautifulSoup(body,'html.parser'));native_rows=[scoped_athlete_id(node) for node in container.select('.table-row')]
+   classified=parse_classified_results(parser_body);container,_=_classified_container(BeautifulSoup(parser_body,'html.parser'));native_rows=[scoped_athlete_id(node) for node in container.select('.table-row')]
    require(len(native_rows)==len(classified) and set(native_rows)=={r['fis_competitor_id'] for r in classified},'classified speed native field differs')
    for i,r in enumerate(sorted(classified,key=lambda r:r['place']),1):
     if previous!=r['place']:order=i
     previous=r['place'];rows.append(dict(fis_competitor_id=r['fis_competitor_id'],fis_code=r['fis_code'],name=r['name'],nation=r['nation'],official_place=r['place'],elo_order=order,elo_group=1,result_status='FINISHED',elo_eligible=True,placing_points_eligible=True))
-  require(sum(r['result_status']=='FINISHED' for r in rows)==race['result_rows'],'classified source row membership differs')
+  if parser_body is not None:
+   require(sum(r['result_status']=='FINISHED' for r in rows)==race['result_rows'],'classified source row membership differs')
+   if normalization is not None:rows=attach_occurrences(rows,normalization)
+  else:require(race['result_rows']==0,'held event cannot have numeric acquisition rows')
   observations.extend({**r,**e} for r in rows)
  events.sort(key=lambda e:(e['date'],e['sex'],e['race']))
  # Reuse the existing identity adapter on a metadata-only history projection.
@@ -310,9 +330,9 @@ def build_participation_candidate(*,acquisition_root,expected_missing,men_chrono
   if reference_bundle:
    for key,rows in reference_bundle['rows'].items():canonical_names.setdefault(key,set()).update(row['Skier'] for row in rows)
   for key,value in names.items():canonical_names.setdefault(key,set()).add(value['Skier'])
-  queue_report,queue_bindings,allowed=shared_intake.stage(expected_revision=input_revision,out=out/'registry-intake',events=events,observations=observations,queue_path=registry_queue,ledger_path=root/'raw_result_contexts.json',aliases=aliases,registry=registry,ready_actors=ready,cutoff=as_of.isoformat(),accepted_root=root,canonical_metadata=names,review_candidates=suggestions,canonical_names=canonical_names,history_membership={(sex,cid) for sex in ['M','L'] for cid in contexts[sex][1]},source_pins=[{'path':str(acquisition_root/'report.json'),'sha256':digest(report_raw)},{'path':str(schedule),'sha256':identity_inputs_before['schedule']},*({'path':str(acquisition_root/name),'sha256':value} for name,value in source_inputs.items())])
+  queue_report,queue_bindings,allowed=shared_intake.stage(source_result_resolutions=source_result_resolutions,expected_revision=input_revision,out=out/'registry-intake',events=events,observations=observations,queue_path=registry_queue,ledger_path=root/'raw_result_contexts.json',aliases=aliases,registry=registry,ready_actors=ready,cutoff=as_of.isoformat(),accepted_root=root,canonical_metadata=names,review_candidates=suggestions,canonical_names=canonical_names,history_membership={(sex,cid) for sex in ['M','L'] for cid in contexts[sex][1]},source_pins=[{'path':str(acquisition_root/'report.json'),'sha256':digest(report_raw)},{'path':str(schedule),'sha256':identity_inputs_before['schedule']},*({'path':str(acquisition_root/name),'sha256':value} for name,value in source_inputs.items())])
   if not allowed:
-   return dict(schema='nordicnumbers.alpine-participation-promotion/v1',status='identity_pending',event_count=0,transitions=0,observations=0,registry_intake='registry-intake/report.json',registry_intake_sha256=shared_intake.snapshot_report(out/'registry-intake/report.json'))
+   return dict(schema='nordicnumbers.alpine-participation-promotion/v1',status='source_result_pending' if any(e.get('source_result_hold') for e in events) else 'identity_pending',event_count=0,transitions=0,observations=0,registry_intake='registry-intake/report.json',registry_intake_sha256=shared_intake.snapshot_report(out/'registry-intake/report.json'))
   events=[e for e in events if e['event_id'] in allowed]
   observations=[r for r in observations if r['event_id'] in allowed]
   eligible_sexes={e['sex'] for e in events}

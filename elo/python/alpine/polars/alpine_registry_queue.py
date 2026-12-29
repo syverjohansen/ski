@@ -196,6 +196,7 @@ def project(
     accepted_revision=None,
     history_membership=None,
     canonical_names=None,
+    result_resolutions=None,
 ):
     """Pure projection. Overall stream/count/prior coupling is sex+season, never subset."""
     store = queue.validate_store(copy.deepcopy(store))
@@ -220,6 +221,7 @@ def project(
     ready_actors = set(ready_actors)
     canonical_metadata = canonical_metadata or {}
     review_candidates = review_candidates or {}
+    result_resolutions = result_resolutions or {}
     for e in events:
         need(e["sex"] in {"M", "L"} and e["date"] <= cutoff, "typed Alpine cutoff")
         rows = [
@@ -230,7 +232,7 @@ def project(
         native_counts = Counter(r["fis_competitor_id"] for _, r in rows)
         locals_seen = {}
         event_entrants = []
-        direct = False
+        direct = bool(e.get("source_result_hold"))
         event_input_sha = sha(enc([row for _, row in rows]))
         for event_record, (ordinal, row) in enumerate(rows, 1):
             need(
@@ -417,9 +419,13 @@ def project(
         normalized = [
             {k: v for k, v in row.items() if k != "source_sha256"} for _, row in rows
         ]
+        if e.get('source_normalization'):
+            from alpine_result_observations import context_rows
+            normalized = context_rows([row for _, row in rows])
         projection = sha(enc(normalized))
         old = [c for c in ledger["contexts"] if c["event_key"] == event_key(e)]
-        if any(c["projection_sha256"] != projection for c in old):
+        context_conflict = any(c["projection_sha256"] != projection for c in old)
+        if context_conflict and e["event_id"] not in result_resolutions:
             direct = True
         context = dict(
             event_key=event_key(e),
@@ -427,6 +433,7 @@ def project(
             projection_sha256=projection,
             source_sha256=e["source_sha256"],
             rows=[copy.deepcopy(row) for _, row in rows],
+            **({"result_source_resolution":copy.deepcopy(result_resolutions[e["event_id"]])} if e["event_id"] in result_resolutions else {}),
         )
         if context not in ledger["contexts"]:
             ledger["contexts"].append(context)
@@ -441,8 +448,10 @@ def project(
                 source_native_event_id=e["source_event_id"],
                 source_rows=len(rows),
                 withheld_from_rating=direct,
-                withheld_reason="source_context_conflict"
-                if any(c["projection_sha256"] != projection for c in old)
+                withheld_reason="result_observation_conflict"
+                if e.get("source_result_hold")
+                else "source_context_conflict"
+                if context_conflict and e["event_id"] not in result_resolutions
                 else "unsupported_zero_rating_cohort"
                 if zero_rating_cohort
                 else "rating_season_boundary_pending"
@@ -523,6 +532,9 @@ def project(
         ),
         complete_context=None,
     )
+    if any(e.get('source_normalization') for e in events):
+        report['source_appearance_count_semantics']='logical_input_observations_after_typed_normalization'
+        report['physical_source_occurrence_count']=sum(e.get('source_normalization',{}).get('source_occurrence_count',sum(r['event_id']==e['event_id'] for r in observations)) for e in events)
     report["correspondence_validation"] = dict(
         schema_version="nordicnumbers.identity-intake-correspondence/v1",
         status="passed",
@@ -573,6 +585,7 @@ def stage(
     history_membership=None,
     canonical_names=None,
     expected_revision=None,
+    source_result_resolutions=None,
 ):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -590,6 +603,7 @@ def stage(
     from alpine_results_participation import SOURCE_FILES, producer
 
     inputs.extend(Path(__file__).parent / n for n in SOURCE_FILES)
+    if source_result_resolutions is not None:inputs.append(Path(source_result_resolutions))
     need(all(not Path(p).is_symlink() for p in inputs), "accepted input symlink")
     inputs = list(dict.fromkeys(Path(p).resolve() for p in inputs))
     # Snapshot actual consumed bytes and their Git/preimage authority together.
@@ -607,7 +621,7 @@ def stage(
         product_pins = [git_pin(root, Path(accepted_root) / n) for n in PRODUCTS]
         consumed = {
             p: p.read_bytes() if p.exists() else None
-            for p in [Path(queue_path), Path(ledger_path)]
+            for p in [Path(queue_path), Path(ledger_path), *([Path(source_result_resolutions).resolve()] if source_result_resolutions is not None else [])]
         }
         for path, raw in consumed.items():
             pin = next(
@@ -638,6 +652,14 @@ def stage(
             [git_pin(root, p) for p in inputs] == input_pins,
             "accepted inputs changed during raw snapshot",
         )
+    from alpine_result_observations import validated_resolutions
+    resolution_value=None
+    if source_result_resolutions is not None:
+        path=Path(source_result_resolutions).resolve()
+        pin=git_pin(root,path)
+        need(pin.get('git_blob') is not None,'corrected-source decisions must be accepted Git input')
+        resolution_value=json.loads(consumed[path])
+    result_resolutions=validated_resolutions(resolution_value,events=events,ledger=ledger)
     report, store, ledger, links, eligible = project(
         events=events,
         observations=observations,
@@ -652,6 +674,7 @@ def stage(
         accepted_revision=revision,
         history_membership=history_membership,
         canonical_names=canonical_names,
+        result_resolutions=result_resolutions,
     )
     with ExitStack() as stack:
         for path in sorted([Path(queue_path), Path(ledger_path)], key=str):

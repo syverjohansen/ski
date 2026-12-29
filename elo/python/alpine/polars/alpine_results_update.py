@@ -57,6 +57,8 @@ def build_results_update(
     participation_preflight: bool = False,
     provider_readiness: bool = False,
     registry_queue: Path | None = None,
+    normalize_source_observations: bool = False,
+    source_result_resolutions: Path | None = None,
     participation_reference_manifest: Path | None = None,
     participation_reference_manifest_sha256: str | None = None,
 ) -> dict[str, object]:
@@ -77,6 +79,10 @@ def build_results_update(
     # Once adopted, validate the complete accepted state before even a no-op.
     from alpine_results_participation import check_normal_checkpoint
     participation_checkpoint = check_normal_checkpoint(men_chrono, ladies_chrono)
+    if normalize_source_observations and (participation_checkpoint is None or registry_queue is None):
+        raise ResultsUpdateError('result normalization requires adopted checkpoint and shared registry queue')
+    if source_result_resolutions is not None and not normalize_source_observations:
+        raise ResultsUpdateError('result source resolution requires explicit normalization option')
     readiness_fields = {}
     def save_report(value):
         value.update(readiness_fields)
@@ -164,6 +170,8 @@ def build_results_update(
         "as_of": as_of,
         "output_dir": output_root / "acquisition",
     }
+    if normalize_source_observations:
+        acquisition_arguments['normalize_source_observations'] = True
     if participation_checkpoint is not None:
         acquisition_arguments['missing_override'] = missing
     if acquisition_cache is not None:
@@ -188,6 +196,8 @@ def build_results_update(
                 bootstrap=participation_bootstrap,
                 bootstrap_sha256=participation_bootstrap_sha256,
                 registry_queue=registry_queue,
+                normalize_source_observations=normalize_source_observations,
+                source_result_resolutions=source_result_resolutions,
                 registry=(men_chrono.parent / 'athlete_registry.csv')
                          if (men_chrono.parent / 'athlete_registry.csv').is_file() else None)
         except Exception as exc:
@@ -196,8 +206,8 @@ def build_results_update(
                 'status': 'blocked_participation_authority', 'publication_ready': False,
                 'error': f'{type(exc).__name__}: {exc}'})
             raise
-        if promotion.get('status')=='identity_pending':
-            report={'schema_version':'nordicnumbers.alpine-results-update/v1','status':'identity_pending','as_of':as_of.isoformat(),'completed_schedule_races':completed_count,'registry_intake':'participation/registry-intake/report.json','registry_intake_sha256':promotion['registry_intake_sha256'],'replayed_result_rows':0,'canonical_rating_pending':True,'missing_race_count_before':len(missing),'missing_race_count_after':len(missing)}
+        if promotion.get('status') in {'identity_pending','source_result_pending'}:
+            report={'schema_version':'nordicnumbers.alpine-results-update/v1','status':promotion['status'],'failure_class':'result_observation_conflict' if promotion['status']=='source_result_pending' else 'identity_mismatch','as_of':as_of.isoformat(),'completed_schedule_races':completed_count,'registry_intake':'participation/registry-intake/report.json','registry_intake_sha256':promotion['registry_intake_sha256'],'replayed_result_rows':0,'canonical_rating_pending':True,'missing_race_count_before':len(missing),'missing_race_count_after':len(missing)}
             return save_report(report)
         if participation_preflight:
             report = {'schema_version': 'nordicnumbers.alpine-results-update/v1',
@@ -312,6 +322,10 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--provider-readiness", action="store_true",
                         help="Verify complete provider event identity; retain pending observations and protect accepted native prefix")
+    parser.add_argument('--normalize-source-observations', action='store_true',
+                        help='Opt-in typed whole-source duplicate admission; no chosen outcomes')
+    parser.add_argument('--source-result-resolutions', type=Path,
+                        help='Accepted Git complete-corrected-source review decisions')
     parser.add_argument("--registry-queue", type=Path, help="Shared durable review queue; adopted participation path only")
     parser.add_argument("--schedule", required=True, type=Path)
     parser.add_argument("--men-chrono", required=True, type=Path)
@@ -362,6 +376,8 @@ def main() -> int:
             participation_preflight=args.participation_preflight,
             provider_readiness=args.provider_readiness,
             registry_queue=args.registry_queue,
+            normalize_source_observations=args.normalize_source_observations,
+            source_result_resolutions=args.source_result_resolutions,
             participation_reference_manifest=args.participation_reference_manifest,
             participation_reference_manifest_sha256=args.participation_reference_manifest_sha256,
             acquisition_cache=args.acquisition_cache,
