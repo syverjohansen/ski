@@ -2024,7 +2024,7 @@ L,185101,3185570,,5931,,,,,,
 L,185134,3185574,,3489,,,,,,
 L,185184,3185575,,5139,,,,,,
 L,185244,3185577,,3075,,,,,,
-L,185258,3185579,MATINTALO Johanna,1761,Johanna Matintalo,Finland,unique_normalized_name,2026-12-04,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""1761"", ""source"": ""accepted_or_newcomer_identity""}"
+L,185258,3185579,MATINTALO Johanna,1761,Johanna Matintalo,Finland,persisted_fis_binding,2026-12-04,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""1761"", ""source"": ""accepted_or_newcomer_identity""}"
 L,185330,3185582,,3045,,,,,,
 L,185422,3185586,,3039,,,,,,
 L,185525,3185590,,5628,,,,,,
@@ -2041,7 +2041,7 @@ L,191843,3185625,,3038,,,,,,
 L,191936,3185627,,5637,,,,,,
 L,192038,3185629,,3052,,,,,,
 L,192087,3185631,,3072,,,,,,
-L,192133,3185633,NISSINEN Vilma,3034,Vilma Nissinen,Finland,unique_normalized_name,2026-12-04,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""3034"", ""source"": ""accepted_or_newcomer_identity""}"
+L,192133,3185633,NISSINEN Vilma,3034,Vilma Nissinen,Finland,persisted_fis_binding,2026-12-04,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""3034"", ""source"": ""accepted_or_newcomer_identity""}"
 L,192161,3185634,,3476,,,,,,
 L,192485,3185639,,3049,,,,,,
 L,192552,3185640,,3040,,,,,,
@@ -2332,7 +2332,7 @@ L,198086,3195268,,9125,,,,,,
 L,203244,3195273,GAL Melissa,4034,Melissa Gal,France,persisted_fis_binding,2026-12-04,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""4034"", ""source"": ""accepted_or_newcomer_identity""}"
 L,203247,3195276,,9145,,,,,,
 L,203260,3195283,,4042,,,,,,
-L,208572,3195289,DOLCI Flora,2483,Flora Dolci,France,unique_normalized_name,2026-12-04,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""2483"", ""source"": ""accepted_or_newcomer_identity""}"
+L,208572,3195289,DOLCI Flora,2483,Flora Dolci,France,persisted_fis_binding,2026-12-04,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""2483"", ""source"": ""accepted_or_newcomer_identity""}"
 L,209170,3195290,,5164,,,,,,
 L,210360,3195291,,4041,,,,,,
 L,212157,3195296,,6357,,,,,,
@@ -2362,17 +2362,17 @@ L,239306,3195385,GAILLARD Justine,11576,Justine Gaillard,France,persisted_fis_bi
 L,239307,3195386,,12019,,,,,,
 L,240142,3195392,DIDIERLAURENT Clemence,10690,Clemence Didierlaurent,France,persisted_fis_binding,2026-12-13,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""10690"", ""source"": ""accepted_or_newcomer_identity""}"
 L,240145,3195395,,10413,,,,,,
-L,245734,3195403,,11395,,,,,,
+L,245734,3195403,CONVARD Heidi,11395,Heidi Convard,France,persisted_fis_binding,2027-01-01,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""11395"", ""source"": ""accepted_or_newcomer_identity""}"
 L,250051,3195409,,11585,,,,,,
 L,250317,3195419,,9144,,,,,,
 L,250412,3195421,,10863,,,,,,
 L,251906,3195429,,11147,,,,,,
 L,252822,3195431,COUPAT Liv,9321,Liv Coupat,France,persisted_fis_binding,2026-12-12,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""9321"", ""source"": ""accepted_or_newcomer_identity""}"
-L,253045,3195434,,11943,,,,,,
+L,253045,3195434,PATOIS Daphne,11943,Daphne Patois,France,persisted_archive_identity,2027-01-01,persisted_archive_identity,"{""archive_record_date"": ""2026-02-15"", ""archive_sha256"": {""combined_ladies_scrape.csv"": ""1d89b6eb81621df2faa344251561ac263f72774950e7be8d961e2a3bb8c816f2""}, ""birthday"": ""2005-04-23T00:00:00.000000"", ""canonical_id"": ""11943"", ""source"": ""combined_ladies_scrape.csv""}"
 L,258308,3195446,,10831,,,,,,
 L,258312,3195447,,10829,,,,,,
 L,261093,3195455,,10824,,,,,,
-L,263618,3195462,MARGREITHER Agathe,11357,Agathe Margreither,France,persisted_archive_identity,2026-12-13,persisted_archive_identity,"{""archive_record_date"": ""2026-03-06"", ""archive_sha256"": {""combined_ladies_scrape.csv"": ""1d89b6eb81621df2faa344251561ac263f72774950e7be8d961e2a3bb8c816f2""}, ""birthday"": ""2006-07-11T00:00:00.000000"", ""canonical_id"": ""11357"", ""source"": ""combined_ladies_scrape.csv""}"
+L,263618,3195462,MARGREITHER Agathe,11357,Agathe Margreither,France,persisted_fis_binding,2026-12-13,persisted_archive_identity,"{""archive_record_date"": ""2026-03-06"", ""archive_sha256"": {""combined_ladies_scrape.csv"": ""1d89b6eb81621df2faa344251561ac263f72774950e7be8d961e2a3bb8c816f2""}, ""birthday"": ""2006-07-11T00:00:00.000000"", ""canonical_id"": ""11357"", ""source"": ""combined_ladies_scrape.csv""}"
 L,263634,3195466,,12523,,,,,,
 L,265541,3195485,,11070,,,,,,
 L,266253,3195492,,10827,,,,,,
@@ -2557,7 +2557,7 @@ L,224187,3205729,,6690,,,,,,
 L,225567,3205743,,7476,,,,,,
 L,225653,3205744,,9055,,,,,,
 L,227441,3205753,,6687,,,,,,
-L,227443,3205754,,9317,,,,,,
+L,227443,3205754,VEIT Verena,9317,Verena Veit,Germany,persisted_fis_binding,2027-01-01,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""9317"", ""source"": ""accepted_or_newcomer_identity""}"
 L,227548,3205756,,9344,,,,,,
 L,232513,3205762,,9081,,,,,,
 L,234739,3205774,,10410,,,,,,
@@ -2832,7 +2832,7 @@ L,231371,3295469,,6724,,,,,,
 L,231446,3295475,,6712,,,,,,
 L,231544,3295483,,10312,,,,,,
 L,240290,3295496,,11922,,,,,,
-L,240593,3295498,GISMONDI Maria,10867,Maria Gismondi,Italy,unique_normalized_name,2026-12-04,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""10867"", ""source"": ""accepted_or_newcomer_identity""}"
+L,240593,3295498,GISMONDI Maria,10867,Maria Gismondi,Italy,persisted_fis_binding,2026-12-04,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""10867"", ""source"": ""accepted_or_newcomer_identity""}"
 L,240704,3295505,,11403,,,,,,
 L,241655,3295511,LAURENT Nadine,9319,Nadine Laurent,Italy,persisted_fis_binding,2026-12-05,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""9319"", ""source"": ""accepted_or_newcomer_identity""}"
 L,245052,3295512,DE MARTIN PINTER Iris,7422,Iris De Martin Pinter,Italy,persisted_fis_binding,2026-12-04,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""7422"", ""source"": ""accepted_or_newcomer_identity""}"
@@ -5879,7 +5879,7 @@ L,229705,3487112,,6671,,,,,,
 L,229738,3487115,,6666,,,,,,
 L,229818,3487116,,9451,,,,,,
 L,231032,3487123,KRUPITSKAYA Evgeniya,7436,Evgeniya Krupitskaya,Russia,persisted_fis_binding,2026-12-12,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""7436"", ""source"": ""accepted_or_newcomer_identity""}"
-L,231033,3487124,,9261,,,,,,
+L,231033,3487124,MASLAKOVA Elizaveta,9261,Elizaveta Maslakova,AIN,persisted_archive_identity,2027-01-01,persisted_archive_identity,"{""archive_record_date"": ""2026-03-31"", ""archive_sha256"": {""combined_ladies_scrape.csv"": ""1d89b6eb81621df2faa344251561ac263f72774950e7be8d961e2a3bb8c816f2""}, ""birthday"": ""2003-01-01T00:00:00.000000"", ""canonical_id"": ""9261"", ""source"": ""combined_ladies_scrape.csv""}"
 L,231041,3487128,,9258,,,,,,
 L,231045,3487130,,6513,,,,,,
 L,231139,3487132,,9262,,,,,,
@@ -6160,7 +6160,7 @@ L,260352,3487659,,-206859,,,,,,
 L,261666,3487661,,-206065,,,,,,
 L,261777,3487663,,-205975,,,,,,
 L,261778,3487664,,-205700,,,,,,
-L,261853,3487665,NIKITINA Ekaterina,-205064,Ekaterina Nikitina,AIN,persisted_archive_identity,2026-12-12,persisted_archive_identity,"{""archive_record_date"": ""2026-03-31"", ""archive_sha256"": {""combined_ladies_scrape.csv"": ""1d89b6eb81621df2faa344251561ac263f72774950e7be8d961e2a3bb8c816f2""}, ""birthday"": ""2005-01-01T00:00:00.000000"", ""canonical_id"": ""-205064"", ""source"": ""combined_ladies_scrape.csv""}"
+L,261853,3487665,NIKITINA Ekaterina,-205064,Ekaterina Nikitina,AIN,persisted_fis_binding,2026-12-12,persisted_archive_identity,"{""archive_record_date"": ""2026-03-31"", ""archive_sha256"": {""combined_ladies_scrape.csv"": ""1d89b6eb81621df2faa344251561ac263f72774950e7be8d961e2a3bb8c816f2""}, ""birthday"": ""2005-01-01T00:00:00.000000"", ""canonical_id"": ""-205064"", ""source"": ""combined_ladies_scrape.csv""}"
 L,261854,3487666,,-205302,,,,,,
 L,262013,3487667,,-205548,,,,,,
 L,262024,3487672,,-206140,,,,,,
@@ -6249,7 +6249,7 @@ L,266112,3487796,,10307,,,,,,
 L,266122,3487802,,-206402,,,,,,
 L,266123,3487803,,-205938,,,,,,
 L,266125,3487805,,-206311,,,,,,
-L,266129,3487806,PEKLETSOVA Alina,-205937,Alina Pekletsova,AIN,persisted_archive_identity,2026-12-12,persisted_archive_identity,"{""archive_record_date"": ""2026-03-31"", ""archive_sha256"": {""combined_ladies_scrape.csv"": ""1d89b6eb81621df2faa344251561ac263f72774950e7be8d961e2a3bb8c816f2""}, ""birthday"": ""2005-01-01T00:00:00.000000"", ""canonical_id"": ""-205937"", ""source"": ""combined_ladies_scrape.csv""}"
+L,266129,3487806,PEKLETSOVA Alina,-205937,Alina Pekletsova,AIN,persisted_fis_binding,2026-12-12,persisted_archive_identity,"{""archive_record_date"": ""2026-03-31"", ""archive_sha256"": {""combined_ladies_scrape.csv"": ""1d89b6eb81621df2faa344251561ac263f72774950e7be8d961e2a3bb8c816f2""}, ""birthday"": ""2005-01-01T00:00:00.000000"", ""canonical_id"": ""-205937"", ""source"": ""combined_ladies_scrape.csv""}"
 L,266130,3487807,,-205798,,,,,,
 L,266135,3487808,,-205879,,,,,,
 L,266143,3487811,,9438,,,,,,
@@ -6667,7 +6667,7 @@ L,226423,3506341,,10548,,,,,,
 L,231864,3506344,,10630,,,,,,
 L,231880,3506350,,10310,,,,,,
 L,231888,3506354,,9161,,,,,,
-L,231891,3506356,,6689,,,,,,
+L,231891,3506356,ROSENBERG Maerta,6689,Märta Rosenberg,Sweden,reviewed_alias,2027-01-01,reviewed_alias,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""6689"", ""source"": ""accepted_or_newcomer_identity""}"
 L,231894,3506358,,6942,,,,,,
 L,231896,3506359,,10627,,,,,,
 L,231902,3506361,,11727,,,,,,
@@ -6690,7 +6690,7 @@ L,234099,3506403,,10628,,,,,,
 L,234195,3506404,,6938,,,,,,
 L,236710,3506410,,9104,,,,,,
 L,237654,3506426,,10881,,,,,,
-L,237656,3506427,,10866,,,,,,
+L,237656,3506427,HENRIKSSON Elin,10866,Elin Henriksson,Sweden,persisted_fis_binding,2027-01-01,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""10866"", ""source"": ""accepted_or_newcomer_identity""}"
 L,237658,3506428,ERIKSSON Lisa,9318,Lisa Eriksson,Sweden,persisted_fis_binding,2026-12-04,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""9318"", ""source"": ""accepted_or_newcomer_identity""}"
 L,237668,3506435,,11557,,,,,,
 L,237673,3506437,,9157,,,,,,
@@ -7489,8 +7489,8 @@ L,252068,3535926,,11202,,,,,,
 L,252097,3535927,,9597,,,,,,
 L,252286,3535929,,9598,,,,,,
 L,252364,3535930,,10232,,,,,,
-L,253282,3535931,,10166,,,,,,
-L,253284,3535932,SMITH Samantha,10228,Sammy Smith,USA,persisted_fis_binding,2026-12-12,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""10228"", ""source"": ""accepted_or_newcomer_identity""}"
+L,253282,3535931,SCHAMBERGER Nina,10166,Nina Schamberger,USA,persisted_fis_binding,2027-01-01,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""10166"", ""source"": ""accepted_or_newcomer_identity""}"
+L,253284,3535932,SMITH Samantha,10228,Sammy Smith,USA,reviewed_alias,2026-12-12,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""10228"", ""source"": ""accepted_or_newcomer_identity""}"
 L,253344,3535933,,10274,,,,,,
 L,253403,3535935,,9593,,,,,,
 L,253601,3535936,,10278,,,,,,
@@ -8021,7 +8021,7 @@ L,239381,3675152,,6920,,,,,,
 L,239382,3675153,,6918,,,,,,
 L,239390,3675154,,9413,,,,,,
 L,239409,3675155,,9339,,,,,,
-L,239735,3675157,,9324,,,,,,
+L,239735,3675157,TOLMACHYOVA Yelizaveta,9324,Yelizaveta Tolmachyova,Kazakhstan,persisted_fis_binding,2027-01-01,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""9324"", ""source"": ""accepted_or_newcomer_identity""}"
 L,240824,3675163,,9400,,,,,,
 L,240825,3675164,,9406,,,,,,
 L,252337,3675169,,9331,,,,,,
@@ -10006,7 +10006,7 @@ M,204548,3050328,,9695,,,,,,
 M,205147,3050331,,5625,,,,,,
 M,208033,3050334,,9833,,,,,,
 M,208295,3050335,,13201,,,,,,
-M,208772,3050342,,12673,,,,,,
+M,208772,3050342,VERMEULEN Mika,12673,Mika Vermeulen,Austria,persisted_fis_binding,2027-01-01,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""12673"", ""source"": ""accepted_or_newcomer_identity""}"
 M,208857,3050343,,14728,,,,,,
 M,208873,3050344,,9419,,,,,,
 M,210215,3050345,,9690,,,,,,
@@ -10470,7 +10470,7 @@ M,225453,3100449,GRALL-JOHNSON Pierre,13894,Pierre Grall-Johnson,Canada,persiste
 M,226849,3100454,STEPHEN Thomas,12678,Thomas Stephen,Canada,persisted_fis_binding,2026-12-04,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""12678"", ""source"": ""accepted_or_newcomer_identity""}"
 M,226902,3100455,,14744,,,,,,
 M,229477,3100457,,14745,,,,,,
-M,231835,3100458,,14748,,,,,,
+M,231835,3100458,FRICKER Luke,14748,Luke Fricker,Canada,persisted_fis_binding,2027-01-01,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""14748"", ""source"": ""accepted_or_newcomer_identity""}"
 M,233251,3100462,MCKEEVER Xavier,12676,Xavier McKeever,Canada,persisted_fis_binding,2026-12-04,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""12676"", ""source"": ""accepted_or_newcomer_identity""}"
 M,233536,3100463,,14203,,,,,,
 M,233879,3100466,,14754,,,,,,
@@ -11076,7 +11076,7 @@ M,201714,3150660,,15653,,,,,,
 M,201879,3150662,,9401,,,,,,
 M,206915,3150664,,8094,,,,,,
 M,206916,3150665,,8115,,,,,,
-M,208683,3150669,,8114,,,,,,
+M,208683,3150669,DUFEK Tomas,8114,Tomas Dufek,Czechia,persisted_fis_binding,2027-01-01,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""8114"", ""source"": ""accepted_or_newcomer_identity""}"
 M,208727,3150671,,15555,,,,,,
 M,208728,3150672,,15607,,,,,,
 M,208729,3150673,,9389,,,,,,
@@ -11804,7 +11804,7 @@ M,200008,3181173,,6575,,,,,,
 M,200015,3181175,,6473,,,,,,
 M,200040,3181178,,5664,,,,,,
 M,200138,3181179,,12444,,,,,,
-M,200139,3181180,LINDHOLM Remi,5702,Remi Lindholm,Finland,unique_normalized_name,2026-12-06,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""5702"", ""source"": ""accepted_or_newcomer_identity""}"
+M,200139,3181180,LINDHOLM Remi,5702,Remi Lindholm,Finland,persisted_fis_binding,2026-12-06,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""5702"", ""source"": ""accepted_or_newcomer_identity""}"
 M,200357,3181185,,5732,,,,,,
 M,200376,3181187,,5681,,,,,,
 M,200602,3181194,,12448,,,,,,
@@ -12261,7 +12261,7 @@ M,225659,3190621,,19979,,,,,,
 M,225947,3190627,,20340,,,,,,
 M,227688,3190634,DESLOGES Mathis,12767,Mathis Desloges,France,persisted_fis_binding,2026-12-04,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""12767"", ""source"": ""accepted_or_newcomer_identity""}"
 M,227689,3190635,CORREIA Matteo,14046,Matteo Correia,France,persisted_fis_binding,2026-12-04,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""14046"", ""source"": ""accepted_or_newcomer_identity""}"
-M,227703,3190636,CULLET CALDERINI Victor,20654,Victor Cullet,France,persisted_fis_binding,2026-12-12,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""20654"", ""source"": ""accepted_or_newcomer_identity""}"
+M,227703,3190636,CULLET CALDERINI Victor,20654,Victor Cullet,France,reviewed_alias,2026-12-12,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""20654"", ""source"": ""accepted_or_newcomer_identity""}"
 M,228720,3190637,,14045,,,,,,
 M,228724,3190639,,22088,,,,,,
 M,236953,3190642,,19083,,,,,,
@@ -12286,7 +12286,7 @@ M,240583,3190740,,19082,,,,,,
 M,240612,3190746,,22086,,,,,,
 M,240658,3190747,,21896,,,,,,
 M,246541,3190758,,21756,,,,,,
-M,249160,3190761,,20928,,,,,,
+M,249160,3190761,LAISSUS Milhan,20928,Milhan Laissus,France,persisted_archive_identity,2027-01-01,persisted_archive_identity,"{""archive_record_date"": ""2026-03-21"", ""archive_sha256"": {""combined_men_scrape.csv"": ""ffeed1dc5ee6f878113b49362e513eae4afdb6a4998b5302b70c7573115c5b1d""}, ""birthday"": ""2004-09-29T00:00:00.000000"", ""canonical_id"": ""20928"", ""source"": ""combined_men_scrape.csv""}"
 M,249758,3190762,,21932,,,,,,
 M,249957,3190764,,19472,,,,,,
 M,252925,3190797,,17218,,,,,,
@@ -12406,7 +12406,7 @@ M,133357,3200355,,8006,,,,,,
 M,133358,3200356,,1442,,,,,,
 M,133362,3200358,,2258,,,,,,
 M,133392,3200362,,3155,,,,,,
-M,141301,3200376,NOTZ Florian,1488,Florian Notz,Germany,unique_normalized_name,2026-12-06,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""1488"", ""source"": ""accepted_or_newcomer_identity""}"
+M,141301,3200376,NOTZ Florian,1488,Florian Notz,Germany,persisted_fis_binding,2026-12-06,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""1488"", ""source"": ""accepted_or_newcomer_identity""}"
 M,141349,3200377,,9194,,,,,,
 M,141350,3200378,,10077,,,,,,
 M,141351,3200379,,14968,,,,,,
@@ -12536,7 +12536,7 @@ M,208056,3200874,,9850,,,,,,
 M,208058,3200875,,9377,,,,,,
 M,208059,3200876,,9361,,,,,,
 M,208062,3200879,,9359,,,,,,
-M,208063,3200880,,9340,,,,,,
+M,208063,3200880,SOSSAU-DAUBERMANN Anian,9340,Anian Sossau-Daubermann,Germany,persisted_fis_binding,2027-01-01,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""9340"", ""source"": ""accepted_or_newcomer_identity""}"
 M,208064,3200881,,9367,,,,,,
 M,208065,3200882,,9364,,,,,,
 M,208246,3200888,,3422,,,,,,
@@ -12571,7 +12571,7 @@ M,227031,3200987,,19838,,,,,,
 M,227037,3200992,,19837,,,,,,
 M,227488,3200996,,12244,,,,,,
 M,227635,3200999,,22117,,,,,,
-M,231668,3201007,,14053,,,,,,
+M,231668,3201007,JUNG Simon,14053,Simon Jung,Germany,persisted_fis_binding,2027-01-01,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""14053"", ""source"": ""accepted_or_newcomer_identity""}"
 M,233004,3201011,,19076,,,,,,
 M,233005,3201012,KECK Elias,14056,Elias Keck,Germany,persisted_fis_binding,2026-12-04,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""14056"", ""source"": ""accepted_or_newcomer_identity""}"
 M,234191,3201019,,5914,,,,,,
@@ -12581,7 +12581,7 @@ M,234209,3201023,,19418,,,,,,
 M,234656,3201028,,19080,,,,,,
 M,234657,3201029,,20365,,,,,,
 M,234738,3201031,,21309,,,,,,
-M,234740,3201032,,18926,,,,,,
+M,234740,3201032,GRIMMECKE Jannis,18926,Jannis Grimmecke,Germany,persisted_fis_binding,2027-01-01,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""18926"", ""source"": ""accepted_or_newcomer_identity""}"
 M,234958,3201036,,6081,,,,,,
 M,236680,3201048,,3370,,,,,,
 M,237003,3201049,,18908,,,,,,
@@ -13055,7 +13055,7 @@ M,240006,3290879,,20958,,,,,,
 M,240368,3290883,,20926,,,,,,
 M,240560,3290886,,18915,,,,,,
 M,240794,3290898,,19375,,,,,,
-M,240832,3290902,,18924,,,,,,
+M,240832,3290902,GHIO Davide,18924,Davide Ghio,Italy,persisted_archive_identity,2027-01-01,persisted_archive_identity,"{""archive_record_date"": ""2026-03-21"", ""archive_sha256"": {""combined_men_scrape.csv"": ""ffeed1dc5ee6f878113b49362e513eae4afdb6a4998b5302b70c7573115c5b1d""}, ""birthday"": ""2004-01-01T00:00:00.000000"", ""canonical_id"": ""18924"", ""source"": ""combined_men_scrape.csv""}"
 M,240833,3290903,,20952,,,,,,
 M,240834,3290904,CAROLLO Martino,19980,Martino Carollo,Italy,persisted_fis_binding,2026-12-04,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""19980"", ""source"": ""accepted_or_newcomer_identity""}"
 M,242518,3290906,,19674,,,,,,
@@ -13073,13 +13073,13 @@ M,262609,3290952,,19946,,,,,,
 M,265468,3290955,MATLI Gabriele,3290955,MATLI Gabriele,ITA,persisted_fis_binding,2026-12-04,canonical_fis_code,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""3290955"", ""source"": ""accepted_or_newcomer_identity""}"
 M,266290,3290961,,21610,,,,,,
 M,266382,3290969,,22903,,,,,,
-M,266466,3290977,,21990,,,,,,
+M,266466,3290977,NEGRONI Davide,21990,Davide Negroni,Italy,persisted_archive_identity,2027-01-01,persisted_archive_identity,"{""archive_record_date"": ""2026-03-05"", ""archive_sha256"": {""combined_men_scrape.csv"": ""ffeed1dc5ee6f878113b49362e513eae4afdb6a4998b5302b70c7573115c5b1d""}, ""birthday"": ""2005-09-10T00:00:00.000000"", ""canonical_id"": ""21990"", ""source"": ""combined_men_scrape.csv""}"
 M,268510,3290983,,22905,,,,,,
-M,268540,3290985,,20894,,,,,,
+M,268540,3290985,PINZANI Marco,20894,Marco Pinzani,Italy,persisted_archive_identity,2027-01-01,persisted_archive_identity,"{""archive_record_date"": ""2026-03-06"", ""archive_sha256"": {""combined_men_scrape.csv"": ""ffeed1dc5ee6f878113b49362e513eae4afdb6a4998b5302b70c7573115c5b1d""}, ""birthday"": ""2006-07-05T00:00:00.000000"", ""canonical_id"": ""20894"", ""source"": ""combined_men_scrape.csv""}"
 M,272041,3290991,,21900,,,,,,
 M,273736,3291009,,23027,,,,,,
 M,274182,3291033,,23018,,,,,,
-M,274315,3291038,,19934,,,,,,
+M,274315,3291038,POZZI Federico,19934,Federico Pozzi,Italy,persisted_archive_identity,2027-01-01,persisted_archive_identity,"{""archive_record_date"": ""2026-03-06"", ""archive_sha256"": {""combined_men_scrape.csv"": ""ffeed1dc5ee6f878113b49362e513eae4afdb6a4998b5302b70c7573115c5b1d""}, ""birthday"": ""2006-05-23T00:00:00.000000"", ""canonical_id"": ""19934"", ""source"": ""combined_men_scrape.csv""}"
 M,274319,3291039,,19937,,,,,,
 M,274641,3291058,,21613,,,,,,
 M,275321,3291070,,21369,,,,,,
@@ -17103,7 +17103,7 @@ M,169833,3481982,,10378,,,,,,
 M,169834,3481983,,11803,,,,,,
 M,169944,3481986,,17379,,,,,,
 M,170035,3481987,,9684,,,,,,
-M,170036,3481988,,5745,,,,,,
+M,170036,3481988,SEMIKOV Ilia,5745,Ilia Semikov,Russia,persisted_fis_binding,2027-01-01,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""5745"", ""source"": ""accepted_or_newcomer_identity""}"
 M,170186,3481990,,11364,,,,,,
 M,170202,3481993,,11356,,,,,,
 M,170439,3481996,,8744,,,,,,
@@ -17163,7 +17163,7 @@ M,177554,3482098,,10912,,,,,,
 M,177555,3482099,,9671,,,,,,
 M,177560,3482102,,10903,,,,,,
 M,177561,3482103,,11297,,,,,,
-M,177570,3482105,,5196,,,,,,
+M,177570,3482105,YAKIMUSHKIN Ivan,5196,Ivan Yakimushkin,Russia,persisted_fis_binding,2027-01-01,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""5196"", ""source"": ""accepted_or_newcomer_identity""}"
 M,177576,3482109,,9591,,,,,,
 M,177578,3482111,,10576,,,,,,
 M,177955,3482113,,11342,,,,,,
@@ -18118,6 +18118,7 @@ M,235120,3484025,,18888,,,,,,
 M,235162,3484029,,-110085,,,,,,
 M,235293,3484030,,12724,,,,,,
 M,236224,3484035,,12740,,,,,,
+M,236471,3484037,KARPASYUK Danila,14738,Danila Karpasyuk,AIN,archive_unique_name,2027-01-01,archive_unique_name,"{""archive_record_date"": ""2026-03-31"", ""archive_sha256"": {""combined_men_scrape.csv"": ""ffeed1dc5ee6f878113b49362e513eae4afdb6a4998b5302b70c7573115c5b1d""}, ""birthday"": ""1997-02-13T00:00:00.000000"", ""canonical_id"": ""14738"", ""source"": ""combined_men_scrape.csv""}"
 M,237190,3484039,,-109564,,,,,,
 M,237546,3484044,,17067,,,,,,
 M,237611,3484045,,-101705,,,,,,
@@ -18447,7 +18448,7 @@ M,262942,3484639,,-110174,,,,,,
 M,262946,3484640,,-110924,,,,,,
 M,262947,3484641,,-111431,,,,,,
 M,262948,3484642,,-110332,,,,,,
-M,262949,3484643,OSIPOV Vladislav,-110925,Vladislav Osipov,AIN,persisted_archive_identity,2026-12-12,persisted_archive_identity,"{""archive_record_date"": ""2026-03-31"", ""archive_sha256"": {""combined_men_scrape.csv"": ""ffeed1dc5ee6f878113b49362e513eae4afdb6a4998b5302b70c7573115c5b1d""}, ""birthday"": ""2004-01-01T00:00:00.000000"", ""canonical_id"": ""-110925"", ""source"": ""combined_men_scrape.csv""}"
+M,262949,3484643,OSIPOV Vladislav,-110925,Vladislav Osipov,AIN,persisted_fis_binding,2026-12-12,persisted_archive_identity,"{""archive_record_date"": ""2026-03-31"", ""archive_sha256"": {""combined_men_scrape.csv"": ""ffeed1dc5ee6f878113b49362e513eae4afdb6a4998b5302b70c7573115c5b1d""}, ""birthday"": ""2004-01-01T00:00:00.000000"", ""canonical_id"": ""-110925"", ""source"": ""combined_men_scrape.csv""}"
 M,263016,3484644,,17676,,,,,,
 M,263019,3484645,,17718,,,,,,
 M,263020,3484646,,-109572,,,,,,
@@ -18656,7 +18657,7 @@ M,268197,3484962,,18872,,,,,,
 M,268264,3484963,,18886,,,,,,
 M,268468,3484964,,-111163,,,,,,
 M,268899,3484965,,-112383,,,,,,
-M,301324,3484967,,-100053,,,,,,
+M,301324,3484967,SAKHAROV Andrey,-100053,Andrey Sakharov,AIN,persisted_archive_identity,2027-01-01,persisted_archive_identity,"{""archive_record_date"": ""2026-03-31"", ""archive_sha256"": {""combined_men_scrape.csv"": ""ffeed1dc5ee6f878113b49362e513eae4afdb6a4998b5302b70c7573115c5b1d""}, ""birthday"": ""2006-01-01T00:00:00.000000"", ""canonical_id"": ""-100053"", ""source"": ""combined_men_scrape.csv""}"
 M,309453,3484969,,-110852,,,,,,
 M,309454,3484970,,-112199,,,,,,
 M,309455,3484971,,-111413,,,,,,
@@ -18720,7 +18721,7 @@ M,214626,3490315,PUEYO Jaume,12682,Jaume Pueyo,Spain,persisted_fis_binding,2026-
 M,239616,3490331,,17562,,,,,,
 M,245445,3490339,,20667,,,,,,
 M,245447,3490341,,17561,,,,,,
-M,250167,3490344,,17556,,,,,,
+M,250167,3490344,SELLES GASCH Bernat,17556,Bernat Selles Gasch,Spain,persisted_fis_binding,2027-01-01,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""17556"", ""source"": ""accepted_or_newcomer_identity""}"
 M,250672,3490345,,13296,,,,,,
 M,253343,3490347,COLELL PANTEBRE Marc,17552,Marc Colell Pantebre,Spain,persisted_fis_binding,2026-12-12,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""17552"", ""source"": ""accepted_or_newcomer_identity""}"
 M,254325,3490348,,17560,,,,,,
@@ -19689,7 +19690,7 @@ M,208753,3510637,,13234,,,,,,
 M,209470,3510638,,9987,,,,,,
 M,210292,3510641,,17105,,,,,,
 M,210294,3510643,,17346,,,,,,
-M,210295,3510644,WIGGER Nicola,12697,Nicola Wigger,Switzerland,unique_normalized_name,2026-12-04,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""12697"", ""source"": ""accepted_or_newcomer_identity""}"
+M,210295,3510644,WIGGER Nicola,12697,Nicola Wigger,Switzerland,persisted_fis_binding,2026-12-04,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""12697"", ""source"": ""accepted_or_newcomer_identity""}"
 M,210635,3510649,,9983,,,,,,
 M,215184,3510656,GROND Valerio,12164,Valerio Grond,Switzerland,persisted_fis_binding,2026-12-05,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""12164"", ""source"": ""accepted_or_newcomer_identity""}"
 M,218243,3510668,,20410,,,,,,
@@ -20373,7 +20374,7 @@ M,220472,3530986,,12699,,,,,,
 M,221070,3530987,,14828,,,,,,
 M,221733,3530989,,13972,,,,,,
 M,221876,3530993,,14847,,,,,,
-M,223557,3530998,,12698,,,,,,
+M,223557,3530998,MCMULLEN Zanden,12698,Zanden McMullen,USA,persisted_fis_binding,2027-01-01,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""12698"", ""source"": ""accepted_or_newcomer_identity""}"
 M,223834,3531002,,14831,,,,,,
 M,223835,3531003,,14830,,,,,,
 M,223962,3531004,,13978,,,,,,
@@ -20387,7 +20388,7 @@ M,226919,3531028,,14193,,,,,,
 M,227020,3531029,,12179,,,,,,
 M,227566,3531033,,14170,,,,,,
 M,228222,3531037,,14213,,,,,,
-M,229080,3531039,,14044,,,,,,
+M,229080,3531039,BUSHEY Brian,14044,Brian Bushey,USA,persisted_fis_binding,2027-01-01,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""14044"", ""source"": ""accepted_or_newcomer_identity""}"
 M,229193,3531041,,12409,,,,,,
 M,229266,3531042,,14215,,,,,,
 M,229469,3531043,,14199,,,,,,
@@ -20613,7 +20614,7 @@ M,280192,3531465,,21654,,,,,,
 M,280759,3531470,,22842,,,,,,
 M,280809,3531471,,20721,,,,,,
 M,280813,3531472,,22858,,,,,,
-M,280931,3531474,,20674,,,,,,
+M,280931,3531474,DOHLBY Benjamin,20674,Benjamin Dohlby,USA,persisted_fis_binding,2027-01-01,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""20674"", ""source"": ""accepted_or_newcomer_identity""}"
 M,281339,3531481,,21829,,,,,,
 M,282008,3531487,,20676,,,,,,
 M,282142,3531491,,22977,,,,,,
@@ -21168,7 +21169,7 @@ M,183833,3670075,,2776,,,,,,
 M,184152,3670076,,11415,,,,,,
 M,184153,3670077,,5188,,,,,,
 M,188173,3670078,KLIMIN Olzhas,3603,Olzhas Klimin,Kazakhstan,persisted_fis_binding,2026-12-04,unique_normalized_name,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""3603"", ""source"": ""accepted_or_newcomer_identity""}"
-M,188174,3670079,,5203,,,,,,
+M,188174,3670079,KOVALYOV Vladislav,5203,Vladislav Kovalyov,Kazakhstan,persisted_fis_binding,2027-01-01,persisted_fis_binding,"{""archive_record_date"": """", ""archive_sha256"": {}, ""birthday"": """", ""canonical_id"": ""5203"", ""source"": ""accepted_or_newcomer_identity""}"
 M,188175,3670080,,3675,,,,,,
 M,188176,3670081,,5209,,,,,,
 M,188178,3670082,,11450,,,,,,
